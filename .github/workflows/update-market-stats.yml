@@ -10,7 +10,7 @@ on:
 
 jobs:
     update-stats:
-        runs-on: ubuntu-latest
+        runs-on: sengi-basic-2-ubuntu-2404
         timeout-minutes: 95
 
         steps:
