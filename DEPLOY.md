@@ -56,7 +56,7 @@ docker compose version
 
 ```bash
 cd ~
-git clone https://github.com/viet456/CardLedger.git
+git clone https://github.com/cardledger-hq/CardLedger.git
 cd CardLedger
 ```
 
@@ -225,7 +225,7 @@ aws s3 ls s3://your-backup-bucket/db-backups/ \
 3. **Clone and configure**
    ```bash
    cd ~
-   git clone https://github.com/viet456/CardLedger.git
+   git clone https://github.com/cardledger-hq/CardLedger.git
    cd CardLedger
    cp .env.example .env
    nano .env   # fill in secrets (use password manager!)

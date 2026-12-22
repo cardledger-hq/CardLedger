@@ -62,7 +62,7 @@ export function Footer() {
                             vietle683
                         </a>
                         <a
-                            href='https://github.com/viet456/CardLedger'
+                            href='https://github.com/cardledger-hq/CardLedger'
                             target='_blank'
                             rel='noopener noreferrer'
                             className='flex items-center gap-2 text-sm hover:text-foreground hover:underline'

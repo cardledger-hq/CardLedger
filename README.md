@@ -1,6 +1,6 @@
 # CardLedger
 
-[![CI](https://img.shields.io/github/actions/workflow/status/viet456/CardLedger/CI.yml?style=for-the-badge)](https://github.com/viet456/CardLedger/actions/workflows/CI.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/cardledger-hq/CardLedger/CI.yml?style=for-the-badge)](https://github.com/cardledger-hq/CardLedger/actions/workflows/CI.yml)
 [![Live Demo](https://img.shields.io/badge/Live-Demo-blue?style=for-the-badge)](https://cardledger.io/)
 
 CardLedger is a production-grade platform for cataloging and tracking Pokémon TCG collections. It differentiates itself through a **local-first** architecture that utilizes client-side indexing, background mutation queues, and real-time syncing to deliver near-instant interactions, completely independent of network latency.
@@ -84,7 +84,7 @@ This project was started on September 15, 2025.
 
 ## Running Locally
 
-1. Clone the repository: `git clone https://github.com/viet456/CardLedger`
+1. Clone the repository: `git clone https://github.com/cardledger-hq/CardLedger`
 2. Install dependencies: `pnpm install`
 3. Set up your environment variables in a `.env` file.
 4. Populate your DB: `pnpm run db:populate` (Use `pnpm run db:populate:force` to force an update of all cards without skipping existing ones)
