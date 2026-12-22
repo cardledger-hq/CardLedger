@@ -8,7 +8,7 @@ on:
 
 jobs:
   warm:
-    runs-on: ubuntu-latest
+    runs-on: sengi-basic-2-ubuntu-2404
     steps:
       - name: Warm caches
         env:
