@@ -40,7 +40,7 @@ export function CardDetails({ card }: { card: DenormalizedCard }) {
             {/* Price Chart */}
             <section className='rounded-lg border bg-card p-4 shadow-sm'>
                 <h2 className='mb-2 text-2xl font-semibold tracking-tight'>Prices</h2>
-                <PriceHistoryChart cardId={cardId} />
+                <PriceHistoryChart cardId={cardId} releaseDate={card.set.releaseDate} />
             </section>
 
             {/* Details Grid */}

@@ -11,15 +11,25 @@ import {
     Tooltip,
     Legend
 } from 'chart.js';
-import { useEffect, useRef, useState, useMemo } from 'react';
+import { useEffect, useRef, useState, useMemo, useSyncExternalStore } from 'react';
 import { PriceHistoryDataPoint } from '@/src/shared-types/price-api';
 import 'chartjs-adapter-date-fns';
 import { Button } from '../ui/button';
 import { useTheme } from 'next-themes';
 import { useCardHistory } from '@/hooks/useCardHistory';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
+import { useCardStore } from '@/src/lib/store/cardStore';
+import { useHistoryStore } from '@/src/lib/store/historyStore';
+import {
+    TIME_RANGES,
+    TimeRange,
+    getRangeCutoffs,
+    isRangeDisabled,
+    parseHistoryDate,
+    resolveDefaultRange
+} from '@/src/utils/priceHistoryRange';
 
-type TimeRange = '1m' | '3m' | '6m' | '1y' | 'YTD' | 'All';
+const noopSubscribe = () => () => {};
 
 Chart.register(
     LineController,
@@ -32,63 +42,95 @@ Chart.register(
     Legend
 );
 
-export function PriceHistoryChart({ cardId }: { cardId: string }) {
+/**
+ * Card price history chart.
+ *
+ * Default range strategy:
+ * 1. Per-card price histories live in IndexedDB behind a 10-card LRU cache, so
+ *    clicking an uncached card starts in `loading = true` while IDB resolves.
+ *    To avoid highlighting a hardcoded '3m' skeleton pill that jumps to '1m' or
+ *    'All' once history loads, we derive the default range from the card's set
+ *    `releaseDate` (passed 1-hop from RSC/offline callers, with a granular
+ *    `cardStore` selector fallback).
+ * 2. Date-relative cutoffs are gated behind `isClient` (`useSyncExternalStore`)
+ *    so SSR/ISR HTML cached across day/month boundaries never hits a hydration
+ *    mismatch or reads `new Date()` during Next.js prerendering.
+ * 3. Active range is pure derived state (`userSelection ?? defaultRange`) rather
+ *    than a post-paint `useEffect`, eliminating the 1-frame 'All' flash on load
+ *    and resetting cleanly when `cardId` changes.
+ */
+export function PriceHistoryChart({
+    cardId,
+    releaseDate
+}: {
+    cardId: string;
+    releaseDate?: string | null;
+}) {
     const { data: initialData, loading } = useCardHistory(cardId);
     const chartRef = useRef<HTMLCanvasElement>(null);
     const chartInstanceRef = useRef<Chart | null>(null);
     const { resolvedTheme } = useTheme();
-    const [activeRange, setActiveRange] = useState<TimeRange>('All');
     const formatPrice = useFormatPrice();
 
-    // Compute smart default range based on data span (derived state, not effect)
-    const defaultRange = useMemo<TimeRange>(() => {
-        if (!initialData || initialData.length === 0) return 'All';
-        const earliest = new Date(initialData[0].timestamp).getTime();
-        const now = new Date().getTime();
-        const diffDays = (now - earliest) / (1000 * 60 * 60 * 24);
-        if (diffDays >= 90) return '3m';
-        if (diffDays >= 30) return '1m';
-        return 'All';
-    }, [initialData]);
+    // Granular primitive selectors: fallback if a caller omits `releaseDate`,
+    // plus the global history archive start date as a floor on short/dev archives.
+    const storeReleaseDate = useCardStore((s) => {
+        const card = s.cardMap.get(cardId);
+        return card !== undefined ? s.sets[card.s]?.releaseDate : undefined;
+    });
+    const historyIndexFirstDate = useHistoryStore((s) => s.index?.dates[0]);
+    const effectiveReleaseDate = releaseDate ?? storeReleaseDate;
 
-    // One-time initialization of activeRange when data first arrives
-    const hasInitializedRange = useRef(false);
-    useEffect(() => {
-        if (!hasInitializedRange.current && initialData && initialData.length > 0) {
-            hasInitializedRange.current = true;
-            setActiveRange(defaultRange);
-        }
-    }, [initialData, defaultRange]);
+    const isClient = useSyncExternalStore(
+        noopSubscribe,
+        () => true,
+        () => false
+    );
+
+    const cutoffs = useMemo(
+        () => (isClient ? getRangeCutoffs(new Date()) : null),
+        [isClient]
+    );
+
+    const earliestDate = useMemo(
+        () =>
+            initialData && initialData.length > 0
+                ? parseHistoryDate(initialData[0].timestamp)
+                : null,
+        [initialData]
+    );
+
+    const predictedDefaultRange = useMemo<TimeRange | null>(() => {
+        if (!cutoffs) return null;
+        return resolveDefaultRange({
+            releaseDate: parseHistoryDate(effectiveReleaseDate),
+            historyIndexFirstDate: parseHistoryDate(historyIndexFirstDate),
+            earliestDataDate: earliestDate,
+            hasLoadedHistory: !loading,
+            cutoffs
+        });
+    }, [cutoffs, effectiveReleaseDate, historyIndexFirstDate, earliestDate, loading]);
+
+    const defaultRange: TimeRange = predictedDefaultRange ?? 'All';
+
+    const [userSelection, setUserSelection] = useState<{
+        cardId: string;
+        range: TimeRange;
+    } | null>(null);
+
+    const activeRange: TimeRange =
+        userSelection &&
+        userSelection.cardId === cardId &&
+        (!cutoffs || !isRangeDisabled(earliestDate, userSelection.range, cutoffs))
+            ? userSelection.range
+            : defaultRange;
 
     const filteredData = useMemo(() => {
         if (!initialData) return [];
 
-        const now = new Date();
-        let startDate = new Date();
-
-        switch (activeRange) {
-            case '1m':
-                startDate.setMonth(now.getMonth() - 1);
-                break;
-            case '3m':
-                startDate.setMonth(now.getMonth() - 3);
-                break;
-            case '6m':
-                startDate.setMonth(now.getMonth() - 6);
-                break;
-            case '1y':
-                startDate.setFullYear(now.getFullYear() - 1);
-                break;
-            case 'YTD':
-                startDate = new Date(now.getFullYear(), 0, 1);
-                break;
-            case 'All':
-            default:
-                break;
-        }
-
         let filtered = initialData;
-        if (activeRange !== 'All') {
+        if (activeRange !== 'All' && cutoffs) {
+            const startDate = cutoffs[activeRange];
             filtered = initialData.filter((d) => new Date(d.timestamp) >= startDate);
         }
 
@@ -98,24 +140,7 @@ export function PriceHistoryChart({ cardId }: { cardId: string }) {
             dayMap.set(dayKey, d);
         }
         return Array.from(dayMap.values());
-    }, [initialData, activeRange]);
-
-    const earliestDate = useMemo(() => {
-        if (!initialData || initialData.length === 0) return null;
-        return new Date(initialData[0].timestamp);
-    }, [initialData]);
-
-    const cutoffs = useMemo(() => {
-        if (!earliestDate) return null;
-        const now = new Date();
-        return {
-            '1m': new Date(new Date().setMonth(now.getMonth() - 1)),
-            '3m': new Date(new Date().setMonth(now.getMonth() - 3)),
-            '6m': new Date(new Date().setMonth(now.getMonth() - 6)),
-            '1y': new Date(new Date().setFullYear(now.getFullYear() - 1)),
-            YTD: new Date(now.getFullYear(), 0, 1)
-        };
-    }, [earliestDate]);
+    }, [initialData, activeRange, cutoffs]);
 
     useEffect(() => {
         if (!resolvedTheme) return;
@@ -277,10 +302,10 @@ export function PriceHistoryChart({ cardId }: { cardId: string }) {
             <div className='animate-pulse' aria-hidden='true'>
                 {/* Range buttons — real Button variants so colors/borders/widths match the loaded row */}
                 <div className='pointer-events-none mb-4 flex gap-2'>
-                    {(['1m', '3m', '6m', '1y', 'YTD', 'All'] as TimeRange[]).map((range, i) => (
+                    {TIME_RANGES.map((range) => (
                         <Button
                             key={range}
-                            variant={i === 1 ? 'default' : 'outline'}
+                            variant={range === predictedDefaultRange ? 'default' : 'outline'}
                             size='sm'
                             tabIndex={-1}
                             className='flex-1 sm:flex-none'
@@ -301,17 +326,19 @@ export function PriceHistoryChart({ cardId }: { cardId: string }) {
         d.tcgReverse !== null ||
         d.tcgFirstEdition !== null
     );
+
     return (
         <div>
             <div className='mb-4 flex gap-2'>
-                {(['1m', '3m', '6m', '1y', 'YTD', 'All'] as TimeRange[]).map((range) => {
-                    const isDisabled =
-                        range !== 'All' && (!earliestDate || !cutoffs || earliestDate > cutoffs[range]);
+                {TIME_RANGES.map((range) => {
+                    const isDisabled = cutoffs
+                        ? isRangeDisabled(earliestDate, range, cutoffs)
+                        : range !== 'All';
 
                     return (
                         <Button
                             key={range}
-                            onClick={() => setActiveRange(range)}
+                            onClick={() => setUserSelection({ cardId, range })}
                             variant={activeRange === range ? 'default' : 'outline'}
                             size='sm'
                             disabled={isDisabled}
