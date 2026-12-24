@@ -209,6 +209,32 @@ aws s3 ls s3://your-backup-bucket/db-backups/ \
 
 ---
 
+## Data Seeding & Maintenance Scripts
+
+Run these locally (with `.env` pointing at your target database/R2 bucket) or via GitHub Actions:
+
+### Populate / Sync Card Catalog
+
+```bash
+# Default smart-skip sync (skips cards already in DB)
+pnpm run db:populate
+
+# Force update of all cards without skipping existing ones
+pnpm run db:populate:force
+```
+
+### Rebuild Static R2 Artifacts
+
+```bash
+pnpm run index:cards      # Rebuild dictionary-compressed card catalog (.json.br)
+pnpm run index:market     # Rebuild latest market price snapshot (.json.br)
+pnpm run index:history    # Full rebuild of delta-encoded Int32 price history binary (.bin.br)
+pnpm run db:update-market # Fetch daily market prices & incrementally append to history index
+pnpm run optimize:images  # Generate AVIF breakpoints (64/384/512/640px) to R2
+```
+
+---
+
 ## Disaster Recovery
 
 ### Scenario: VPS is completely gone
