@@ -13,8 +13,6 @@ jobs:
 
         env:
             DATABASE_URL: 'postgresql://postgres:password@localhost:5432/cardledger'
-            NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: 'pk_test_dummy'
-            CLERK_SECRET_KEY: 'sk_test_dummy'
 
         steps:
             - name: Checkout code

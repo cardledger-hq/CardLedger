@@ -2,92 +2,179 @@
 
 [![CI](https://img.shields.io/github/actions/workflow/status/cardledger-hq/CardLedger/CI.yml?style=for-the-badge)](https://github.com/cardledger-hq/CardLedger/actions/workflows/CI.yml)
 [![Live Demo](https://img.shields.io/badge/Live-Demo-blue?style=for-the-badge)](https://cardledger.io/)
+[![Architecture Part 1](https://img.shields.io/badge/Blog-Architecture_Pt.1-black?style=for-the-badge)](https://www.vietle.me/blog/cardledger-architecture)
+[![Architecture Part 2](https://img.shields.io/badge/Blog-Offline_Sync_Pt.2-black?style=for-the-badge)](https://www.vietle.me/blog/cardledger-architecture-pt2)
 
-CardLedger is a production-grade platform for cataloging and tracking Pokémon TCG collections. It differentiates itself through a **local-first** architecture that utilizes client-side indexing, background mutation queues, and real-time syncing to deliver near-instant interactions, completely independent of network latency.
+CardLedger is a production **local-first** Pokémon TCG catalog and portfolio tracker built to feel as fast as a native desktop app over 21,000+ cards and 6.3M+ historical price records. Instead of paginating database queries on every interaction, it pairs compressed static CDN artifacts, client-side indexing, and an IndexedDB mutation outbox with real-time PostgreSQL `LISTEN/NOTIFY` Server-Sent Events (SSE).
+
+<!-- TODO: Add product screenshots once captured, e.g.:
+![CardLedger Portfolio Dashboard](docs/images/dashboard.png)
+-->
+
+| Scale & Performance | Production Metric |
+| :--- | :--- |
+| **Indexed Catalog** | 21,000+ cards & sets searchable offline in `< 2 ms` |
+| **Historical Pricing** | 6.3M+ daily price records encoded as delta `Int32Array` binaries |
+| **Catalog Compression** | `~10 MB` raw → `~3.5 MB` dictionary JSON → `~400 KB` Brotli wire payload |
+| **Client Memory Savings** | `~183 MB` freed from JS heap via per-card IndexedDB history slicing |
+| **Image CDN** | 80,000+ pre-generated responsive AVIF variants hosted on Cloudflare R2 |
+| **Infrastructure Cost** | Fixed `~$2/mo` self-hosted Docker VPS + daily R2 backups (`~15 min` DR) |
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    subgraph Client["Browser (Installable PWA)"]
+        UI["Next.js UI + Virtualized Grid"]
+        SW["Serwist SW (NetworkFirst -> /~offline)"]
+        Stores["Zustand + IndexedDB (uFuzzy, Outbox, Int32 History)"]
+        UI <--> Stores
+        UI -.-> SW
+    end
+
+    subgraph Edge["Vercel (Next.js 16 App Router)"]
+        App["Static / ISR Pages + Better Auth"]
+        TRPC["tRPC API (LWW + Tombstones)"]
+    end
+
+    subgraph VPS["Linux VPS (Docker Compose)"]
+        PG[("PostgreSQL 16")]
+        Sync["Node.js SSE Server (LISTEN sync_channel)"]
+        Nginx["Nginx Reverse Proxy (TLS / Keep-Alive)"]
+        Backup["Daily Backup Container (pg_dump -> R2)"]
+        PG -->|pg_notify| Sync --> Nginx
+        PG --> Backup
+    end
+
+    subgraph CDN["Cloudflare R2 + GitHub Actions ETL"]
+        ETL["Scheduled GH Actions (TCGdex & Index Builders)"]
+        R2[("Cloudflare R2 (Brotli Indexes, History Bin, 80k+ AVIFs)")]
+        ETL --> R2
+    end
+
+    Client <-->|tRPC Mutations & Delta Sync| TRPC
+    TRPC <--> PG
+    Nginx -->|SSE Sync Pings| Client
+    R2 -->|Versioned Artifacts & AVIFs| Client
+    ETL <--> PG
+    Backup --> R2
+```
+
+---
 
 ## Core Features
 
-- **📶 Offline-First & Real-Time Sync:** Add or edit collection entries without an internet connection. Changes are queued locally and automatically reconciled across multi-device sessions in real-time via Server-Sent Events (SSE) when connectivity is restored.
-- **📊 Portfolio Analytics:** Tracks acquisition date and cost basis vs. current market value. Visualizes portfolio performance over time with aggregate "Cost vs. Value" charts and percentage growth metrics.
-- **🔍 Instant Search:** Performs zero-latency filtering across 21,000+ cards using pre-calculated intersection maps and persisted client-side indexes.
-- **📱 Infinite Grid:** Features a highly optimized, infinite-scrolling virtualized grid for browsing massive card sets without pagination lag.
+- **Offline-First & Real-Time Sync:** Add, edit, or delete portfolio entries offline. Changes queue in IndexedDB and reconcile automatically across active devices via Server-Sent Events (SSE) when connectivity returns.
+- **Zero-Latency Search & Infinite Grid:** Sub-millisecond multi-facet filtering (`Set` intersections) and sub-2ms fuzzy search (`uFuzzy`) across 21,000+ cards inside a virtualized grid (`react-virtuoso`).
+- **Portfolio Analytics & Multi-Currency:** Tracks cost basis vs. live market value over time with aggregate performance charts, storing USD as a `Decimal(12, 6)` source of truth with instant multi-currency conversion and offline fallback rates.
+- **Historical Price Charts:** Per-variant historical price charts decoded directly from delta-encoded binary blobs stored in IndexedDB with zero runtime API latency.
+- **Installable PWA:** Service Worker navigation fallback routes offline requests to a local-first shell hydrated directly from IndexedDB.
+
+---
 
 ## Engineering Highlights
 
-### 📡 Event-Driven Sync & Conflict Resolution
-To transition the app from a simple CRUD interface to a highly concurrent real-time system, I engineered a custom background sync engine:
-- **IndexedDB Outbox:** Client mutations are intercepted and stored in a local outbox queue, enabling an optimistic UI that never silently fails on flaky connections.
-- **Strict Last-Write-Wins (LWW):** To handle multi-device race conditions (eg editing a card on a phone while deleting it on a laptop), the server acts as a timestamp referee, rejecting stale writes and preserving data integrity.
-- **Zero-Polling SSE Tower:** Provisioned a dedicated Node.js/Linux VPS running an Nginx reverse proxy to listen directly to Postgres `pg_notify` channels. This broadcasts Server-Sent Events (SSE) to connected clients, triggering targeted delta-syncs without the overhead of HTTP polling.
-- **Read-Omission Safety:** Engineered a 5-second overlapping cursor window during delta-syncs to ensure slow, out-of-order database transaction commits are successfully caught by the client.
+### 1. Event-Driven Sync & Conflict Resolution
+*Code: [`collectionStore.ts`](src/lib/store/collectionStore.ts) · [`OfflineProvider.tsx`](src/providers/OfflineProvider.tsx) · [`collectionRouter.ts`](src/server/routers/collectionRouter.ts) · [`sync-server/server.js`](sync-server/server.js)*
 
-### ⚡ Progressive Web App (PWA) & Offline Routing
-To guarantee the application shell and UI load without a network connection, the platform is configured as an installable PWA with intelligent client-side routing:
-- **Service Worker Fallback:** Utilized `@serwist/turbopack` to generate a Service Worker with a `NetworkFirst` strategy. It intercepts failed page navigations and gracefully routes users to a pre-cached `~offline` Next.js boundary.
-- **Dynamic Offline Router:** The fallback boundary parses the URL path and dynamically mounts the correct local-first view (Dashboard, Card Details, or Sets Grid), hydrating the UI entirely from the local IndexedDB stores.
-- **JIT Asset Caching:** To preserve user bandwidth and local storage, card images are strictly cached at runtime upon first view, while the core JSON catalog is deterministically pre-fetched.
+- **IndexedDB Outbox & Connectivity Guard:** Optimistic client mutations queue sequentially in IndexedDB when offline. On reconnect, `OfflineProvider` verifies real internet access via `HEAD /api/ping-network` (with retry backoff) before flushing, avoiding false-positive drops on waking Wi-Fi or captive portals.
+- **Server LWW Referee & Tombstoned Deletes:** Mutations carry client timestamps; the server rejects stale edits/deletes when `entry.updatedAt > clientTimestamp` and soft-deletes via `deletedAt` tombstones so offline devices learn about removals on their next delta pull.
+- **Read-Omission & Clock-Drift Safety:** Delta syncs advance the cursor strictly using PostgreSQL's `updatedAt` high-water mark (never Node's `Date.now()`) and subtract a **5-second overlap window** so slow, out-of-order DB commits are never skipped.
+- **Zero-Polling SSE Tower:** Database writes emit `pg_notify('sync_channel', userId)` to a containerized Node.js listener holding a direct TCP connection to PostgreSQL behind Nginx, pushing lightweight `SYNC_REQUIRED` pings with 30s heartbeats.
 
-### 💾 Bandwidth-Efficient Data Pipeline
-To bypass the latency of traditional DB queries for the read-only catalog:
-- **Dictionary Compression:** Separate daily scripts aggregate card and price data into dictionary-indexed JSON streams. This compresses the raw payload from **10MB down to ~3.5MB**, saving ~20MB of JS heap memory on mobile devices.
-- **Smart Versioning Protocol:** The client fetches a tiny JSON pointer file to compare the remote version against the local IndexedDB version, verifying integrity via checksum before initiating a data download.
-- **Client-Side Merging:** Decoupled data streams (Metadata vs. Market Data) are fetched in parallel and merged via a custom hook, populating a unified **Zustand** store for instant UI access.
+### 2. Binary Price History & Per-Card IndexedDB Slicing
+*Code: [`generateHistoryIndex.ts`](scripts/generateHistoryIndex.ts) · [`updateMarketStats.ts`](scripts/updateMarketStats.ts) · [`historyStore.ts`](src/lib/store/historyStore.ts)*
 
-### 📈 Binary Price History Persistence
-If 4.3M price rows were stored as JSON, every app load would require `JSON.parse()` to allocate millions of individual Number objects on the JS heap. This creates two compounding problems: the parse itself blocks the main thread for seconds, and once those objects go out of scope the garbage collector must scan and free them all at once, causing visible UI freezes. To eliminate both bottlenecks entirely, the platform encodes price history as raw binary and persists it to IndexedDB as an `ArrayBuffer` — meaning the browser can access every value without ever materializing a JS object for it.
-- **Delta-Encoded Int32 Binary:** A daily CI script (`generateHistoryIndex.ts`) converts prices to integer cents and stores each card/variant's timeline as day-over-day deltas in a flat `Int32Array`. Day 0 stores the absolute price; every subsequent day stores only the difference from the previous day. Because prices typically fluctuate only slightly between days, most deltas are small integers clustered near zero — which makes the binary blob compress exceptionally well with Brotli.
-- **Fixed 4-Byte Layout:** Each value is exactly 4 bytes (Int32), giving the engine a predictable, contiguous memory layout. This avoids the variable-width encoding overhead of JSON strings and allows the browser to map the buffer directly into typed array memory without per-element parsing.
-- **Pointer-Based Index:** A lightweight JSON index maps each `(cardId, variant)` pair to its byte offset in the binary buffer, enabling O(1) random access into the correct slice without scanning.
-- **Brotli Compression & R2 Hosting:** Both the binary blob and index JSON are Brotli-compressed and uploaded to Cloudflare R2. A versioned pointer file (with SHA-256 checksums) enables the client to skip re-downloads when the local IndexedDB version matches.
-- **Zero-Copy Client Reads:** The `HistoryStore` (Zustand + `idb-keyval`) persists the raw `ArrayBuffer` to IndexedDB and re-creates an `Int32Array` view on rehydration. Price lookups decode via a cumulative sum over the delta slice — the browser reads raw bytes directly into the typed array view, bypassing JSON parsing entirely and keeping the JS heap clean.
+- **Eliminating JSON Parse & GC Stalls:** Storing 6.3M+ price rows as JSON would allocate millions of heap objects on load and block the main thread. Instead, prices are stored in integer cents as day-over-day deltas inside a flat `Int32Array` paired with a lightweight `(cardId, variant) → byteOffset` JSON index.
+- **Incremental Daily Appends + Weekly Compaction:** Daily GitHub Actions runs (`updateMarketStats.ts`) incrementally append new days to the R2 binary artifact (`incrementHistoryIndex`), while a weekly maintenance workflow (`generateHistoryIndex.ts`) performs a full clean rebuild. Both artifacts are Brotli-compressed with SHA-256 version pointers.
+- **~183 MB Heap Reduction on Client:** On first load (or version bump), `useHistoryStore` downloads and checksums the artifact, slices the ~183 MB monolithic `ArrayBuffer` into per-card IndexedDB entries (`hist-card-{id}`), and discards the buffer from JS memory. Card pages decode deltas on demand behind a 10-card LRU cache.
 
-### 🔄 Automated Market Data Pipeline
-The platform maintains a continuously updating local database of card market values and historical trends.
-- **Daily Market Sync:** Built an ETL process running on GitHub Actions that queries the TCGdex API to seamlessly fetch and upsert current market data into a relational history table.
-- **Scale:** Tracks daily price fluctuations across tens of thousands of cards, managing 6.3M+ price history records through optimized batching strategies.
-- **Relational Optimization:** Database schema utilizes efficient nested relations (eg shared `Types` tables referenced by `Attacks`) to minimize storage footprint and simplify join logic.
+### 3. Dictionary-Compressed Catalog & Sub-Millisecond Search
+*Code: [`generateCardIndex.ts`](scripts/generateCardIndex.ts) · [`cardStore.ts`](src/lib/store/cardStore.ts) · [`useLocalSearch.ts`](hooks/useLocalSearch.ts)*
 
-### 🖼️ Cost-Optimized Asset Pipeline
-- **Infrastructure Migration:** Replaced expensive managed image optimization services with a custom **Node.js/Sharp** solution hosted on Cloudflare R2, zeroing monthly image serving costs for 80,000+ assets.
-- **Frontend Contract Enforcement:** A custom image loader dynamically serves the exact AVIF resolution variant matching the client's viewport width to prevent over-fetching.
+- **3-Stage Payload Reduction:** A build script normalizes repeated card attributes (sets, rarities, artists, types, abilities, attacks) into shared lookup tables, shrinking the catalog from **~10 MB raw → ~3.5 MB dictionary JSON → ~400 KB Brotli** over the wire (`immutable` R2 cache), halving `JSON.parse()` blocking time and saving ~20 MB of JS heap.
+- **Versioned Pointer Checksums:** Clients fetch a tiny 5-minute cached pointer file and compare version + SHA-256 checksums before downloading updated catalog or market price streams.
+- **Precomputed Client Indexes:** On hydration, `cardStore` builds inverted `Map<facet, Set<cardId>>` indexes and a `uFuzzy` haystack for instant filtering and full-text matching without network round-trips.
 
-### 🚀 On-Demand ISR (Incremental Static Regeneration)
-- **Smart Cache Invalidation:** Individual Card Details pages utilize Next.js ISR. A secure webhook allows the daily data script to surgically invalidate/revalidate specific pages only when their underlying data changes.
+### 4. PWA & Dynamic Offline Routing
+*Code: [`sw.ts`](src/app/sw.ts) · [`~offline/page.tsx`](src/app/~offline/page.tsx)*
+
+- **Timeout-Backed Fallback:** `@serwist/turbopack` serves navigations with a `NetworkFirst` strategy (3-second timeout), gracefully falling back to a precached `/~offline` Next.js boundary on dropped or stalled connections.
+- **Client-Side Route Hydration:** The offline boundary parses the requested URL and mounts the matching local-first view (Card Detail, Sets Index, or Set Detail) directly from IndexedDB while caching card images JIT on first view.
+
+### 5. Cost-Optimized Infrastructure & Deliberate Caching Trade-offs
+*Code: [`docker-compose.yml`](docker-compose.yml) · [`backup.sh`](backup/backup.sh) · [`optimizeImages.ts`](scripts/optimizeImages.ts) · [`loader.ts`](src/lib/loader.ts) · [`revalidate-cards/route.ts`](src/app/api/revalidate-cards/route.ts) · [`next.config.ts`](next.config.ts)*
+
+- **Fixed ~$2/mo Self-Hosted Backend:** A single Linux VPS running Docker Compose orchestrates PostgreSQL 16, the SSE sync server, Nginx TLS termination, and an automated daily `pg_dump` backup container shipping rotated dumps to Cloudflare R2 (~15-minute full VPS disaster recovery documented in [DEPLOY.md](DEPLOY.md)).
+- **Zero-Cost Responsive Image Pipeline:** Replaced metered image optimization services with a Sharp pipeline pre-generating 4 AVIF breakpoints (`64, 384, 512, 640px`) across 80,000+ assets on R2, matched at runtime by a custom Next.js image loader.
+- **Eliminating Crawler-Driven ISR Compute Churn:** Daily global invalidation of ~22k card pages via `revalidateTag('price-history')` caused ~4,000 Fluid Compute invocations per 5-minute crawler burst, and weekly background ISR re-renders still burned ~55% of Active CPU. Public routes were moved to compiler-enforced static/ISR with a custom 30-day `catalog` `cacheLife` profile, while global card-page invalidation was disabled (user-visible prices load client-side from R2/IndexedDB; set pages and sitemaps stay fresh via `set-data`).
+
+### 6. Multi-Currency Precision & Automated ETL
+*Code: [`currencyStore.ts`](src/lib/store/currencyStore.ts) · [`update-market-stats.yml`](.github/workflows/update-market-stats.yml)*
+
+- **Round-Trip-Safe Multi-Currency:** Portfolio entries persist `purchasePrice` in USD at `Decimal(12, 6)` precision so editing in zero-decimal or foreign currencies (e.g., KRW, JPY, EUR) round-trips cleanly without drift, backed by 24h exchange-rate refreshes and offline fallback rates.
+- **Resilient Market ETL:** Daily GitHub Actions workflows ingest TCGdex pricing with paced batching and EUR→USD conversion across 6.3M+ relational history rows.
+
+---
+
+## Repository Layout
+
+```text
+├── src/
+│   ├── app/              # Next.js 16 App Router pages, API routes, Serwist SW, /~offline router
+│   ├── lib/store/        # Local-first Zustand + IndexedDB stores (catalog, collection, history, market, currency)
+│   ├── providers/        # OfflineProvider connectivity guard & session wrappers
+│   └── server/routers/   # tRPC routers (LWW conflict referee, tombstones, pg_notify)
+├── hooks/                # Local fuzzy search, filter intersections, card history & set progress hooks
+├── sync-server/          # Dockerized Node.js PostgreSQL LISTEN/NOTIFY SSE server & Nginx configs
+├── scripts/              # ETL ingestion, R2 binary/dictionary index builders, Sharp AVIF optimizer
+├── backup/               # Dockerized daily PostgreSQL backup container → Cloudflare R2
+├── prisma/               # PostgreSQL schema & migrations (Prisma 7 + pg driver adapter)
+├── .github/workflows/    # CI (lint + typecheck) and scheduled ETL / index / cache-warmer workflows
+└── DEPLOY.md             # VPS Docker deployment, SSL renewal, seeding scripts, backup & DR runbook
+```
+
+---
 
 ## Tech Stack
 
-### Application
-- **Framework:** Next.js 16 (App Router) / React
-- **Language:** TypeScript
-- **State & Data Fetching:** Zustand, tRPC, IndexedDB
-- **PWA & Caching:** Serwist, Turbopack, Service Workers
-- **Auth:** Better Auth (Google, Discord, Email/Pass)
-- **Styling:** Tailwind CSS, Shadcn UI
+- **Frontend:** Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS, Shadcn UI, Zustand, `idb-keyval`, `uFuzzy`, `react-virtuoso`, Chart.js
+- **Offline & PWA:** Serwist (`@serwist/turbopack`), IndexedDB, Service Workers
+- **Backend & Data:** tRPC v11, PostgreSQL 16, Prisma 7 (`@prisma/adapter-pg`), Better Auth (Google, Discord, Email/Password), Zod
+- **Infrastructure & Ops:** Docker Compose (PostgreSQL, SSE Sync Server, Nginx, Backup Cron), Linux VPS, Cloudflare R2, Vercel, Sharp, GitHub Actions, Vitest
 
-### Infrastructure & Automation
-- **Database:** PostgreSQL, Prisma ORM
-- **Containerization:** Docker Compose (Postgres, Sync Server, Nginx, Automated Backups)
-- **Sync Server:** Linux VPS, Nginx, PM2, Server-Sent Events (SSE)
-- **CI/CD:** GitHub Actions (Linting, Daily ETL Cron Jobs)
-- **Asset Storage:** Cloudflare R2
-- **Deployment:** See [DEPLOY.md](DEPLOY.md) for VPS setup, backup/restore, and disaster recovery
+---
 
-## Project Goals
+## Running Locally & Deployment
 
-The objective was to engineer a high-performance application that delivers **instant user feedback** through local-first caching and optimistic UI mutations. Key architectural goals included:
+### Local Development
 
-- **Secure Authentication:** Implementing a robust user account system with social providers.
-- **Reliable Data Synchronization:** Designing idempotent pipelines to continuously ingest, sanitize, and validate massive datasets from upstream APIs.
-- **Zero-Latency Interaction:** Achieving native-app responsiveness through optimistic UI updates and client-side persistence.
+1. Clone the repository:
+   ```bash
+   git clone https://github.com/cardledger-hq/CardLedger.git
+   cd CardLedger
+   ```
+2. Install dependencies:
+   ```bash
+   pnpm install
+   ```
+3. Configure environment variables:
+   ```bash
+   cp .env.example .env
+   ```
+4. Populate your PostgreSQL database:
+   ```bash
+   pnpm run db:populate
+   ```
+5. Start the development server:
+   ```bash
+   pnpm run dev
+   ```
 
-This project was started on September 15, 2025.
+Open [http://localhost:3000](http://localhost:3000) to view the app.
 
-## Running Locally
+### Production Operations & Runbook
 
-1. Clone the repository: `git clone https://github.com/cardledger-hq/CardLedger`
-2. Install dependencies: `pnpm install`
-3. Set up your environment variables in a `.env` file.
-4. Populate your DB: `pnpm run db:populate` (Use `pnpm run db:populate:force` to force an update of all cards without skipping existing ones)
-5. Run the development server: `pnpm run dev`
-
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+See **[DEPLOY.md](DEPLOY.md)** for full VPS Docker Compose setup, Let's Encrypt SSL auto-renewal, database seeding/maintenance scripts, offsite R2 backups, and 15-minute disaster recovery procedures.
