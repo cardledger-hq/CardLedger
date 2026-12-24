@@ -53,6 +53,12 @@ function getActiveButtons(container: HTMLElement): string[] {
         .map((btn) => btn.textContent?.trim() ?? '');
 }
 
+function getDisabledButtons(container: HTMLElement): string[] {
+    return Array.from(container.querySelectorAll('button'))
+        .filter((btn) => btn.disabled)
+        .map((btn) => btn.textContent?.trim() ?? '');
+}
+
 function makeHistory(startDate: string, endDate: string): PriceHistoryDataPoint[] {
     return [
         {
@@ -90,7 +96,7 @@ describe('PriceHistoryChart default time range', () => {
         vi.clearAllMocks();
     });
 
-    it('renders neutral (non-highlighted) skeleton buttons during SSR to avoid ISR hydration mismatch', () => {
+    it('renders neutral SSR range bar with bounded buttons disabled to avoid ISR hydration mismatch', () => {
         mockedUseCardHistory.mockReturnValue({ data: null, loading: true });
 
         const html = renderToString(
@@ -98,30 +104,66 @@ describe('PriceHistoryChart default time range', () => {
         );
 
         expect(html).not.toContain('bg-primary');
+        const wrapper = document.createElement('div');
+        wrapper.innerHTML = html;
+        expect(getDisabledButtons(wrapper)).toEqual(['1M', '3M', '6M', '1Y', 'YTD']);
     });
 
-    it('highlights 1M during loading and stays on 1M when history resolves (no 3M -> 1M or All flash)', () => {
+    it('matches active and disabled buttons between loading and loaded states on newer cards', () => {
         mockedUseCardHistory.mockReturnValue({ data: null, loading: true });
 
         const { container, rerender } = render(
             <PriceHistoryChart cardId='sv-new-001' releaseDate='2026-11-10' />
         );
         expect(getActiveButtons(container)).toEqual(['1M']);
+        expect(getDisabledButtons(container)).toEqual(['3M', '6M', '1Y', 'YTD']);
 
-        // History finishes loading with ~45 days of data
+        // History finishes loading with ~45 days of data — button bar stays identical
         mockedUseCardHistory.mockReturnValue({
             data: makeHistory('2026-11-10', '2026-12-24'),
             loading: false
         });
         rerender(<PriceHistoryChart cardId='sv-new-001' releaseDate='2026-11-10' />);
         expect(getActiveButtons(container)).toEqual(['1M']);
+        expect(getDisabledButtons(container)).toEqual(['3M', '6M', '1Y', 'YTD']);
     });
 
-    it('keeps skeleton neutral when releaseDate is unavailable in both props and cardStore', () => {
+    it('disables all bounded ranges during load for cards < 1 month old', () => {
+        mockedUseCardHistory.mockReturnValue({ data: null, loading: true });
+
+        const { container } = render(
+            <PriceHistoryChart cardId='sv-brand-new-001' releaseDate='2026-12-15' />
+        );
+        expect(getActiveButtons(container)).toEqual(['ALL']);
+        expect(getDisabledButtons(container)).toEqual(['1M', '3M', '6M', '1Y', 'YTD']);
+    });
+
+    it('disables bounded ranges and keeps active state neutral when releaseDate is unavailable', () => {
         mockedUseCardHistory.mockReturnValue({ data: null, loading: true });
 
         const { container } = render(<PriceHistoryChart cardId='unknown-card' />);
         expect(getActiveButtons(container)).toEqual([]);
+        expect(getDisabledButtons(container)).toEqual(['1M', '3M', '6M', '1Y', 'YTD']);
+    });
+
+    it('allows pre-selecting an enabled range while loading on established cards', () => {
+        mockedUseCardHistory.mockReturnValue({ data: null, loading: true });
+
+        const { container, getByRole, rerender } = render(
+            <PriceHistoryChart cardId='base1-4' releaseDate='1999-01-09' />
+        );
+        expect(getActiveButtons(container)).toEqual(['3M']);
+        expect(getDisabledButtons(container)).toEqual([]);
+
+        fireEvent.click(getByRole('button', { name: '6M' }));
+        expect(getActiveButtons(container)).toEqual(['6M']);
+
+        mockedUseCardHistory.mockReturnValue({
+            data: makeHistory('2025-10-01', '2026-12-24'),
+            loading: false
+        });
+        rerender(<PriceHistoryChart cardId='base1-4' releaseDate='1999-01-09' />);
+        expect(getActiveButtons(container)).toEqual(['6M']);
     });
 
     it('falls back to cardStore releaseDate when releaseDate prop is omitted', () => {

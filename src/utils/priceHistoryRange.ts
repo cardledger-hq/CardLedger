@@ -29,6 +29,13 @@ export function laterDate(a: Date | null, b: Date | null): Date | null {
     return a.getTime() >= b.getTime() ? a : b;
 }
 
+export function getPreLoadStartDate(
+    releaseDate: Date | null,
+    historyIndexFirstDate: Date | null
+): Date | null {
+    return releaseDate ? laterDate(releaseDate, historyIndexFirstDate) : null;
+}
+
 export function isRangeDisabled(
     earliestDate: Date | null,
     range: TimeRange,
@@ -75,7 +82,7 @@ export function resolveDefaultRange({
     hasLoadedHistory,
     cutoffs
 }: ResolveDefaultRangeParams): TimeRange | null {
-    const preLoadStart = releaseDate ? laterDate(releaseDate, historyIndexFirstDate) : null;
+    const preLoadStart = getPreLoadStartDate(releaseDate, historyIndexFirstDate);
     const releaseDefault = preLoadStart ? deriveDefaultRange(preLoadStart, cutoffs) : null;
 
     if (!hasLoadedHistory) {

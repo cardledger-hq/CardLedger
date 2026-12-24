@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     TIME_RANGES,
     deriveDefaultRange,
+    getPreLoadStartDate,
     getRangeCutoffs,
     isRangeDisabled,
     laterDate,
@@ -33,6 +34,19 @@ describe('priceHistoryRange', () => {
             expect(laterDate(null, newer)).toBe(newer);
             expect(laterDate(older, null)).toBe(older);
             expect(laterDate(null, null)).toBeNull();
+        });
+
+        it('computes pre-load start date only when releaseDate is known', () => {
+            expect(getPreLoadStartDate(null, indexFirst)).toBeNull();
+            expect(getPreLoadStartDate(parseHistoryDate('1999-01-09'), indexFirst)).toEqual(
+                indexFirst
+            );
+            expect(getPreLoadStartDate(parseHistoryDate('2026-11-10'), indexFirst)).toEqual(
+                parseHistoryDate('2026-11-10')
+            );
+            expect(getPreLoadStartDate(parseHistoryDate('2026-11-10'), null)).toEqual(
+                parseHistoryDate('2026-11-10')
+            );
         });
     });
 

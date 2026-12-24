@@ -23,6 +23,7 @@ import { useHistoryStore } from '@/src/lib/store/historyStore';
 import {
     TIME_RANGES,
     TimeRange,
+    getPreLoadStartDate,
     getRangeCutoffs,
     isRangeDisabled,
     parseHistoryDate,
@@ -45,16 +46,18 @@ Chart.register(
 /**
  * Card price history chart.
  *
- * Default range strategy:
+ * Default range & disabled-button strategy:
  * 1. Per-card price histories live in IndexedDB behind a 10-card LRU cache, so
  *    clicking an uncached card starts in `loading = true` while IDB resolves.
- *    To avoid highlighting a hardcoded '3m' skeleton pill that jumps to '1m' or
- *    'All' once history loads, we derive the default range from the card's set
+ *    To avoid highlighting a hardcoded '3m' pill or flashing unavailable ranges
+ *    as enabled before fading them out, we render the real range bar right away
+ *    and derive both the default pill and disabled states from the card's set
  *    `releaseDate` (passed 1-hop from RSC/offline callers, with a granular
- *    `cardStore` selector fallback).
+ *    `cardStore` selector fallback, floored by `historyStore.index.dates[0]`).
  * 2. Date-relative cutoffs are gated behind `isClient` (`useSyncExternalStore`)
- *    so SSR/ISR HTML cached across day/month boundaries never hits a hydration
- *    mismatch or reads `new Date()` during Next.js prerendering.
+ *    so SSR/ISR HTML cached across day/month boundaries renders neutral outline
+ *    pills with bounded ranges disabled — zero hydration mismatches and no
+ *    `new Date()` calls during Next.js prerendering.
  * 3. Active range is pure derived state (`userSelection ?? defaultRange`) rather
  *    than a post-paint `useEffect`, eliminating the 1-frame 'All' flash on load
  *    and resetting cleanly when `cardId` changes.
@@ -92,6 +95,21 @@ export function PriceHistoryChart({
         [isClient]
     );
 
+    const parsedReleaseDate = useMemo(
+        () => parseHistoryDate(effectiveReleaseDate),
+        [effectiveReleaseDate]
+    );
+
+    const parsedHistoryIndexFirstDate = useMemo(
+        () => parseHistoryDate(historyIndexFirstDate),
+        [historyIndexFirstDate]
+    );
+
+    const preLoadStartDate = useMemo(
+        () => getPreLoadStartDate(parsedReleaseDate, parsedHistoryIndexFirstDate),
+        [parsedReleaseDate, parsedHistoryIndexFirstDate]
+    );
+
     const earliestDate = useMemo(
         () =>
             initialData && initialData.length > 0
@@ -100,37 +118,42 @@ export function PriceHistoryChart({
         [initialData]
     );
 
+    // While loading, disable ranges beyond `preLoadStartDate` (or all bounded
+    // ranges if releaseDate/client clock isn't available yet) so unavailable
+    // ranges never appear clickable and then fade out on load.
+    const rangeBoundaryDate = loading ? preLoadStartDate : earliestDate;
+
     const predictedDefaultRange = useMemo<TimeRange | null>(() => {
         if (!cutoffs) return null;
         return resolveDefaultRange({
-            releaseDate: parseHistoryDate(effectiveReleaseDate),
-            historyIndexFirstDate: parseHistoryDate(historyIndexFirstDate),
+            releaseDate: parsedReleaseDate,
+            historyIndexFirstDate: parsedHistoryIndexFirstDate,
             earliestDataDate: earliestDate,
             hasLoadedHistory: !loading,
             cutoffs
         });
-    }, [cutoffs, effectiveReleaseDate, historyIndexFirstDate, earliestDate, loading]);
-
-    const defaultRange: TimeRange = predictedDefaultRange ?? 'All';
+    }, [cutoffs, parsedReleaseDate, parsedHistoryIndexFirstDate, earliestDate, loading]);
 
     const [userSelection, setUserSelection] = useState<{
         cardId: string;
         range: TimeRange;
     } | null>(null);
 
-    const activeRange: TimeRange =
+    const activeRange: TimeRange | null =
         userSelection &&
         userSelection.cardId === cardId &&
-        (!cutoffs || !isRangeDisabled(earliestDate, userSelection.range, cutoffs))
+        (!cutoffs || !isRangeDisabled(rangeBoundaryDate, userSelection.range, cutoffs))
             ? userSelection.range
-            : defaultRange;
+            : predictedDefaultRange;
+
+    const effectiveActiveRange: TimeRange = activeRange ?? 'All';
 
     const filteredData = useMemo(() => {
         if (!initialData) return [];
 
         let filtered = initialData;
-        if (activeRange !== 'All' && cutoffs) {
-            const startDate = cutoffs[activeRange];
+        if (effectiveActiveRange !== 'All' && cutoffs) {
+            const startDate = cutoffs[effectiveActiveRange];
             filtered = initialData.filter((d) => new Date(d.timestamp) >= startDate);
         }
 
@@ -140,13 +163,17 @@ export function PriceHistoryChart({
             dayMap.set(dayKey, d);
         }
         return Array.from(dayMap.values());
-    }, [initialData, activeRange, cutoffs]);
+    }, [initialData, effectiveActiveRange, cutoffs]);
 
     useEffect(() => {
         if (!resolvedTheme) return;
 
         const timerId = setTimeout(() => {
-            if (!chartRef.current || !filteredData || filteredData.length === 0) {
+            if (loading || !chartRef.current || !filteredData || filteredData.length === 0) {
+                if (chartInstanceRef.current) {
+                    chartInstanceRef.current.destroy();
+                    chartInstanceRef.current = null;
+                }
                 return;
             }
             const hasData = filteredData.some((d) =>
@@ -286,7 +313,7 @@ export function PriceHistoryChart({
         }, 0);
 
         return () => clearTimeout(timerId);
-    }, [filteredData, resolvedTheme, formatPrice]);
+    }, [filteredData, loading, resolvedTheme, formatPrice]);
 
     useEffect(() => {
         return () => {
@@ -297,42 +324,22 @@ export function PriceHistoryChart({
         };
     }, []);
 
-    if (loading) {
-        return (
-            <div className='animate-pulse' aria-hidden='true'>
-                {/* Range buttons — real Button variants so colors/borders/widths match the loaded row */}
-                <div className='pointer-events-none mb-4 flex gap-2'>
-                    {TIME_RANGES.map((range) => (
-                        <Button
-                            key={range}
-                            variant={range === predictedDefaultRange ? 'default' : 'outline'}
-                            size='sm'
-                            tabIndex={-1}
-                            className='flex-1 sm:flex-none'
-                        >
-                            <span className='invisible'>{range.toUpperCase()}</span>
-                        </Button>
-                    ))}
-                </div>
-                {/* Chart area — empty 300px spacer matching the loaded canvas container */}
-                <div className='h-[300px] w-full' />
-            </div>
+    const hasData =
+        !loading &&
+        filteredData.some(
+            (d) =>
+                d.tcgNormal !== null ||
+                d.tcgHolo !== null ||
+                d.tcgReverse !== null ||
+                d.tcgFirstEdition !== null
         );
-    }
-
-    const hasData = filteredData.some((d) =>
-        d.tcgNormal !== null ||
-        d.tcgHolo !== null ||
-        d.tcgReverse !== null ||
-        d.tcgFirstEdition !== null
-    );
 
     return (
         <div>
             <div className='mb-4 flex gap-2'>
                 {TIME_RANGES.map((range) => {
                     const isDisabled = cutoffs
-                        ? isRangeDisabled(earliestDate, range, cutoffs)
+                        ? isRangeDisabled(rangeBoundaryDate, range, cutoffs)
                         : range !== 'All';
 
                     return (
@@ -349,7 +356,10 @@ export function PriceHistoryChart({
                     );
                 })}
             </div>
-            {!hasData ? (
+            {loading ? (
+                /* Chart area — empty 300px spacer matching the loaded canvas container */
+                <div className='h-[300px] w-full' aria-hidden='true' />
+            ) : !hasData ? (
                 <div className='flex min-h-[300px] items-center justify-center rounded-md bg-muted text-sm text-muted-foreground'>
                     No price history available for this period.
                 </div>
