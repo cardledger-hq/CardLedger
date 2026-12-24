@@ -11,15 +11,26 @@ import {
     Tooltip,
     Legend
 } from 'chart.js';
-import { useEffect, useRef, useState, useMemo } from 'react';
+import { useEffect, useRef, useState, useMemo, useSyncExternalStore } from 'react';
 import { PriceHistoryDataPoint } from '@/src/shared-types/price-api';
 import 'chartjs-adapter-date-fns';
 import { Button } from '../ui/button';
 import { useTheme } from 'next-themes';
 import { useCardHistory } from '@/hooks/useCardHistory';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
+import { useCardStore } from '@/src/lib/store/cardStore';
+import { useHistoryStore } from '@/src/lib/store/historyStore';
+import {
+    TIME_RANGES,
+    TimeRange,
+    getPreLoadStartDate,
+    getRangeCutoffs,
+    isRangeDisabled,
+    parseHistoryDate,
+    resolveDefaultRange
+} from '@/src/utils/priceHistoryRange';
 
-type TimeRange = '1m' | '3m' | '6m' | '1y' | 'YTD' | 'All';
+const noopSubscribe = () => () => {};
 
 Chart.register(
     LineController,
@@ -32,63 +43,117 @@ Chart.register(
     Legend
 );
 
-export function PriceHistoryChart({ cardId }: { cardId: string }) {
+/**
+ * Card price history chart.
+ *
+ * Default range & disabled-button strategy:
+ * 1. Per-card price histories live in IndexedDB behind a 10-card LRU cache, so
+ *    clicking an uncached card starts in `loading = true` while IDB resolves.
+ *    To avoid highlighting a hardcoded '3m' pill or flashing unavailable ranges
+ *    as enabled before fading them out, we render the real range bar right away
+ *    and derive both the default pill and disabled states from the card's set
+ *    `releaseDate` (passed 1-hop from RSC/offline callers, with a granular
+ *    `cardStore` selector fallback, floored by `historyStore.index.dates[0]`).
+ * 2. Date-relative cutoffs are gated behind `isClient` (`useSyncExternalStore`)
+ *    so SSR/ISR HTML cached across day/month boundaries renders neutral outline
+ *    pills with bounded ranges disabled — zero hydration mismatches and no
+ *    `new Date()` calls during Next.js prerendering.
+ * 3. Active range is pure derived state (`userSelection ?? defaultRange`) rather
+ *    than a post-paint `useEffect`, eliminating the 1-frame 'All' flash on load
+ *    and resetting cleanly when `cardId` changes.
+ */
+export function PriceHistoryChart({
+    cardId,
+    releaseDate
+}: {
+    cardId: string;
+    releaseDate?: string | null;
+}) {
     const { data: initialData, loading } = useCardHistory(cardId);
     const chartRef = useRef<HTMLCanvasElement>(null);
     const chartInstanceRef = useRef<Chart | null>(null);
     const { resolvedTheme } = useTheme();
-    const [activeRange, setActiveRange] = useState<TimeRange>('All');
     const formatPrice = useFormatPrice();
 
-    // Compute smart default range based on data span (derived state, not effect)
-    const defaultRange = useMemo<TimeRange>(() => {
-        if (!initialData || initialData.length === 0) return 'All';
-        const earliest = new Date(initialData[0].timestamp).getTime();
-        const now = new Date().getTime();
-        const diffDays = (now - earliest) / (1000 * 60 * 60 * 24);
-        if (diffDays >= 90) return '3m';
-        if (diffDays >= 30) return '1m';
-        return 'All';
-    }, [initialData]);
+    // Granular primitive selectors: fallback if a caller omits `releaseDate`,
+    // plus the global history archive start date as a floor on short/dev archives.
+    const storeReleaseDate = useCardStore((s) => {
+        const card = s.cardMap.get(cardId);
+        return card !== undefined ? s.sets[card.s]?.releaseDate : undefined;
+    });
+    const historyIndexFirstDate = useHistoryStore((s) => s.index?.dates[0]);
+    const effectiveReleaseDate = releaseDate ?? storeReleaseDate;
 
-    // One-time initialization of activeRange when data first arrives
-    const hasInitializedRange = useRef(false);
-    useEffect(() => {
-        if (!hasInitializedRange.current && initialData && initialData.length > 0) {
-            hasInitializedRange.current = true;
-            setActiveRange(defaultRange);
-        }
-    }, [initialData, defaultRange]);
+    const isClient = useSyncExternalStore(
+        noopSubscribe,
+        () => true,
+        () => false
+    );
+
+    const cutoffs = useMemo(
+        () => (isClient ? getRangeCutoffs(new Date()) : null),
+        [isClient]
+    );
+
+    const parsedReleaseDate = useMemo(
+        () => parseHistoryDate(effectiveReleaseDate),
+        [effectiveReleaseDate]
+    );
+
+    const parsedHistoryIndexFirstDate = useMemo(
+        () => parseHistoryDate(historyIndexFirstDate),
+        [historyIndexFirstDate]
+    );
+
+    const preLoadStartDate = useMemo(
+        () => getPreLoadStartDate(parsedReleaseDate, parsedHistoryIndexFirstDate),
+        [parsedReleaseDate, parsedHistoryIndexFirstDate]
+    );
+
+    const earliestDate = useMemo(
+        () =>
+            initialData && initialData.length > 0
+                ? parseHistoryDate(initialData[0].timestamp)
+                : null,
+        [initialData]
+    );
+
+    // While loading, disable ranges beyond `preLoadStartDate` (or all bounded
+    // ranges if releaseDate/client clock isn't available yet) so unavailable
+    // ranges never appear clickable and then fade out on load.
+    const rangeBoundaryDate = loading ? preLoadStartDate : earliestDate;
+
+    const predictedDefaultRange = useMemo<TimeRange | null>(() => {
+        if (!cutoffs) return null;
+        return resolveDefaultRange({
+            releaseDate: parsedReleaseDate,
+            historyIndexFirstDate: parsedHistoryIndexFirstDate,
+            earliestDataDate: earliestDate,
+            hasLoadedHistory: !loading,
+            cutoffs
+        });
+    }, [cutoffs, parsedReleaseDate, parsedHistoryIndexFirstDate, earliestDate, loading]);
+
+    const [userSelection, setUserSelection] = useState<{
+        cardId: string;
+        range: TimeRange;
+    } | null>(null);
+
+    const activeRange: TimeRange | null =
+        userSelection &&
+        userSelection.cardId === cardId &&
+        (!cutoffs || !isRangeDisabled(rangeBoundaryDate, userSelection.range, cutoffs))
+            ? userSelection.range
+            : predictedDefaultRange;
+
+    const effectiveActiveRange: TimeRange = activeRange ?? 'All';
 
     const filteredData = useMemo(() => {
         if (!initialData) return [];
 
-        const now = new Date();
-        let startDate = new Date();
-
-        switch (activeRange) {
-            case '1m':
-                startDate.setMonth(now.getMonth() - 1);
-                break;
-            case '3m':
-                startDate.setMonth(now.getMonth() - 3);
-                break;
-            case '6m':
-                startDate.setMonth(now.getMonth() - 6);
-                break;
-            case '1y':
-                startDate.setFullYear(now.getFullYear() - 1);
-                break;
-            case 'YTD':
-                startDate = new Date(now.getFullYear(), 0, 1);
-                break;
-            case 'All':
-            default:
-                break;
-        }
-
         let filtered = initialData;
-        if (activeRange !== 'All') {
+        if (effectiveActiveRange !== 'All' && cutoffs) {
+            const startDate = cutoffs[effectiveActiveRange];
             filtered = initialData.filter((d) => new Date(d.timestamp) >= startDate);
         }
 
@@ -98,30 +163,17 @@ export function PriceHistoryChart({ cardId }: { cardId: string }) {
             dayMap.set(dayKey, d);
         }
         return Array.from(dayMap.values());
-    }, [initialData, activeRange]);
-
-    const earliestDate = useMemo(() => {
-        if (!initialData || initialData.length === 0) return null;
-        return new Date(initialData[0].timestamp);
-    }, [initialData]);
-
-    const cutoffs = useMemo(() => {
-        if (!earliestDate) return null;
-        const now = new Date();
-        return {
-            '1m': new Date(new Date().setMonth(now.getMonth() - 1)),
-            '3m': new Date(new Date().setMonth(now.getMonth() - 3)),
-            '6m': new Date(new Date().setMonth(now.getMonth() - 6)),
-            '1y': new Date(new Date().setFullYear(now.getFullYear() - 1)),
-            YTD: new Date(now.getFullYear(), 0, 1)
-        };
-    }, [earliestDate]);
+    }, [initialData, effectiveActiveRange, cutoffs]);
 
     useEffect(() => {
         if (!resolvedTheme) return;
 
         const timerId = setTimeout(() => {
-            if (!chartRef.current || !filteredData || filteredData.length === 0) {
+            if (loading || !chartRef.current || !filteredData || filteredData.length === 0) {
+                if (chartInstanceRef.current) {
+                    chartInstanceRef.current.destroy();
+                    chartInstanceRef.current = null;
+                }
                 return;
             }
             const hasData = filteredData.some((d) =>
@@ -261,7 +313,7 @@ export function PriceHistoryChart({ cardId }: { cardId: string }) {
         }, 0);
 
         return () => clearTimeout(timerId);
-    }, [filteredData, resolvedTheme, formatPrice]);
+    }, [filteredData, loading, resolvedTheme, formatPrice]);
 
     useEffect(() => {
         return () => {
@@ -272,46 +324,28 @@ export function PriceHistoryChart({ cardId }: { cardId: string }) {
         };
     }, []);
 
-    if (loading) {
-        return (
-            <div className='animate-pulse' aria-hidden='true'>
-                {/* Range buttons — real Button variants so colors/borders/widths match the loaded row */}
-                <div className='pointer-events-none mb-4 flex gap-2'>
-                    {(['1m', '3m', '6m', '1y', 'YTD', 'All'] as TimeRange[]).map((range, i) => (
-                        <Button
-                            key={range}
-                            variant={i === 1 ? 'default' : 'outline'}
-                            size='sm'
-                            tabIndex={-1}
-                            className='flex-1 sm:flex-none'
-                        >
-                            <span className='invisible'>{range.toUpperCase()}</span>
-                        </Button>
-                    ))}
-                </div>
-                {/* Chart area — empty 300px spacer matching the loaded canvas container */}
-                <div className='h-[300px] w-full' />
-            </div>
+    const hasData =
+        !loading &&
+        filteredData.some(
+            (d) =>
+                d.tcgNormal !== null ||
+                d.tcgHolo !== null ||
+                d.tcgReverse !== null ||
+                d.tcgFirstEdition !== null
         );
-    }
 
-    const hasData = filteredData.some((d) =>
-        d.tcgNormal !== null ||
-        d.tcgHolo !== null ||
-        d.tcgReverse !== null ||
-        d.tcgFirstEdition !== null
-    );
     return (
         <div>
             <div className='mb-4 flex gap-2'>
-                {(['1m', '3m', '6m', '1y', 'YTD', 'All'] as TimeRange[]).map((range) => {
-                    const isDisabled =
-                        range !== 'All' && (!earliestDate || !cutoffs || earliestDate > cutoffs[range]);
+                {TIME_RANGES.map((range) => {
+                    const isDisabled = cutoffs
+                        ? isRangeDisabled(rangeBoundaryDate, range, cutoffs)
+                        : range !== 'All';
 
                     return (
                         <Button
                             key={range}
-                            onClick={() => setActiveRange(range)}
+                            onClick={() => setUserSelection({ cardId, range })}
                             variant={activeRange === range ? 'default' : 'outline'}
                             size='sm'
                             disabled={isDisabled}
@@ -322,7 +356,10 @@ export function PriceHistoryChart({ cardId }: { cardId: string }) {
                     );
                 })}
             </div>
-            {!hasData ? (
+            {loading ? (
+                /* Chart area — empty 300px spacer matching the loaded canvas container */
+                <div className='h-[300px] w-full' aria-hidden='true' />
+            ) : !hasData ? (
                 <div className='flex min-h-[300px] items-center justify-center rounded-md bg-muted text-sm text-muted-foreground'>
                     No price history available for this period.
                 </div>

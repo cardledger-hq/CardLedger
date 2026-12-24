@@ -166,7 +166,10 @@ export function OfflineCardView({ cardId }: { cardId: string }) {
                                     <span>Offline Snapshot</span>
                                 </div>
                             </div>
-                            <PriceHistoryChart cardId={cardId} />
+                            <PriceHistoryChart
+                                cardId={cardId}
+                                releaseDate={card.s !== null ? sets[card.s]?.releaseDate : undefined}
+                            />
                             <p className="text-xs text-muted-foreground mt-4 text-center">
                                 Prices are pulled from your local cache, last updated on <span className="font-semibold">{syncDate}</span>.
                             </p>
