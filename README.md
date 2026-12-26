@@ -151,29 +151,33 @@ flowchart LR
 
 ### Local Development
 
-1. Clone the repository:
+1. Clone the repository and install dependencies:
    ```bash
    git clone https://github.com/cardledger-hq/CardLedger.git
    cd CardLedger
-   ```
-2. Install dependencies:
-   ```bash
    pnpm install
    ```
-3. Configure environment variables:
+2. Configure environment variables (local defaults match `docker-compose.dev.yml`—keep `DATABASE_URL` pointed at `localhost:5432`):
    ```bash
    cp .env.example .env
    ```
-4. Populate your PostgreSQL database:
+3. Start local PostgreSQL 16 via Docker Compose (excludes production Nginx and R2 backup containers):
    ```bash
-   pnpm run db:populate
+   pnpm run db:up          # Postgres only (or `pnpm run db:up:sync` to include local SSE sync-server)
    ```
+4. Apply Prisma migrations and generate the client:
+   ```bash
+   pnpm run db:migrate     # runs `prisma migrate dev` against local Docker Postgres
+   ```
+   *(Optional: instead of seeding from scratch with `pnpm run db:populate`, you can `pg_restore` a recent R2 backup dump into the local container to test against real production-shaped data.)*
 5. Start the development server:
    ```bash
    pnpm run dev
    ```
 
 Open [http://localhost:3000](http://localhost:3000) to view the app.
+
+> **Database migration workflow:** Use `pnpm run db:migrate` (`prisma migrate dev`) **only** against local Docker Postgres to create and test new migrations. Use `pnpm run db:migrate:deploy` (`prisma migrate deploy`) when applying committed migrations to production. Use `pnpm run db:down` to stop containers or `pnpm run db:reset` to wipe and recreate the local dev volume.
 
 ### Production Operations & Runbook
 
