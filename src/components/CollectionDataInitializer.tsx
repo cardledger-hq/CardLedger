@@ -21,8 +21,11 @@ export function CollectionDataInitializer() {
     useEffect(() => {
         if (!session?.user?.id) return;
 
-        const vpsUrl = `https://sync.cardledger.io/stream?userId=${session.user.id}`;
-        const eventSource = new EventSource(vpsUrl);
+        const syncBaseUrl = (
+            process.env.NEXT_PUBLIC_SYNC_URL || 'https://sync.cardledger.io'
+        ).replace(/\/$/, '');
+        const syncUrl = `${syncBaseUrl}/stream?userId=${session.user.id}`;
+        const eventSource = new EventSource(syncUrl);
 
         // Debouncer
         let syncTimeout: NodeJS.Timeout;
