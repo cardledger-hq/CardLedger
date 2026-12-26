@@ -36,5 +36,8 @@ export default function r2ImageLoader({
 
     // Construct the final optimized URL
     // Result: https://assets.cardledger.io/optimized/cards/xy1-1/640.avif
-    return `https://assets.cardledger.io/optimized/${pathWithoutExtension}/${targetSize}.avif`;
+    const r2BaseUrl = (
+        process.env.NEXT_PUBLIC_R2_PUBLIC_URL || 'https://assets.cardledger.io'
+    ).replace(/\/$/, '');
+    return `${r2BaseUrl}/optimized/${pathWithoutExtension}/${targetSize}.avif`;
 }
