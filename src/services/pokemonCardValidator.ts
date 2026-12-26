@@ -38,6 +38,9 @@ export const findCardsInputSchema = z.object({
     weakness: z.string().optional(),
     resistance: z.string().optional(),
 
+    // Collection-only filters
+    condition: z.string().optional(),
+
     // Relational Filters
     supertype: z.nativeEnum(Supertype).optional(),
     type: z.string().optional(),

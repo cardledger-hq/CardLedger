@@ -12,6 +12,7 @@ import {
     AlertDialogTrigger
 } from '@/src/components/ui/alert-dialog';
 import { Button } from '@/src/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 import { Trash2, Loader2 } from 'lucide-react';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { toast } from 'sonner';
@@ -19,9 +20,10 @@ import { toast } from 'sonner';
 interface SafeDeleteButtonProps {
     id: string;
     onDelete?: () => void; // Optional callback after success
+    compact?: boolean;
 }
 
-export function SafeDeleteButton({ id, onDelete }: SafeDeleteButtonProps) {
+export function SafeDeleteButton({ id, onDelete, compact = false }: SafeDeleteButtonProps) {
     const [open, setOpen] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
     const removeEntry = useCollectionStore((state) => state.removeEntry);
@@ -43,23 +45,48 @@ export function SafeDeleteButton({ id, onDelete }: SafeDeleteButtonProps) {
 
     return (
         <AlertDialog open={open} onOpenChange={setOpen}>
-            <AlertDialogTrigger asChild>
-                <Button
-                    variant='ghost'
-                    size='icon'
-                    className='hover:text-destructive h-8 w-auto text-muted-foreground'
-                    onClick={(e) => e.stopPropagation()}
-                >
-                    {isDeleting ? (
-                        <Loader2 className='h-4 w-4 animate-spin' />
-                    ) : (
-                        <span className='flex items-center gap-2 px-3'>
-                            <Trash2 className='h-4 w-4' />
-                            Delete
-                        </span>
-                    )}
-                </Button>
-            </AlertDialogTrigger>
+            {compact ? (
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <AlertDialogTrigger asChild>
+                            <Button
+                                variant='ghost'
+                                size='icon'
+                                className='h-8 w-8 text-muted-foreground hover:text-destructive'
+                                onClick={(e) => e.stopPropagation()}
+                                aria-label='Delete entry'
+                            >
+                                {isDeleting ? (
+                                    <Loader2 className='h-4 w-4 animate-spin' />
+                                ) : (
+                                    <Trash2 className='h-4 w-4' />
+                                )}
+                            </Button>
+                        </AlertDialogTrigger>
+                    </TooltipTrigger>
+                    <TooltipContent className='px-2 py-1'>
+                        <p className='text-xs'>Delete copy</p>
+                    </TooltipContent>
+                </Tooltip>
+            ) : (
+                <AlertDialogTrigger asChild>
+                    <Button
+                        variant='ghost'
+                        size='icon'
+                        className='hover:text-destructive h-8 w-auto text-muted-foreground'
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        {isDeleting ? (
+                            <Loader2 className='h-4 w-4 animate-spin' />
+                        ) : (
+                            <span className='flex items-center gap-2 px-3'>
+                                <Trash2 className='h-4 w-4' />
+                                Delete
+                            </span>
+                        )}
+                    </Button>
+                </AlertDialogTrigger>
+            )}
             <AlertDialogContent onClick={(e) => e.stopPropagation()}>
                 <AlertDialogHeader>
                     <AlertDialogTitle>Delete this entry?</AlertDialogTitle>

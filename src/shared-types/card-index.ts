@@ -25,6 +25,7 @@ export type FilterOptions = {
     artists: FilterOptionObject[] | string[];
     weaknesses: FilterOptionObject[] | string[];
     resistances: FilterOptionObject[] | string[];
+    conditions?: FilterOptionObject[];
 };
 
 export type SetPageProps = {

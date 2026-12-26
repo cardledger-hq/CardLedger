@@ -3,8 +3,16 @@ import { z } from 'zod';
 import { prisma } from '@/src/lib/prisma';
 import { getPortfolioValue } from '@/src/services/portfolioService';
 import { TRPCError } from '@trpc/server';
-import { Card, CardVariant, MarketStats } from '@/prisma/generated/client';
+import {
+    Card,
+    CardCondition,
+    CardVariant,
+    GradingCompany,
+    MarketStats,
+    Prisma
+} from '@/prisma/generated/client';
 import { CardPrices } from '@/src/shared-types/price-api';
+import { isValidGrade, normalizeCertNumber } from '@/src/shared-types/grading';
 import { Decimal } from '@prisma/client/runtime/client';
 
 function toNum(val: number | Decimal | null | undefined): number | null {
@@ -73,6 +81,75 @@ function validateVariant(
     if (card.hasFirstEdition) return CardVariant.FirstEdition;
 
     return CardVariant.Normal;
+}
+
+function toNullablePrice(val: Decimal | number | null | undefined): number | null {
+    if (val === null || val === undefined) return null;
+    const num = Number(val);
+    return Number.isFinite(num) ? num : null;
+}
+
+interface ConditionGradingFields {
+    condition: CardCondition;
+    gradingCompany: GradingCompany | null;
+    grade: string | null;
+    certNumber: string | null;
+    customMarketValue: number | null;
+}
+
+function validateNewConditionGrading(input: {
+    condition: CardCondition;
+    gradingCompany?: GradingCompany | null;
+    grade?: string | null;
+    certNumber?: string | null;
+    customMarketValue?: number | null;
+}): ConditionGradingFields {
+    const certNumber = normalizeCertNumber(input.certNumber);
+    const customMarketValue =
+        input.customMarketValue === undefined ? null : input.customMarketValue;
+
+    if (input.condition === CardCondition.nearMint) {
+        if (
+            input.gradingCompany != null ||
+            input.grade != null ||
+            certNumber !== null ||
+            customMarketValue !== null
+        ) {
+            throw new TRPCError({
+                code: 'BAD_REQUEST',
+                message: 'Raw (nearMint) entries cannot include grading, cert, or custom market value fields.'
+            });
+        }
+        return {
+            condition: CardCondition.nearMint,
+            gradingCompany: null,
+            grade: null,
+            certNumber: null,
+            customMarketValue: null
+        };
+    }
+
+    if (!input.gradingCompany || !isValidGrade(input.gradingCompany, input.grade)) {
+        throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: `Invalid grade "${input.grade ?? ''}" for grading company "${input.gradingCompany ?? ''}".`
+        });
+    }
+
+    if (customMarketValue !== null && (!Number.isFinite(customMarketValue) || customMarketValue < 0)) {
+        throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: 'Estimated value cannot be negative.'
+        });
+    }
+
+    return {
+        condition: CardCondition.graded,
+        gradingCompany: input.gradingCompany,
+        grade: input.grade!,
+        certNumber,
+        customMarketValue
+    };
 }
 
 export const collectionRouter = router({
@@ -144,6 +221,11 @@ export const collectionRouter = router({
                         ...entry,
                         purchasePrice: Number(entry.purchasePrice),
                         variant: entry.variant || CardVariant.Normal,
+                        condition: entry.condition || CardCondition.nearMint,
+                        gradingCompany: entry.gradingCompany ?? null,
+                        grade: entry.grade ?? null,
+                        certNumber: entry.certNumber ?? null,
+                        customMarketValue: toNullablePrice(entry.customMarketValue),
                         card: {
                             ...entry.card,
                             price: defaultPrice,
@@ -168,11 +250,30 @@ export const collectionRouter = router({
                 id: z.string(),
                 cardId: z.string(),
                 purchasePrice: z.number().min(0, 'Price cannot be negative'),
-                variant: z.nativeEnum(CardVariant)
+                variant: z.nativeEnum(CardVariant),
+                condition: z.nativeEnum(CardCondition).default(CardCondition.nearMint),
+                gradingCompany: z.nativeEnum(GradingCompany).nullable().optional(),
+                grade: z.string().nullable().optional(),
+                certNumber: z.string().max(64).nullable().optional(),
+                customMarketValue: z
+                    .number()
+                    .min(0, 'Estimated value cannot be negative')
+                    .nullable()
+                    .optional()
             })
         )
         .mutation(async ({ input, ctx }) => {
-            const { id, cardId, purchasePrice, variant } = input;
+            const {
+                id,
+                cardId,
+                purchasePrice,
+                variant,
+                condition,
+                gradingCompany,
+                grade,
+                certNumber,
+                customMarketValue
+            } = input;
             const userId = ctx.user.id;
             // Fetch the Card first to validate capabilities
             const card = await prisma.card.findUnique({
@@ -187,6 +288,13 @@ export const collectionRouter = router({
             }
             // Validate/Auto-correct the variant
             const validVariant = validateVariant(card, variant);
+            const validatedGrading = validateNewConditionGrading({
+                condition,
+                gradingCompany,
+                grade,
+                certNumber,
+                customMarketValue
+            });
 
             const newEntry = await prisma.collectionEntry.create({
                 data: {
@@ -194,7 +302,8 @@ export const collectionRouter = router({
                     userId,
                     cardId,
                     purchasePrice,
-                    variant: validVariant
+                    variant: validVariant,
+                    ...validatedGrading
                 },
                 include: {
                     card: {
@@ -218,6 +327,7 @@ export const collectionRouter = router({
             return {
                 ...newEntry,
                 purchasePrice: Number(newEntry.purchasePrice),
+                customMarketValue: toNullablePrice(newEntry.customMarketValue),
                 card: {
                     ...newEntry.card,
                     variants: variants
@@ -232,9 +342,18 @@ export const collectionRouter = router({
         .input(
             z.object({
                 entryId: z.string(), // The ID of the CollectionEntry
-                purchasePrice: z.number().optional(),
+                purchasePrice: z.number().min(0, 'Price cannot be negative').optional(),
                 variant: z.nativeEnum(CardVariant).optional(),
                 createdAt: z.date().optional(),
+                condition: z.nativeEnum(CardCondition).optional(),
+                gradingCompany: z.nativeEnum(GradingCompany).nullable().optional(),
+                grade: z.string().nullable().optional(),
+                certNumber: z.string().max(64).nullable().optional(),
+                customMarketValue: z
+                    .number()
+                    .min(0, 'Estimated value cannot be negative')
+                    .nullable()
+                    .optional(),
                 clientTimestamp: z.number()
             })
         )
@@ -253,13 +372,71 @@ export const collectionRouter = router({
                 return { success: true, ignored: true, message: 'Stale write ignored' };
             }
 
-            const updateData: any = { 
-                ...dataToUpdate,
-            };
+            const updateData: Prisma.CollectionEntryUpdateInput = {};
+            if (dataToUpdate.purchasePrice !== undefined) {
+                updateData.purchasePrice = dataToUpdate.purchasePrice;
+            }
+            if (dataToUpdate.createdAt !== undefined) {
+                updateData.createdAt = dataToUpdate.createdAt;
+            }
 
             // If updating variant, validate it against the Card
-            if (dataToUpdate.variant) {
-                updateData.variant = validateVariant(entry.card, dataToUpdate.variant);
+            let validatedVariant: CardVariant | undefined;
+            if (dataToUpdate.variant !== undefined) {
+                validatedVariant = validateVariant(entry.card, dataToUpdate.variant);
+                updateData.variant = validatedVariant;
+            }
+
+            const hasGradingUpdate =
+                dataToUpdate.condition !== undefined ||
+                dataToUpdate.gradingCompany !== undefined ||
+                dataToUpdate.grade !== undefined ||
+                dataToUpdate.certNumber !== undefined ||
+                dataToUpdate.customMarketValue !== undefined;
+
+            if (hasGradingUpdate) {
+                const nextCondition = dataToUpdate.condition ?? entry.condition;
+
+                if (nextCondition === CardCondition.nearMint) {
+                    if (dataToUpdate.condition === CardCondition.nearMint) {
+                        // Switching back to raw clears all slab-only fields atomically
+                        updateData.condition = CardCondition.nearMint;
+                        updateData.gradingCompany = null;
+                        updateData.grade = null;
+                        updateData.certNumber = null;
+                        updateData.customMarketValue = null;
+                    } else {
+                        throw new TRPCError({
+                            code: 'BAD_REQUEST',
+                            message: 'Cannot update grading fields on a raw (nearMint) entry.'
+                        });
+                    }
+                } else {
+                    const nextCompany =
+                        dataToUpdate.gradingCompany !== undefined
+                            ? dataToUpdate.gradingCompany
+                            : entry.gradingCompany;
+                    const nextGrade =
+                        dataToUpdate.grade !== undefined ? dataToUpdate.grade : entry.grade;
+
+                    if (!nextCompany || !isValidGrade(nextCompany, nextGrade)) {
+                        throw new TRPCError({
+                            code: 'BAD_REQUEST',
+                            message: `Invalid grade "${nextGrade ?? ''}" for grading company "${nextCompany ?? ''}".`
+                        });
+                    }
+
+                    updateData.condition = CardCondition.graded;
+                    updateData.gradingCompany = nextCompany;
+                    updateData.grade = nextGrade;
+
+                    if (dataToUpdate.certNumber !== undefined) {
+                        updateData.certNumber = normalizeCertNumber(dataToUpdate.certNumber);
+                    }
+                    if (dataToUpdate.customMarketValue !== undefined) {
+                        updateData.customMarketValue = dataToUpdate.customMarketValue;
+                    }
+                }
             }
 
             await prisma.collectionEntry.update({
@@ -274,7 +451,7 @@ export const collectionRouter = router({
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${ctx.user.id})`         
             return {
                 success: true,
-                variant: updateData.variant ?? dataToUpdate.variant
+                variant: validatedVariant ?? dataToUpdate.variant
             };
         }),
     /**
@@ -358,6 +535,11 @@ export const collectionRouter = router({
                         // Prisma returns Decimal objects; convert to standard JS Number for JSON serialization
                         purchasePrice: Number(entry.purchasePrice),
                         variant: entry.variant || CardVariant.Normal,
+                        condition: entry.condition || CardCondition.nearMint,
+                        gradingCompany: entry.gradingCompany ?? null,
+                        grade: entry.grade ?? null,
+                        certNumber: entry.certNumber ?? null,
+                        customMarketValue: toNullablePrice(entry.customMarketValue),
                         card: {
                             ...entry.card,
                             price: defaultPrice,

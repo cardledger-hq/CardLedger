@@ -22,6 +22,19 @@ enum CardVariant {
     FirstEdition
 }
 
+enum CardCondition {
+    nearMint // Raw Near Mint (default; matches TCGdex / TCGplayer raw market price)
+    graded
+}
+
+enum GradingCompany {
+    PSA
+    BGS
+    CGC
+    SGC
+    TAG
+}
+
 model Series {
     id   String  @id
     name String // "Sword & Shield"
@@ -363,6 +376,12 @@ model CollectionEntry {
     purchasePrice Decimal @db.Decimal(12, 6)
 
     variant CardVariant @default(Normal)
+
+    condition         CardCondition   @default(nearMint)
+    gradingCompany    GradingCompany?
+    grade             String?
+    certNumber        String?
+    customMarketValue Decimal?        @db.Decimal(12, 6)
 
     @@index([userId])
     @@index([cardId])

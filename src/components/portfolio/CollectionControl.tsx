@@ -3,7 +3,7 @@ import { useState, useMemo, useRef } from 'react';
 import { Button } from '@/src/components/ui/button';
 import { Plus, Minus, Loader2, Trash2, Pencil } from 'lucide-react';
 import { CollectionManagerModal } from './CollectionManagerModal';
-import { CardVariant } from '@/prisma/generated/enums';
+import { CardCondition, CardVariant } from '@/prisma/generated/enums';
 import { toast } from 'sonner';
 import { useAuthSession } from '@/src/providers/SessionProvider';
 import { useRouter } from 'next/navigation';
@@ -102,12 +102,16 @@ export function CollectionControl({
                 setIsRemoving(false);
             }
         } else {
-            // Browse mode: remove most recent entry (LIFO)
+            // Browse mode: prefer removing raw nearMint copies before touching graded slabs
             if (count === 0) return;
 
-            const entryToRemove = myEntries.find(
+            const availableEntries = myEntries.filter(
                 (entry) => !pendingDeletesRef.current.has(entry.id)
             );
+            const entryToRemove =
+                availableEntries.find(
+                    (entry) => (entry.condition ?? CardCondition.nearMint) === CardCondition.nearMint
+                ) ?? availableEntries[0];
 
             if (entryToRemove) {
                 pendingDeletesRef.current.add(entryToRemove.id);

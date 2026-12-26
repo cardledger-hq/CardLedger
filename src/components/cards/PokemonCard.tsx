@@ -1,34 +1,41 @@
 'use client';
 
 import { DenormalizedCard } from '@/src/shared-types/card-index';
-import { CardPrices } from '@/src/shared-types/price-api';
 import { format } from 'date-fns';
 import { CollectionControl } from '../portfolio/CollectionControl';
 import { TransitionLink } from '@/src/components/ui/TransitionLink';
 import { ResilientImage } from './ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
-import { useMemo } from 'react';
 import { TrendingUp, TrendingDown, Minus } from 'lucide-react';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
+import { CardCondition, GradingCompany } from '@/prisma/generated/enums';
+import {
+    formatGradeBadge,
+    getGradePillClassName,
+    resolveEntryMarketValue
+} from '@/src/shared-types/grading';
+
+export interface CardCollectionStats {
+    cost: number;
+    acquiredAt: Date;
+    variant: string;
+    condition?: CardCondition;
+    gradingCompany?: GradingCompany | null;
+    grade?: string | null;
+    certNumber?: string | null;
+    customMarketValue?: number | null;
+}
 
 interface DashboardCard extends DenormalizedCard {
     uniqueId?: string;
-    collectionStats?: {
-        cost: number;
-        acquiredAt: Date;
-        variant: string;
-    };
+    collectionStats?: CardCollectionStats;
 }
 
 interface PokemonCardProps {
     card: DashboardCard;
     priority?: boolean;
     entryId?: string;
-    collectionStats?: {
-        cost: number;
-        acquiredAt: Date;
-        variant: string;
-    };
+    collectionStats?: CardCollectionStats;
 }
 
 export function PokemonCard({
@@ -43,30 +50,22 @@ export function PokemonCard({
     const cardHref = `/cards/${encodeURIComponent(card.id)}`;
     const stats = propStats || card.collectionStats;
 
+    const isGraded =
+        stats?.condition === CardCondition.graded &&
+        stats?.gradingCompany != null &&
+        stats?.grade != null;
+
     //-- PRICE SELECTION LOGIC --
-    const currentPrice = useMemo(() => {
-        if (card.variants) {
-            if (stats?.variant) {
-                const variantKey = `tcg${stats.variant}` as keyof CardPrices;
-                const specificPrice = card.variants[variantKey];
-                if (typeof specificPrice === 'number') return specificPrice;
-            }
-            return (
-                card.variants.tcgNearMint ??
-                card.variants.tcgNormal ??
-                card.variants.tcgHolo ??
-                card.variants.tcgReverse ??
-                card.variants.tcgFirstEdition ??
-                0
-            );
-        }
-        return card.price || 0;
-    }, [card.variants, card.price, stats?.variant]);
+    const currentPrice = stats
+        ? resolveEntryMarketValue(stats, card.variants, card.price)
+        : resolveEntryMarketValue({}, card.variants, card.price);
+
+    const isUnpricedGraded = isGraded && currentPrice === null;
 
     // --- FINANCIAL LOGIC ---
     const cost = stats ? stats.cost : 0;
-    const gain = stats ? currentPrice - cost : 0;
-    const rawPercent = cost > 0 ? (gain / cost) * 100 : 0;
+    const gain = stats && currentPrice !== null ? currentPrice - cost : null;
+    const rawPercent = gain !== null && cost > 0 ? (gain / cost) * 100 : 0;
 
     const displayPercent = Math.abs(rawPercent).toFixed(0);
     const isNeutral = displayPercent === '0';
@@ -76,7 +75,7 @@ export function PokemonCard({
 
     let TrendIconComponent = Minus;
 
-    if (!isNeutral) {
+    if (!isUnpricedGraded && !isNeutral) {
         if (rawPercent > 0) {
             overlayColor = 'text-emerald-400';
             bodyColor = 'text-trend-up';
@@ -88,16 +87,19 @@ export function PokemonCard({
         }
     }
 
-    const variantLabel = useMemo(() => {
-        if (!stats?.variant) return '';
-        const labels: Record<string, string> = {
-            Normal: 'Normal',
-            Holo: 'Holo',
-            Reverse: 'Reverse',
-            FirstEdition: '1st Ed'
-        };
-        return labels[stats.variant] || stats.variant;
-    }, [stats?.variant]);
+    const gradeBadgeLabel =
+        isGraded && stats ? formatGradeBadge(stats.gradingCompany, stats.grade) : null;
+
+    const gradePillClasses =
+        isGraded && stats ? getGradePillClassName(stats.gradingCompany, stats.grade) : '';
+
+    const variantLabels: Record<string, string> = {
+        Normal: 'Normal',
+        Holo: 'Holo',
+        Reverse: 'Reverse',
+        FirstEdition: '1st Ed'
+    };
+    const variantLabel = stats?.variant ? variantLabels[stats.variant] || stats.variant : '';
 
     return (
         <div className='group relative flex w-full flex-col rounded-xl bg-card text-card-foreground transition-transform will-change-transform hover:scale-[1.02]'>
@@ -133,13 +135,21 @@ export function PokemonCard({
                         }}
                     />
 
+                    {gradeBadgeLabel && (
+                        <div
+                            className={`absolute left-2 top-2 z-10 rounded-md border px-1.5 py-0.5 text-[11px] font-bold tracking-tight shadow-md backdrop-blur-sm ${gradePillClasses}`}
+                        >
+                            {gradeBadgeLabel}
+                        </div>
+                    )}
+
                     {stats && (
                         <div className='absolute bottom-0 left-0 rounded-tr-lg bg-black/80 px-2 py-1 text-xs font-bold text-white'>
                             {variantLabel}
                         </div>
                     )}
 
-                    {stats && (
+                    {stats && !isUnpricedGraded && (
                         <div
                             className={`absolute bottom-0 right-0 z-10 flex min-w-[60px] items-center justify-center gap-1.5 rounded-tl-lg bg-black/80 px-2 py-1 font-mono text-xs font-bold ${overlayColor}`}
                         >
@@ -168,10 +178,16 @@ export function PokemonCard({
 
                             <div className='flex flex-col items-end gap-0.5'>
                                 <div className='flex items-baseline gap-1'>
-                                    {/* BODY: Uses 'bodyColor' (Darker on White / Lighter on Dark) */}
-                                    <span className={`text-sm font-bold ${bodyColor}`}>
-                                        {formatPrice(currentPrice)}
-                                    </span>
+                                    {isUnpricedGraded ? (
+                                        <span className='text-xs font-semibold text-muted-foreground'>
+                                            Unpriced
+                                        </span>
+                                    ) : (
+                                        /* BODY: Uses 'bodyColor' (Darker on White / Lighter on Dark) */
+                                        <span className={`text-sm font-bold ${bodyColor}`}>
+                                            {formatPrice(currentPrice ?? 0)}
+                                        </span>
+                                    )}
                                 </div>
                                 <div className='flex items-baseline gap-1'>
                                     <span className='text-[10px] text-muted-foreground'>Cost:</span>

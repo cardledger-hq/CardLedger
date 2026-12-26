@@ -2,16 +2,21 @@ import { create } from 'zustand/react';
 import { persist, PersistStorage, StorageValue } from 'zustand/middleware';
 import { get, set, del } from 'idb-keyval';
 import { CollectionEntry } from '@/prisma/generated/browser';
-import { CardVariant } from '@/prisma/generated/enums';
+import { CardCondition, CardVariant, GradingCompany } from '@/prisma/generated/enums';
 import { trpcClient } from '@/src/utils/trpc';
 import { toast } from 'sonner';
 import { cardIdRedirects } from '@/src/lib/cardRedirects';
+import { normalizeCertNumber } from '@/src/shared-types/grading';
 
 let isPulling = false;
 let pendingPull = false;
 
-export type FrontendCollectionEntry = Omit<CollectionEntry, 'purchasePrice'> & {
+export type FrontendCollectionEntry = Omit<
+    CollectionEntry,
+    'purchasePrice' | 'customMarketValue'
+> & {
     purchasePrice: number;
+    customMarketValue: number | null;
 };
 
 type PersistedState = {
@@ -26,7 +31,57 @@ type CollectionEntryInput = {
     cardId: string;
     purchasePrice: number; // UI sends a number
     variant?: CardVariant;
+    condition?: CardCondition;
+    gradingCompany?: GradingCompany | null;
+    grade?: string | null;
+    certNumber?: string | null;
+    customMarketValue?: number | null;
 };
+
+function normalizeEntry(raw: Partial<FrontendCollectionEntry> & { id: string; cardId: string; userId: string }): FrontendCollectionEntry {
+    const condition = raw.condition ?? CardCondition.nearMint;
+    const isGraded = condition === CardCondition.graded;
+    return {
+        ...raw,
+        id: raw.id,
+        cardId: raw.cardId,
+        userId: raw.userId,
+        createdAt: raw.createdAt ?? new Date(),
+        updatedAt: raw.updatedAt ?? new Date(),
+        deletedAt: raw.deletedAt ?? null,
+        purchasePrice: Number(raw.purchasePrice ?? 0),
+        variant: raw.variant || CardVariant.Normal,
+        condition,
+        gradingCompany: isGraded ? (raw.gradingCompany ?? null) : null,
+        grade: isGraded ? (raw.grade ?? null) : null,
+        certNumber: isGraded ? normalizeCertNumber(raw.certNumber) : null,
+        customMarketValue:
+            isGraded && raw.customMarketValue !== null && raw.customMarketValue !== undefined
+                ? Number(raw.customMarketValue)
+                : null
+    };
+}
+
+function isClientNetworkError(error: any): boolean {
+    const code = error?.data?.code;
+    if (
+        code === 'BAD_REQUEST' ||
+        code === 'NOT_FOUND' ||
+        code === 'UNAUTHORIZED' ||
+        code === 'FORBIDDEN' ||
+        code === 'CONFLICT'
+    ) {
+        return false;
+    }
+    return (
+        code === 'FETCH_ERROR' ||
+        code === 'CLIENT_OFFLINE' ||
+        error?.message?.toLowerCase().includes('fetch') ||
+        error?.message?.toLowerCase().includes('network') ||
+        (error?.name === 'TRPCClientError' && !error?.data?.httpStatus) ||
+        !navigator.onLine
+    );
+}
 
 export type CollectionStoreState = PersistedState & {
     status: 'idle' | 'loading' | 'ready_from_cache' | 'ready_from_network' | 'error';
@@ -131,10 +186,9 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     //     `[CollectionStore]: ✅ Loaded ${serverEntries.length} entries from network`
                     // );
 
-                    const mappedEntries: FrontendCollectionEntry[] = serverEntries.map((e) => ({
-                        ...e,
-                        purchasePrice: Number(e.purchasePrice)
-                    }));
+                    const mappedEntries: FrontendCollectionEntry[] = serverEntries.map((e) =>
+                        normalizeEntry(e)
+                    );
 
                     set({
                         userId,
@@ -156,8 +210,24 @@ export const useCollectionStore = create<CollectionStoreState>()(
                 }
             },
             addEntry: async (entryInput: CollectionEntryInput) => {
-                const { cardId, purchasePrice, variant } = entryInput;
+                const {
+                    cardId,
+                    purchasePrice,
+                    variant,
+                    condition = CardCondition.nearMint,
+                    gradingCompany = null,
+                    grade = null,
+                    certNumber = null,
+                    customMarketValue = null
+                } = entryInput;
                 const previousEntries = get().entries;
+
+                const isGraded = condition === CardCondition.graded;
+                const cleanCert = isGraded ? normalizeCertNumber(certNumber) : null;
+                const cleanCustomValue =
+                    isGraded && customMarketValue !== null && customMarketValue !== undefined
+                        ? Number(customMarketValue)
+                        : null;
 
                 const permanentId = crypto.randomUUID();
                 const optimisticEntry: FrontendCollectionEntry = {
@@ -165,7 +235,12 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     userId: get().userId || 'optimistic-user',
                     cardId,
                     purchasePrice,
-                    variant: variant || 'Normal',
+                    variant: variant || CardVariant.Normal,
+                    condition,
+                    gradingCompany: isGraded ? gradingCompany : null,
+                    grade: isGraded ? grade : null,
+                    certNumber: cleanCert,
+                    customMarketValue: cleanCustomValue,
                     createdAt: new Date(), // Pretend it happened right now,
                     updatedAt: new Date(),
                     deletedAt: null
@@ -176,10 +251,21 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     entries: [...state.entries, optimisticEntry]
                 }));
 
+                const normalizedPayload: CollectionEntryInput = {
+                    cardId,
+                    purchasePrice,
+                    variant: variant || CardVariant.Normal,
+                    condition,
+                    gradingCompany: optimisticEntry.gradingCompany,
+                    grade: optimisticEntry.grade,
+                    certNumber: optimisticEntry.certNumber,
+                    customMarketValue: optimisticEntry.customMarketValue
+                };
+
                 const mutationRecord: OfflineMutation = {
                     type: 'ADD',
                     tempId: permanentId,
-                    payload: entryInput,
+                    payload: normalizedPayload,
                     timestamp: Date.now()
                 };
 
@@ -193,24 +279,20 @@ export const useCollectionStore = create<CollectionStoreState>()(
 
                 try {
                     // Fire the actual network request in the background
-                    const newEntry = await trpcClient.collection.addToCollection.mutate({
+                    await trpcClient.collection.addToCollection.mutate({
                         id: permanentId,
-                        cardId: entryInput.cardId,
-                        purchasePrice: entryInput.purchasePrice,
-                        variant: entryInput.variant || 'Normal'
+                        cardId: normalizedPayload.cardId,
+                        purchasePrice: normalizedPayload.purchasePrice,
+                        variant: normalizedPayload.variant || CardVariant.Normal,
+                        condition: normalizedPayload.condition,
+                        gradingCompany: normalizedPayload.gradingCompany,
+                        grade: normalizedPayload.grade,
+                        certNumber: normalizedPayload.certNumber,
+                        customMarketValue: normalizedPayload.customMarketValue
                     });
 
                 } catch (error: any) {
-                    // Check if tRPC threw a network/connection error
-                    const isNetworkError = 
-                        error?.data?.code === 'FETCH_ERROR' || 
-                        error?.data?.code === 'CLIENT_OFFLINE' ||
-                        error?.message?.toLowerCase().includes('fetch') ||
-                        error?.message?.toLowerCase().includes('network') ||
-                        error?.name === 'TRPCClientError' || // Catch generic dropped connections
-                        !navigator.onLine;
-                    
-                    if (isNetworkError) {
+                    if (isClientNetworkError(error)) {
                         // The server couldn't be reached. Save to outbox
                         console.log('[Store] Network error detected. Pushing ADD to Outbox.', mutationRecord);
                         set((state) => ({
@@ -227,14 +309,40 @@ export const useCollectionStore = create<CollectionStoreState>()(
             updateEntry: async (entryId, updates) => {
                 const previousEntries = get().entries;
                 const cleanUpdates: Partial<FrontendCollectionEntry> = {};
-                if (updates.variant) {
+                if (updates.variant !== undefined) {
                     cleanUpdates.variant = updates.variant;
                 }
                 if (updates.purchasePrice !== undefined) {
                     cleanUpdates.purchasePrice = Number(updates.purchasePrice);
                 }
-                if (updates.createdAt) {
+                if (updates.createdAt !== undefined) {
                     cleanUpdates.createdAt = updates.createdAt;
+                }
+                if (updates.condition !== undefined) {
+                    cleanUpdates.condition = updates.condition;
+                }
+                if (updates.gradingCompany !== undefined) {
+                    cleanUpdates.gradingCompany = updates.gradingCompany;
+                }
+                if (updates.grade !== undefined) {
+                    cleanUpdates.grade = updates.grade;
+                }
+                if (updates.certNumber !== undefined) {
+                    cleanUpdates.certNumber = normalizeCertNumber(updates.certNumber);
+                }
+                if (updates.customMarketValue !== undefined) {
+                    cleanUpdates.customMarketValue =
+                        updates.customMarketValue === null
+                            ? null
+                            : Number(updates.customMarketValue);
+                }
+
+                // Switching to raw nearMint clears all slab-only fields atomically
+                if (cleanUpdates.condition === CardCondition.nearMint) {
+                    cleanUpdates.gradingCompany = null;
+                    cleanUpdates.grade = null;
+                    cleanUpdates.certNumber = null;
+                    cleanUpdates.customMarketValue = null;
                 }
 
                 const mutationRecord: OfflineMutation = {
@@ -262,27 +370,32 @@ export const useCollectionStore = create<CollectionStoreState>()(
                 }
 
                 try {
-                    const { purchasePrice, variant, createdAt } = cleanUpdates;
+                    const {
+                        purchasePrice,
+                        variant,
+                        createdAt,
+                        condition,
+                        gradingCompany,
+                        grade,
+                        certNumber,
+                        customMarketValue
+                    } = cleanUpdates;
 
                     await trpcClient.collection.updateEntry.mutate({
                         entryId,
                         purchasePrice,
                         variant,
                         createdAt,
+                        condition,
+                        gradingCompany,
+                        grade,
+                        certNumber,
+                        customMarketValue,
                         clientTimestamp: mutationRecord.timestamp
                     });
 
                 } catch (error: any) {
-                    // Check if tRPC threw a network/connection error
-                    const isNetworkError = 
-                        error?.data?.code === 'FETCH_ERROR' || 
-                        error?.data?.code === 'CLIENT_OFFLINE' ||
-                        error?.message?.toLowerCase().includes('fetch') ||
-                        error?.message?.toLowerCase().includes('network') ||
-                        error?.name === 'TRPCClientError' || // Catch generic dropped connections
-                        !navigator.onLine;
-
-                    if (isNetworkError) {
+                    if (isClientNetworkError(error)) {
                         // The server couldn't be reached. Save to outbox
                         set((state) => ({
                             offline_mutations: [...state.offline_mutations, mutationRecord]
@@ -291,6 +404,7 @@ export const useCollectionStore = create<CollectionStoreState>()(
                         // The server was reached, but rejected the data (eg 400 Bad Request)
                         toast.error(error.message || 'Server rejected the update.');
                         set({ entries: previousEntries });
+                        throw error;
                     }
                 }
             },
@@ -324,16 +438,7 @@ export const useCollectionStore = create<CollectionStoreState>()(
 
                     //console.log('[CollectionStore]: ✅ Entry removed successfully');
                 } catch (error: any) {
-                    // Check if tRPC threw a network/connection error
-                    const isNetworkError = 
-                        error?.data?.code === 'FETCH_ERROR' || 
-                        error?.data?.code === 'CLIENT_OFFLINE' ||
-                        error?.message?.toLowerCase().includes('fetch') ||
-                        error?.message?.toLowerCase().includes('network') ||
-                        error?.name === 'TRPCClientError' || // Catch generic dropped connections
-                        !navigator.onLine;
-
-                    if (isNetworkError) {
+                    if (isClientNetworkError(error)) {
                         // The server couldn't be reached. Save to outbox
                         set((state) => ({
                             offline_mutations: [...state.offline_mutations, mutationRecord]
@@ -369,8 +474,14 @@ export const useCollectionStore = create<CollectionStoreState>()(
                         if (mutation.type === 'ADD') {
                             const result = await trpcClient.collection.addToCollection.mutate({
                                 id: mutation.tempId,
-                                ...mutation.payload,
-                                variant: mutation.payload.variant || 'Normal'
+                                cardId: mutation.payload.cardId,
+                                purchasePrice: mutation.payload.purchasePrice,
+                                variant: mutation.payload.variant || CardVariant.Normal,
+                                condition: mutation.payload.condition,
+                                gradingCompany: mutation.payload.gradingCompany,
+                                grade: mutation.payload.grade,
+                                certNumber: mutation.payload.certNumber,
+                                customMarketValue: mutation.payload.customMarketValue
                             });
                             // Update createdAt to perfectly match the server's database time
                             currentEntries = currentEntries.map((e) => 
@@ -378,9 +489,26 @@ export const useCollectionStore = create<CollectionStoreState>()(
                             );
                         } 
                         else if (mutation.type === 'UPDATE') {
+                            const {
+                                purchasePrice,
+                                variant,
+                                createdAt,
+                                condition,
+                                gradingCompany,
+                                grade,
+                                certNumber,
+                                customMarketValue
+                            } = mutation.payload;
                             const result = await trpcClient.collection.updateEntry.mutate({ 
-                                entryId: mutation.entryId, 
-                                ...mutation.payload,
+                                entryId: mutation.entryId,
+                                purchasePrice,
+                                variant,
+                                createdAt,
+                                condition,
+                                gradingCompany,
+                                grade,
+                                certNumber,
+                                customMarketValue,
                                 clientTimestamp: mutation.timestamp
                             });
                             // Server rejected our edit
@@ -401,9 +529,7 @@ export const useCollectionStore = create<CollectionStoreState>()(
                         set({ offline_mutations: currentMutations, entries: currentEntries });
 
                     } catch (error: any) {
-                        const isNetworkError = error?.data?.code === 'FETCH_ERROR' || error?.data?.code === 'CLIENT_OFFLINE' || error?.message?.includes('fetch') || !navigator.onLine;
-
-                        if (isNetworkError) {
+                        if (isClientNetworkError(error)) {
                             // Stop processing the queue immediately. We will try again later.
                             // console.warn('[CollectionStore] Network dropped while flushing queue. Pausing.');
                             break; 
@@ -459,11 +585,7 @@ export const useCollectionStore = create<CollectionStoreState>()(
                             if (change.deletedAt !== null) {
                                 entryMap.delete(change.id);
                             } else {
-                                entryMap.set(change.id, {
-                                    ...change,
-                                    purchasePrice: Number(change.purchasePrice),
-                                    variant: change.variant || 'Normal'
-                                });
+                                entryMap.set(change.id, normalizeEntry(change));
                             }
                         });
 
@@ -504,22 +626,29 @@ export const useCollectionStore = create<CollectionStoreState>()(
                 if (state) {
                     //console.log('[CollectionStore]: Rehydrated from IndexedDB');
 
-                    // Remap merged-away card ids (dedupe pipeline) to their
-                    // keepers so cached entries and queued offline adds keep
-                    // resolving. Server rows are repointed at merge time, but
-                    // the changeset pull does not cover those updates.
+                    // Backfill new condition/grading defaults for pre-#131 IndexedDB caches
+                    // and remap merged-away card ids (dedupe pipeline) to their keepers.
+                    const needsNormalization = (state.entries ?? []).some(
+                        (e) =>
+                            e.condition === undefined ||
+                            e.gradingCompany === undefined ||
+                            e.grade === undefined ||
+                            e.certNumber === undefined ||
+                            e.customMarketValue === undefined
+                    );
                     const hasCardRemap =
                         (state.entries ?? []).some((e) => !!cardIdRedirects[e.cardId]) ||
                         (state.offline_mutations ?? []).some(
                             (m) => m.type === 'ADD' && !!cardIdRedirects[m.payload.cardId]
                         );
-                    if (hasCardRemap) {
+                    if (hasCardRemap || needsNormalization) {
                         useCollectionStore.setState({
-                            entries: (state.entries ?? []).map((e) =>
-                                cardIdRedirects[e.cardId]
+                            entries: (state.entries ?? []).map((e) => {
+                                const remapped = cardIdRedirects[e.cardId]
                                     ? { ...e, cardId: cardIdRedirects[e.cardId] }
-                                    : e
-                            ),
+                                    : e;
+                                return normalizeEntry(remapped);
+                            }),
                             offline_mutations: (state.offline_mutations ?? []).map((m) =>
                                 m.type === 'ADD' && cardIdRedirects[m.payload.cardId]
                                     ? {
