@@ -165,9 +165,9 @@ flowchart LR
    ```bash
    pnpm run db:up          # Postgres only (or `pnpm run db:up:sync` to include local SSE sync-server)
    ```
-4. Apply Prisma migrations and generate the client:
+4. Replay existing Prisma migrations and generate the client:
    ```bash
-   pnpm run db:migrate     # runs `prisma migrate dev` against local Docker Postgres
+   pnpm run db:migrate:deploy && pnpm run db:generate
    ```
    *(Optional: instead of seeding from scratch with `pnpm run db:populate`, you can `pg_restore` a recent R2 backup dump into the local container to test against real production-shaped data.)*
 5. Start the development server:
