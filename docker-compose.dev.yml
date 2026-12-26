@@ -1,0 +1,43 @@
+# Local development stack (PostgreSQL 16 + optional SSE sync server).
+# Keeps production nginx/certbot and R2 backup containers completely isolated.
+#
+# Usage:
+#   pnpm run db:up        # Start local Postgres only
+#   pnpm run db:up:sync   # Start local Postgres + local SSE sync-server (:8080)
+#   pnpm run db:down      # Stop dev containers (preserves local data)
+#   pnpm run db:reset     # Wipe local dev DB volume and start fresh
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cardledger-db-dev
+    restart: unless-stopped
+    volumes:
+      - pgdata_dev:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cardledger}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localdev}
+      POSTGRES_DB: ${POSTGRES_DB:-cardledger}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cardledger} -d ${POSTGRES_DB:-cardledger}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "5432:5432"
+
+  sync-server:
+    profiles: ["sync"]
+    build: ./sync-server
+    container_name: cardledger-sync-dev
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-cardledger}:${POSTGRES_PASSWORD:-localdev}@postgres:5432/${POSTGRES_DB:-cardledger}
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  pgdata_dev:
