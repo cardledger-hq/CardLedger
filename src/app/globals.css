@@ -128,6 +128,16 @@
     }
 }
 
+/* Keep Sonner toasts interactive above Radix modal dialogs (which set pointer-events: none on body) */
+[data-sonner-toaster],
+[data-sonner-toast] {
+    pointer-events: auto !important;
+}
+
+[data-sonner-toaster] {
+    z-index: 999999999 !important;
+}
+
 /* Card Page Transition Animation */
 ::view-transition-group(.card-expand) {
     animation-duration: 0.2s;

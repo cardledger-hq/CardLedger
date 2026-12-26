@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { getPortfolioValue } from '../portfolioService';
 import type { PortfolioChartPoint } from '../portfolioService';
+import { CardCondition, CardVariant } from '@/prisma/generated/enums';
 
 vi.mock('next/cache', () => ({
     cacheTag: vi.fn(),
@@ -31,20 +32,25 @@ describe('getPortfolioValue', () => {
 
         const result = await getPortfolioValue('user-123');
         expect(result).toEqual([]);
+        expect(mockFindManyCollection).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { userId: 'user-123', deletedAt: null }
+            })
+        );
     });
 
-    it('Calculates cost basis and market value correctly for a single card', async () => {
-        // Mock User Collection: 1 Charizard bought for $50
+    it('Calculates cost basis and market value correctly for a single raw card', async () => {
         mockFindManyCollection.mockResolvedValue([
             {
                 cardId: 'charizard-base',
                 createdAt: new Date('2025-01-01'),
                 purchasePrice: 50.0,
-                condition: 'tcgNearMint'
+                variant: CardVariant.Normal,
+                condition: CardCondition.nearMint,
+                customMarketValue: null
             }
         ]);
 
-        // Mock Price History: Price goes $100 -> $110
         mockFindManyPrices.mockResolvedValue([
             {
                 cardId: 'charizard-base',
@@ -61,13 +67,11 @@ describe('getPortfolioValue', () => {
         const result = await getPortfolioValue('user-123');
 
         expect(result).toHaveLength(2);
-        // Day 1: Cost $50, Value $100
         expect(result[0]).toEqual({
             date: '2025-01-01',
             price: 100,
             costBasis: 50
         });
-        // Day 2: Cost $50, Value $110
         expect(result[1]).toEqual({
             date: '2025-01-02',
             price: 110,
@@ -76,25 +80,25 @@ describe('getPortfolioValue', () => {
     });
 
     it('Handles "Forward Fill" logic (missing price data uses last known price)', async () => {
-        // Setup Collection: User owns Card A and Card B (bought on 2025-01-01)
         mockFindManyCollection.mockResolvedValue([
             {
                 cardId: 'card-a',
                 createdAt: new Date('2025-01-01T10:00:00Z'),
                 purchasePrice: 10,
-                condition: 'tcgNearMint'
+                variant: CardVariant.Normal,
+                condition: CardCondition.nearMint,
+                customMarketValue: null
             },
             {
                 cardId: 'card-b',
                 createdAt: new Date('2025-01-01T10:00:00Z'),
                 purchasePrice: 10,
-                condition: 'tcgNearMint'
+                variant: CardVariant.Normal,
+                condition: CardCondition.nearMint,
+                customMarketValue: null
             }
         ]);
 
-        // Setup Prices:
-        // Day 1: Both exist.
-        // Day 2: Only A exists. B is missing.
         mockFindManyPrices.mockResolvedValue([
             {
                 cardId: 'card-a',
@@ -115,15 +119,147 @@ describe('getPortfolioValue', () => {
 
         const result: PortfolioChartPoint[] = await getPortfolioValue('user-123');
 
-        // Debugging: If this fails, see what actually came back
-        console.log('Test Result:', JSON.stringify(result, null, 2));
-
         expect(result).toHaveLength(2);
-
-        // Day 1: 100 + 100 = 200
         expect(result[0].price).toBe(200);
-
-        // Day 2: 110 (A) + 100 (B - Forward Filled) = 210
         expect(result[1].price).toBe(210);
+    });
+
+    it('Isolates last-known prices per (cardId, variant) when owning multiple variants', async () => {
+        mockFindManyCollection.mockResolvedValue([
+            {
+                cardId: 'charizard-base',
+                createdAt: new Date('2025-01-01'),
+                purchasePrice: 50,
+                variant: CardVariant.Normal,
+                condition: CardCondition.nearMint,
+                customMarketValue: null
+            },
+            {
+                cardId: 'charizard-base',
+                createdAt: new Date('2025-01-01'),
+                purchasePrice: 400,
+                variant: CardVariant.FirstEdition,
+                condition: CardCondition.nearMint,
+                customMarketValue: null
+            }
+        ]);
+
+        mockFindManyPrices.mockResolvedValue([
+            {
+                cardId: 'charizard-base',
+                timestamp: new Date('2025-01-01'),
+                tcgNormal: { toNumber: () => 100 },
+                tcgFirstEdition: { toNumber: () => 500 }
+            },
+            {
+                cardId: 'other-card',
+                timestamp: new Date('2025-01-02'),
+                tcgNearMint: { toNumber: () => 10 }
+            }
+        ]);
+
+        const result = await getPortfolioValue('user-123');
+        expect(result).toHaveLength(2);
+        // Day 1: 100 (Normal) + 500 (1st Ed) = 600
+        expect(result[0]).toEqual({ date: '2025-01-01', price: 600, costBasis: 450 });
+        // Day 2: forward-filled independently -> still 100 + 500 = 600 (not 500 + 500)
+        expect(result[1]).toEqual({ date: '2025-01-02', price: 600, costBasis: 450 });
+    });
+
+    it('Plots priced graded slabs at customMarketValue and excludes unpriced slabs from totals', async () => {
+        mockFindManyCollection.mockResolvedValue([
+            {
+                cardId: 'pikachu-1',
+                createdAt: new Date('2025-01-01'),
+                purchasePrice: 20,
+                variant: CardVariant.Holo,
+                condition: CardCondition.nearMint,
+                customMarketValue: null
+            },
+            {
+                cardId: 'charizard-psa10',
+                createdAt: new Date('2025-01-02'),
+                purchasePrice: 300,
+                variant: CardVariant.Holo,
+                condition: CardCondition.graded,
+                customMarketValue: 500
+            },
+            {
+                cardId: 'mewtwo-unpriced-slab',
+                createdAt: new Date('2025-01-01'),
+                purchasePrice: 1000,
+                variant: CardVariant.Holo,
+                condition: CardCondition.graded,
+                customMarketValue: null
+            }
+        ]);
+
+        mockFindManyPrices.mockResolvedValue([
+            {
+                cardId: 'pikachu-1',
+                timestamp: new Date('2025-01-01'),
+                tcgHolo: { toNumber: () => 30 }
+            },
+            {
+                cardId: 'pikachu-1',
+                timestamp: new Date('2025-01-02'),
+                tcgHolo: { toNumber: () => 40 }
+            }
+        ]);
+
+        const result = await getPortfolioValue('user-123');
+
+        // Raw price query should only include raw card IDs
+        expect(mockFindManyPrices).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { cardId: { in: ['pikachu-1'] } }
+            })
+        );
+
+        expect(result).toEqual([
+            // Day 1: only Pikachu raw (unpriced Mewtwo slab excluded from BOTH price and costBasis)
+            { date: '2025-01-01', price: 30, costBasis: 20 },
+            // Day 2: Pikachu raw (40 / 20) + Charizard PSA 10 (500 / 300)
+            { date: '2025-01-02', price: 540, costBasis: 320 }
+        ]);
+    });
+
+    it('Returns empty array when collection only contains unpriced graded slabs', async () => {
+        mockFindManyCollection.mockResolvedValue([
+            {
+                cardId: 'slab-1',
+                createdAt: new Date('2025-01-01'),
+                purchasePrice: 200,
+                variant: CardVariant.Holo,
+                condition: CardCondition.graded,
+                customMarketValue: null
+            }
+        ]);
+
+        const result = await getPortfolioValue('user-123');
+        expect(result).toEqual([]);
+        expect(mockFindManyPrices).not.toHaveBeenCalled();
+    });
+
+    it('Plots chart points when portfolio only contains priced graded slabs', async () => {
+        mockFindManyCollection.mockResolvedValue([
+            {
+                cardId: 'slab-1',
+                createdAt: new Date('2025-01-15'),
+                purchasePrice: 200,
+                variant: CardVariant.Holo,
+                condition: CardCondition.graded,
+                customMarketValue: 350
+            }
+        ]);
+
+        const result = await getPortfolioValue('user-123');
+        expect(result.length).toBeGreaterThanOrEqual(2);
+        expect(result[0]).toEqual({
+            date: '2025-01-15',
+            price: 350,
+            costBasis: 200
+        });
+        expect(mockFindManyPrices).not.toHaveBeenCalled();
     });
 });

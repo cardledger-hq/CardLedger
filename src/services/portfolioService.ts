@@ -1,6 +1,6 @@
 import { prisma } from '../lib/prisma';
 import { cacheTag, cacheLife } from 'next/cache';
-import { CardVariant } from '@/prisma/generated/client';
+import { CardCondition, CardVariant } from '@/prisma/generated/client';
 
 type PriceRow = {
     cardId: string;
@@ -72,63 +72,94 @@ export type PortfolioChartPoint = {
     costBasis: number;
 };
 
-// tcgNearMint value
 export async function getPortfolioValue(userId: string): Promise<PortfolioChartPoint[]> {
     const collection = await prisma.collectionEntry.findMany({
-        where: { userId },
+        where: { userId, deletedAt: null },
         select: {
             cardId: true,
             createdAt: true,
             purchasePrice: true,
-            variant: true
+            variant: true,
+            condition: true,
+            customMarketValue: true
         }
     });
     if (collection.length === 0) return [];
 
-    const distinctCardIds = Array.from(new Set(collection.map((c) => c.cardId)));
-    const rawHistory = await getCachedBulkPriceHistory(distinctCardIds);
-    const allDates = Array.from(new Set(rawHistory.map((h) => h.timestamp))).sort();
-    const priceLookup = new Map<string, Map<string, PriceRow>>();
+    // Separate raw nearMint entries from graded slabs.
+    // Graded slabs with customMarketValue are plotted flat at their custom estimate.
+    // Unpriced graded slabs (customMarketValue === null) are excluded from both
+    // market value and cost basis so they never produce artificial losses.
+    const rawEntries = collection.filter((c) => c.condition !== CardCondition.graded);
+    const pricedGradedEntries = collection.filter(
+        (c) =>
+            c.condition === CardCondition.graded &&
+            c.customMarketValue !== null &&
+            c.customMarketValue !== undefined
+    );
 
+    if (rawEntries.length === 0 && pricedGradedEntries.length === 0) {
+        return [];
+    }
+
+    const distinctRawCardIds = Array.from(new Set(rawEntries.map((c) => c.cardId)));
+    const rawHistory =
+        distinctRawCardIds.length > 0 ? await getCachedBulkPriceHistory(distinctRawCardIds) : [];
+
+    const dateSet = new Set(rawHistory.map((h) => h.timestamp));
+    if (pricedGradedEntries.length > 0 && dateSet.size === 0) {
+        for (const entry of pricedGradedEntries) {
+            dateSet.add(entry.createdAt.toISOString().split('T')[0]);
+        }
+        dateSet.add(new Date().toISOString().split('T')[0]);
+    }
+    const allDates = Array.from(dateSet).sort();
+
+    const priceLookup = new Map<string, Map<string, PriceRow>>();
     for (const h of rawHistory) {
         if (!priceLookup.has(h.cardId)) {
             priceLookup.set(h.cardId, new Map());
         }
         priceLookup.get(h.cardId)!.set(h.timestamp, h);
     }
+
     const chartData: PortfolioChartPoint[] = [];
     const lastKnownPrices = new Map<string, number>();
+
     for (const date of allDates) {
         let dailyMarket = 0;
         let dailyCost = 0;
 
-        for (const entry of collection) {
+        for (const entry of rawEntries) {
             const purchaseDate = entry.createdAt.toISOString().split('T')[0];
+            const variant = entry.variant ?? CardVariant.Normal;
+            const cacheKey = `${entry.cardId}:${variant}`;
 
-            // "Last Known Price" cache for this card
+            // "Last Known Price" cache per (cardId, variant)
             const cardPrices = priceLookup.get(entry.cardId);
             const todaysPriceRow = cardPrices?.get(date);
 
             if (todaysPriceRow) {
-                // We have fresh data today, update the cache.
-                const price = getPriceForVariant(todaysPriceRow, entry.variant);
-                lastKnownPrices.set(entry.cardId, price);
+                const price = getPriceForVariant(todaysPriceRow, variant);
+                lastKnownPrices.set(cacheKey, price);
             }
 
             // Only count towards portfolio total if we owned it on this date
             if (date < purchaseDate) continue;
 
-            // Add Cost Basis
             dailyCost += Number(entry.purchasePrice);
-
-            // Add Market Value (Using Forward Fill)
-            // Use today's price if available, otherwise use the last known price.
-            // If we have NEVER seen a price for this card yet, it contributes 0.
-            const currentPrice = lastKnownPrices.get(entry.cardId) || 0;
-            dailyMarket += currentPrice;
+            dailyMarket += lastKnownPrices.get(cacheKey) || 0;
         }
 
-        if (dailyCost > 0) {
+        for (const entry of pricedGradedEntries) {
+            const purchaseDate = entry.createdAt.toISOString().split('T')[0];
+            if (date < purchaseDate) continue;
+
+            dailyCost += Number(entry.purchasePrice);
+            dailyMarket += Number(entry.customMarketValue);
+        }
+
+        if (dailyCost > 0 || dailyMarket > 0) {
             chartData.push({
                 date,
                 price: Number(dailyMarket.toFixed(2)),

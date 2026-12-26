@@ -13,6 +13,7 @@ import { useCardStore } from '@/src/lib/store/cardStore';
 import { useMarketStore } from '@/src/lib/store/marketStore';
 import { useShallow } from 'zustand/react/shallow';
 import { denormalizeSingleCard } from '@/src/utils/cardUtils';
+import { CardCondition } from '@/prisma/generated/enums';
 
 export function DashboardClient() {
     const router = useRouter();
@@ -69,6 +70,8 @@ export function DashboardClient() {
             // Denormalize the raw card into a rich UI object
             const denormalized = denormalizeSingleCard(localCard, lookups, prices);
 
+            const condition = entry.condition ?? CardCondition.nearMint;
+
             // Build the card for the Grid (CollectionPageView)
             mappedGridCards.push({
                 ...denormalized,
@@ -77,7 +80,12 @@ export function DashboardClient() {
                     cost: Number(entry.purchasePrice),
                     // Safely handle createdAt whether it's a Date or string from TRPC
                     acquiredAt: new Date(entry.createdAt),
-                    variant: entry.variant || 'Normal'
+                    variant: entry.variant || 'Normal',
+                    condition,
+                    gradingCompany: entry.gradingCompany ?? null,
+                    grade: entry.grade ?? null,
+                    certNumber: entry.certNumber ?? null,
+                    customMarketValue: entry.customMarketValue ?? null
                 }
             });
 
@@ -88,8 +96,14 @@ export function DashboardClient() {
                 purchasePrice: Number(entry.purchasePrice),
                 createdAt: entry.createdAt,
                 variant: entry.variant,
+                condition,
+                gradingCompany: entry.gradingCompany ?? null,
+                grade: entry.grade ?? null,
+                certNumber: entry.certNumber ?? null,
+                customMarketValue: entry.customMarketValue ?? null,
                 card: {
                     name: lookups.names[localCard.n],
+                    number: localCard.num,
                     imageKey: localCard.img ?? '',
                     set: { name: lookups.sets[localCard.s].name },
                     variants: denormalized.variants || null

@@ -75,6 +75,7 @@ export function CardFilterControls({
     const handleClearFilters = () => {
         setFilters({
             setId: undefined,
+            condition: undefined,
             type: undefined,
             subtype: undefined,
             rarity: undefined,
@@ -91,6 +92,7 @@ export function CardFilterControls({
     }
 
     const filterConfig = [
+        { label: 'Condition', key: 'condition', options: filterOptions.conditions || [] },
         { label: 'Set', key: 'setId', options: filterOptions.sets || [] },
         { label: 'Type', key: 'type', options: filterOptions.types || [] },
         { label: 'Subtype', key: 'subtype', options: filterOptions.subtypes || [] },
@@ -108,6 +110,11 @@ export function CardFilterControls({
                 if (config.key === 'setId' && filterOptions.sets) {
                     const setObj = filterOptions.sets.find((s) => s.id === currentValue);
                     if (setObj) label = setObj.name;
+                } else if (config.key === 'condition' && filterOptions.conditions) {
+                    const condObj = filterOptions.conditions.find(
+                        (c) => String(c.id) === String(currentValue)
+                    );
+                    if (condObj) label = condObj.name;
                 }
                 active.push({
                     key: config.key as keyof FilterState,
@@ -117,7 +124,7 @@ export function CardFilterControls({
             }
         }
         return active;
-    }, [filters, filterConfig, filterOptions.sets]);
+    }, [filters, filterConfig, filterOptions.sets, filterOptions.conditions]);
 
     if (isDesktop === undefined) {
         return <CardFilterControlsSkeleton layout={layout} />;
@@ -139,19 +146,19 @@ export function CardFilterControls({
             <SelectContent className='max-h-[20rem]'>
                 <SelectItem value='all'>All {filter.label}s</SelectItem>
                 {filter.options?.map((option, index) => {
-                    const isSetObject =
+                    const isKeyedObject =
                         typeof option === 'object' && option !== null && 'id' in option;
                     const value =
-                        filter.key === 'setId' && isSetObject
-                            ? (option as { id: string }).id
-                            : isSetObject
+                        (filter.key === 'setId' || filter.key === 'condition') && isKeyedObject
+                            ? String((option as { id: string | number }).id)
+                            : isKeyedObject
                               ? (option as { name: string }).name
                               : (option as string);
-                    const label = isSetObject
-                        ? (option as { id: string; name: string }).name
+                    const label = isKeyedObject
+                        ? (option as { id: string | number; name: string }).name
                         : (option as string);
-                    const key = isSetObject
-                        ? (option as { id: string; name: string }).id
+                    const key = isKeyedObject
+                        ? String((option as { id: string | number; name: string }).id)
                         : `${label}-${index}`;
                     return (
                         <SelectItem key={key} value={value}>

@@ -7,7 +7,15 @@ import { toast } from 'sonner';
 import { Pencil, Check } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
 
-export function EditablePriceInput({ id, initialPrice }: { id: string; initialPrice: number }) {
+export function EditablePriceInput({
+    id,
+    initialPrice,
+    onMutated
+}: {
+    id: string;
+    initialPrice: number;
+    onMutated?: () => void;
+}) {
     const currency = useCurrencyStore((s) => s.currency);
     const formatPrice = useFormatPrice();
     const convertToUsd = useConvertToUsd();
@@ -31,6 +39,11 @@ export function EditablePriceInput({ id, initialPrice }: { id: string; initialPr
     };
 
     const onSave = async () => {
+        if (!Number.isFinite(editValue) || editValue < 0) {
+            toast.error('Please enter a valid non-negative price');
+            return;
+        }
+
         const usdValue = currency === 'USD' ? editValue : convertToUsd(editValue, currency);
 
         // Compare formatted display strings — currency-aware (JPY/KRW compare as integers, USD/EUR as 2-decimal)
@@ -43,8 +56,9 @@ export function EditablePriceInput({ id, initialPrice }: { id: string; initialPr
             await updateEntry(id, { purchasePrice: usdValue });
             toast.success('Price updated');
             setIsEditing(false);
+            onMutated?.();
         } catch {
-            toast.error('Failed to update price');
+            // Store handles rollback + error toast
         }
     };
 
@@ -59,10 +73,15 @@ export function EditablePriceInput({ id, initialPrice }: { id: string; initialPr
                     <Input
                         autoFocus
                         type="number"
+                        min="0"
+                        step="any"
                         value={editValue}
                         onChange={(e) => setEditValue(Number(e.target.value))}
-                        onKeyDown={(e) => e.key === 'Enter' && onSave()}
-                        className="h-8 w-28 pl-6"
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') onSave();
+                            if (e.key === 'Escape') setIsEditing(false);
+                        }}
+                        className="h-8 w-28 border-border bg-card pl-6"
                     />
                 </div>
                 <Button
@@ -78,12 +97,15 @@ export function EditablePriceInput({ id, initialPrice }: { id: string; initialPr
     }
 
     return (
-        <div
+        <Button
+            type="button"
+            variant="ghost"
+            size="sm"
             onClick={startEditing}
-            className="group flex cursor-pointer items-center gap-3 rounded px-2 py-1"
+            className="group h-8 gap-2 px-2 text-sm font-normal"
         >
             <span>{formatPrice(initialPrice)}</span>
-            <Pencil className="h-4 w-4 text-foreground opacity-50 transition-opacity group-hover:opacity-100" />
-        </div>
+            <Pencil className="h-3.5 w-3.5 text-foreground opacity-50 transition-opacity group-hover:opacity-100" />
+        </Button>
     );
 }

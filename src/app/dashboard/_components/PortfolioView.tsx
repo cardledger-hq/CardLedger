@@ -1,12 +1,16 @@
 'use client';
+
+import { useMemo, useState } from 'react';
 import { PortfolioChart } from '@/src/components/portfolio/PortfolioChart';
+import { CollectionManagerModal } from '@/src/components/portfolio/CollectionManagerModal';
 import { PortfolioChartPoint } from '@/src/services/portfolioService';
-import { CardVariant } from '@/prisma/generated/enums';
+import { CardCondition, CardVariant, GradingCompany } from '@/prisma/generated/enums';
 import { DataTable } from './DataTable';
-import { columns, PortfolioRow } from './Columns';
-import { Wallet, TrendingUp, TrendingDown, CircleDollarSign } from 'lucide-react';
+import { createPortfolioColumns, PortfolioRow } from './Columns';
+import { Wallet, TrendingUp, TrendingDown, CircleDollarSign, Info } from 'lucide-react';
 import { CardPrices } from '@/src/shared-types/price-api';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
+import { formatGradeBadge, resolveEntryMarketValue } from '@/src/shared-types/grading';
 
 interface PortfolioEntry {
     id: string;
@@ -14,8 +18,14 @@ interface PortfolioEntry {
     purchasePrice: number;
     createdAt: Date | string;
     variant: CardVariant | null; // 'Normal' | 'Holo' | 'Reverse' | 'FirstEdition'
+    condition?: CardCondition;
+    gradingCompany?: GradingCompany | null;
+    grade?: string | null;
+    certNumber?: string | null;
+    customMarketValue?: number | null;
     card: {
         name: string;
+        number?: string;
         imageKey: string;
         set: {
             name: string;
@@ -56,9 +66,7 @@ function SummaryCard({
     icon: Icon
 }: SummaryCardProps) {
     const formatPrice = useFormatPrice();
-    const formatted = isCurrency
-        ? formatPrice(Math.abs(value))
-        : Math.abs(value).toFixed(2);
+    const formatted = isCurrency ? formatPrice(Math.abs(value)) : Math.abs(value).toFixed(2);
 
     let colorClass = 'text-foreground';
     let iconClass = 'text-muted-foreground';
@@ -95,42 +103,86 @@ function SummaryCard({
 }
 
 export function PortfolioView({ history, entries }: PortfolioViewProps) {
-    const tableData: PortfolioRow[] = entries.map((entry) => {
-        let currentPrice = 0;
-        const variants = entry.card.variants;
-        const variantType = entry.variant || CardVariant.Normal;
+    const [editingEntry, setEditingEntry] = useState<{
+        entryId: string;
+        cardId: string;
+        cardName: string;
+    } | null>(null);
 
-        if (variants) {
-            // Map the variant enum directly to the price key
-            // e.g. 'Holo' -> 'tcgHolo'
-            const priceKey = `tcg${variantType}` as keyof CardPrices;
-            const specificPrice = variants[priceKey];
+    const columns = useMemo(
+        () =>
+            createPortfolioColumns((row) =>
+                setEditingEntry({
+                    entryId: row.id,
+                    cardId: row.cardId,
+                    cardName: row.name
+                })
+            ),
+        []
+    );
 
-            // Use specific price, fallback to NearMint, fallback to 0
-            currentPrice = specificPrice ?? variants.tcgNearMint ?? 0;
-        }
+    const tableData: PortfolioRow[] = useMemo(
+        () =>
+            entries.map((entry) => {
+                const variantType = entry.variant || CardVariant.Normal;
+                const condition = entry.condition ?? CardCondition.nearMint;
+                const gradingCompany = entry.gradingCompany ?? null;
+                const grade = entry.grade ?? null;
+                const certNumber = entry.certNumber ?? null;
 
-        const cost = entry.purchasePrice;
-        const gain = Number(currentPrice) - cost;
-        const percent = cost > 0 ? (gain / cost) * 100 : 0;
+                const currentPrice = resolveEntryMarketValue(
+                    {
+                        condition,
+                        variant: variantType,
+                        customMarketValue: entry.customMarketValue ?? null
+                    },
+                    entry.card.variants
+                );
 
-        return {
-            id: entry.id,
-            cardId: entry.cardId,
-            name: entry.card.name,
-            setName: entry.card.set.name,
-            image: entry.card.imageKey,
-            variant: formatVariant(variantType),
-            purchasedAt: new Date(entry.createdAt).toLocaleDateString(),
-            purchasePrice: cost,
-            currentPrice: Number(currentPrice),
-            gain: gain,
-            gainPercent: percent
-        };
-    });
+                const cost = entry.purchasePrice;
+                const gain = currentPrice !== null ? currentPrice - cost : null;
+                const percent = gain !== null ? (cost > 0 ? (gain / cost) * 100 : 0) : null;
+                const createdDate = new Date(entry.createdAt);
 
-    const totalValue = tableData.reduce((sum, row) => sum + row.currentPrice, 0);
-    const totalCost = tableData.reduce((sum, row) => sum + row.purchasePrice, 0);
+                const conditionLabel =
+                    condition === CardCondition.graded && gradingCompany && grade
+                        ? formatGradeBadge(gradingCompany, grade)
+                        : 'Raw (NM)';
+
+                return {
+                    id: entry.id,
+                    cardId: entry.cardId,
+                    name: entry.card.name,
+                    cardNumber: entry.card.number,
+                    setName: entry.card.set.name,
+                    image: entry.card.imageKey,
+                    variant: formatVariant(variantType),
+                    rawVariant: variantType,
+                    condition,
+                    gradingCompany,
+                    grade,
+                    certNumber,
+                    conditionLabel,
+                    purchasedAt: createdDate.toLocaleDateString(),
+                    purchasedAtMs: createdDate.getTime(),
+                    purchasePrice: cost,
+                    currentPrice,
+                    gain,
+                    gainPercent: percent
+                };
+            }),
+        [entries]
+    );
+
+    // Exclude unpriced graded slabs from Total Value, Profit, and All-Time Return
+    const pricedRows = useMemo(
+        () => tableData.filter((row) => row.currentPrice !== null),
+        [tableData]
+    );
+    const unpricedCount = tableData.length - pricedRows.length;
+
+    const totalValue = pricedRows.reduce((sum, row) => sum + (row.currentPrice ?? 0), 0);
+    const totalCost = pricedRows.reduce((sum, row) => sum + row.purchasePrice, 0);
     const totalProfit = totalValue - totalCost;
     const profitPercent = totalCost > 0 ? (totalProfit / totalCost) * 100 : 0;
 
@@ -139,29 +191,49 @@ export function PortfolioView({ history, entries }: PortfolioViewProps) {
     return (
         <div className='space-y-8'>
             {/* Summary Cards */}
-            <div className='flex gap-4 overflow-x-auto pb-2 md:grid md:grid-cols-3 md:pb-0'>
-                <SummaryCard label='Total Value' value={totalValue} isCurrency icon={Wallet} />
-                <SummaryCard
-                    label='Total Profit'
-                    value={totalProfit}
-                    isCurrency
-                    isProfit={totalProfit >= 0}
-                    showSign
-                    icon={CircleDollarSign}
-                />
-                <SummaryCard
-                    label='All-Time Return'
-                    value={profitPercent}
-                    suffix='%'
-                    isProfit={profitPercent >= 0}
-                    showSign
-                    icon={TrendIcon}
-                />
+            <div className='space-y-2'>
+                <div className='flex gap-4 overflow-x-auto pb-2 md:grid md:grid-cols-3 md:pb-0'>
+                    <SummaryCard label='Total Value' value={totalValue} isCurrency icon={Wallet} />
+                    <SummaryCard
+                        label='Total Profit'
+                        value={totalProfit}
+                        isCurrency
+                        isProfit={totalProfit >= 0}
+                        showSign
+                        icon={CircleDollarSign}
+                    />
+                    <SummaryCard
+                        label='All-Time Return'
+                        value={profitPercent}
+                        suffix='%'
+                        isProfit={profitPercent >= 0}
+                        showSign
+                        icon={TrendIcon}
+                    />
+                </div>
+                {unpricedCount > 0 && (
+                    <p className='flex items-center gap-1.5 text-xs text-muted-foreground'>
+                        <Info className='h-3.5 w-3.5 shrink-0' />
+                        <span>
+                            {unpricedCount} unpriced {unpricedCount === 1 ? 'slab' : 'slabs'}{' '}
+                            excluded from totals &amp; chart — click the edit icon on a slab to set
+                            an Est. Value.
+                        </span>
+                    </p>
+                )}
             </div>
 
             {/* The Chart */}
             <div className='rounded-xl border border-border bg-card p-4 shadow-sm'>
-                <h3 className='mb-6 text-lg font-semibold'>Performance History</h3>
+                <div className='mb-6 flex flex-wrap items-center justify-between gap-2'>
+                    <h3 className='text-lg font-semibold'>Performance History</h3>
+                    {unpricedCount > 0 && (
+                        <span className='text-xs text-muted-foreground'>
+                            Excludes {unpricedCount} unpriced{' '}
+                            {unpricedCount === 1 ? 'slab' : 'slabs'}
+                        </span>
+                    )}
+                </div>
                 {history.length > 0 ? (
                     <PortfolioChart initialData={history} />
                 ) : (
@@ -176,6 +248,16 @@ export function PortfolioView({ history, entries }: PortfolioViewProps) {
                 <h3 className='text-lg font-semibold'>Holdings</h3>
                 <DataTable columns={columns} data={tableData} />
             </div>
+
+            {editingEntry && (
+                <CollectionManagerModal
+                    isOpen={true}
+                    onClose={() => setEditingEntry(null)}
+                    cardId={editingEntry.cardId}
+                    cardName={editingEntry.cardName}
+                    entryId={editingEntry.entryId}
+                />
+            )}
         </div>
     );
 }

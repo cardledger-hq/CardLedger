@@ -4,38 +4,35 @@ import { useShallow } from 'zustand/react/shallow';
 import { useSearchStore } from '@/src/lib/store/searchStore';
 import { CardFilterControls } from '@/src/components/search/CardFilterControls';
 import { SimpleCardGrid } from '@/src/components/cards/SimpleCardGrid';
+import { CardCollectionStats } from '@/src/components/cards/PokemonCard';
 import { DenormalizedCard, FilterOptions, SetObject } from '@/src/shared-types/card-index';
 import { SortableKey } from '@/src/services/pokemonCardValidator';
-import { CardPrices } from '@/src/shared-types/price-api';
+import {
+    GRADING_COMPANIES,
+    matchesConditionFilter,
+    resolveEntryMarketValue
+} from '@/src/shared-types/grading';
 // Modeled after /setId page view
 
 interface DashboardCard extends DenormalizedCard {
-    collectionStats?: {
-        cost: number;
-        acquiredAt: Date;
-        variant: string;
-    };
+    uniqueId?: string;
+    collectionStats?: CardCollectionStats;
 }
 
 interface CollectionPageViewProps {
     cards: DashboardCard[];
 }
 
-// --- HELPER: Resolve the correct price for sorting ---
-function getEffectivePrice(card: DashboardCard): number {
-    // If user owns a specific variant, try to use that specific price
-    if (card.collectionStats?.variant && card.variants) {
-        // Construct key: 'Holo' -> 'tcgHolo'
-        const variantKey = `tcg${card.collectionStats.variant}` as keyof CardPrices;
-        const specificPrice = card.variants[variantKey];
-
-        if (typeof specificPrice === 'number') {
-            return specificPrice;
-        }
-    }
-    // Fallback to the generic sort price (Near Mint/Normal)
-    return card.price || 0;
+// --- HELPER: Resolve effective market value (null for unpriced graded slabs) ---
+function getEffectivePrice(card: DashboardCard): number | null {
+    return resolveEntryMarketValue(card.collectionStats ?? {}, card.variants, card.price);
 }
+
+const CONDITION_FILTER_OPTIONS = [
+    { id: 'raw', name: 'Raw (NM)' },
+    { id: 'graded', name: 'All Graded' },
+    ...GRADING_COMPANIES.map((company) => ({ id: company, name: company }))
+];
 
 function useCollectionFilters(initialCards: DashboardCard[]) {
     const { filters } = useSearchStore(useShallow((state) => ({ filters: state.filters })));
@@ -44,6 +41,12 @@ function useCollectionFilters(initialCards: DashboardCard[]) {
         // Apply filters
         const filtered = initialCards.filter((card) => {
             if (filters.search && !card.n.toLowerCase().includes(filters.search.toLowerCase())) {
+                return false;
+            }
+            if (filters.setId && card.set.id !== filters.setId) {
+                return false;
+            }
+            if (filters.condition && !matchesConditionFilter(card.collectionStats ?? {}, filters.condition)) {
                 return false;
             }
             if (filters.rarity && card.rarity !== filters.rarity) {
@@ -72,39 +75,46 @@ function useCollectionFilters(initialCards: DashboardCard[]) {
 
         const sortBy = (filters.sortBy || 'acquired') as SortableKey;
         const sortOrder = filters.sortOrder || 'desc';
+        const dir = sortOrder === 'desc' ? -1 : 1;
 
         filtered.sort((a, b) => {
-            // Pre-calculate prices based on variants
-            const priceA = getEffectivePrice(a);
-            const priceB = getEffectivePrice(b);
-
             switch (sortBy) {
-                case 'price':
-                    return priceA - priceB;
+                case 'price': {
+                    const priceA = getEffectivePrice(a);
+                    const priceB = getEffectivePrice(b);
+                    // Unpriced slabs always sort last in both directions
+                    if (priceA === null && priceB === null) return 0;
+                    if (priceA === null) return 1;
+                    if (priceB === null) return -1;
+                    return (priceA - priceB) * dir;
+                }
                 case 'cost':
-                    return (a.collectionStats?.cost || 0) - (b.collectionStats?.cost || 0);
+                    return ((a.collectionStats?.cost || 0) - (b.collectionStats?.cost || 0)) * dir;
                 case 'acquired':
                     return (
-                        new Date(a.collectionStats?.acquiredAt || 0).getTime() -
-                        new Date(b.collectionStats?.acquiredAt || 0).getTime()
+                        (new Date(a.collectionStats?.acquiredAt || 0).getTime() -
+                            new Date(b.collectionStats?.acquiredAt || 0).getTime()) *
+                        dir
                     );
-                case 'gain':
-                    // Gain = (Real Variant Price) - (Cost)
+                case 'gain': {
+                    const priceA = getEffectivePrice(a);
+                    const priceB = getEffectivePrice(b);
+                    // Unpriced slabs have no gain and always sort last in both directions
+                    if (priceA === null && priceB === null) return 0;
+                    if (priceA === null) return 1;
+                    if (priceB === null) return -1;
                     const gainA = priceA - (a.collectionStats?.cost || 0);
                     const gainB = priceB - (b.collectionStats?.cost || 0);
-                    return gainA - gainB;
+                    return (gainA - gainB) * dir;
+                }
                 case 'n':
-                    return a.n.localeCompare(b.n);
+                    return a.n.localeCompare(b.n) * dir;
                 case 'num':
-                    return a.num.localeCompare(b.num, undefined, { numeric: true });
+                    return a.num.localeCompare(b.num, undefined, { numeric: true }) * dir;
                 default:
                     return 0;
             }
         });
-
-        if (sortOrder === 'desc') {
-            filtered.reverse();
-        }
 
         return filtered;
     }, [initialCards, filters]);
@@ -124,7 +134,7 @@ export function CollectionPageView({ cards }: CollectionPageViewProps) {
     const { filteredAndSortedCards } = useCollectionFilters(cards);
 
     // Dynamic filter options for cards we own
-    const filterOptions: FilterOptions = useMemo(() => {
+    const filterOptions: FilterOptions & { sets?: SetObject[] } = useMemo(() => {
         const artists = new Set<string>();
         const rarities = new Set<string>();
         const types = new Set<string>();
@@ -144,6 +154,7 @@ export function CollectionPageView({ cards }: CollectionPageViewProps) {
         });
 
         return {
+            conditions: cards.length > 0 ? CONDITION_FILTER_OPTIONS : [],
             artists: Array.from(artists).sort(),
             rarities: Array.from(rarities).sort(),
             types: Array.from(types).sort(),
