@@ -1,0 +1,115 @@
+name: Deploy Production Prisma Migrations
+
+on:
+    push:
+        branches: ['main']
+        paths:
+            - 'prisma/migrations/**'
+            - 'prisma/schema.prisma'
+            - 'prisma.config.ts'
+    workflow_dispatch:
+        inputs:
+            dry_run:
+                description: 'Only inspect migration status (do not apply pending migrations)'
+                type: boolean
+                required: false
+                default: false
+
+permissions:
+    contents: read
+
+concurrency:
+    group: prod-prisma-migrations
+    cancel-in-progress: false
+
+jobs:
+    migrate:
+        name: 🗄️ Apply Production Prisma Migrations
+        runs-on: sengi-basic-2-ubuntu-2404
+        timeout-minutes: 15
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+
+            - name: Setup pnpm
+              uses: pnpm/action-setup@v4
+              with:
+                  version: 10
+
+            - name: Setup Node.js and cache pnpm store
+              uses: actions/setup-node@v4
+              with:
+                  node-version: '24'
+                  cache: 'pnpm'
+
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+
+            - name: Verify DATABASE_URL secret
+              env:
+                  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+              run: |
+                  if [ -z "$DATABASE_URL" ]; then
+                      echo "::error::Missing required GitHub secret: DATABASE_URL"
+                      exit 1
+                  fi
+
+            - name: Inspect pre-deploy migration status
+              env:
+                  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+              run: |
+                  set +e
+                  STATUS_OUTPUT=$(pnpm prisma migrate status 2>&1)
+                  STATUS_EXIT=$?
+                  set -e
+                  echo "$STATUS_OUTPUT"
+
+                  if echo "$STATUS_OUTPUT" | grep -qi "failed migration"; then
+                      echo "::error::A failed migration was detected in _prisma_migrations. Resolve it manually before deploying."
+                      exit 1
+                  fi
+
+                  if [ "${{ inputs.dry_run }}" = "true" ]; then
+                      {
+                          echo "### Prisma Migration Dry Run"
+                          echo '```'
+                          echo "$STATUS_OUTPUT"
+                          echo '```'
+                      } >> "$GITHUB_STEP_SUMMARY"
+                      echo "Dry run complete (prisma migrate status exit code: $STATUS_EXIT)."
+                  fi
+
+            - name: Apply pending Prisma migrations
+              if: ${{ inputs.dry_run != true }}
+              env:
+                  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+              run: pnpm run db:migrate:deploy
+
+            - name: Verify post-deploy migration status
+              if: ${{ inputs.dry_run != true }}
+              env:
+                  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+              run: |
+                  POST_STATUS=$(pnpm prisma migrate status 2>&1)
+                  echo "$POST_STATUS"
+                  {
+                      echo "### Production Prisma Migrations Applied"
+                      echo "- Commit: \`${GITHUB_SHA}\`"
+                      echo '```'
+                      echo "$POST_STATUS"
+                      echo '```'
+                  } >> "$GITHUB_STEP_SUMMARY"
+
+            - name: Trigger Vercel Production Deploy Hook (optional)
+              if: ${{ inputs.dry_run != true }}
+              env:
+                  VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+              run: |
+                  if [ -z "$VERCEL_DEPLOY_HOOK_URL" ]; then
+                      echo "VERCEL_DEPLOY_HOOK_URL not configured; skipping post-migration deploy hook."
+                      exit 0
+                  fi
+                  curl --fail --silent --show-error -X POST "$VERCEL_DEPLOY_HOOK_URL"
+                  echo ""
+                  echo "Triggered Vercel production deploy hook after migrations succeeded."
