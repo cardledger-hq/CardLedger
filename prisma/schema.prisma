@@ -385,6 +385,23 @@ model Verification {
     @@map("verification")
 }
 
+// ─── User Domain Model Boundary (Haves vs. Wants vs. Binders) ──────────────────
+// CardLedger tracks physical TCG cards and does not execute in-app trades or
+// escrow. Models are split strictly by ownership so unowned wants never distort
+// portfolio valuation, cost basis, or set-completion counts:
+//
+// 1. CollectionEntry ("Haves"): Physical card copies the user owns. Carries
+//    cost basis, condition/grade, and optional display/filter intent badges
+//    (`tradeStatus`: FOR_TRADE / FOR_SALE / FOR_TRADE_OR_SALE + `askingPrice`)
+//    for IRL/external trades.
+// 2. WishlistItem ("Wants"): Cards the user does not yet own (or wants another
+//    copy of). Excluded from portfolio value; carries optional desired
+//    variant/condition/grade, acquisition intent (`WANT_TO_BUY` / `WANT_TO_TRADE`),
+//    and optional `targetPrice` / `notifyEmail` watchlist alerts.
+// 3. Binder / BinderEntry ("Presentations"): Curated fixed-pocket groupings
+//    (2x2, 3x3, 4x3) referencing owned `CollectionEntry` rows (M:N) plus
+//    optional unowned chase slots (`cardId`) that render grayed-out until fulfilled.
+
 model CollectionEntry {
     id        String   @id @default(cuid())
     createdAt DateTime @default(now())

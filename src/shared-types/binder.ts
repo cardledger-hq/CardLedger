@@ -1,3 +1,12 @@
+/**
+ * Shared domain types & pure helpers for CardLedger's Haves / Wants / Binders split:
+ * - `CollectionEntry` ("Haves"): owned copies counted in portfolio value, optionally tagged
+ *   `FOR_TRADE` / `FOR_SALE` (`TradeStatus`) + `askingPrice` as display badges for IRL/external trades.
+ * - `WishlistItem` ("Wants"): unowned/desired cards excluded from portfolio stats, optionally tagged
+ *   `WANT_TO_BUY` / `WANT_TO_TRADE` (`WishlistIntent`) + `targetPrice` watchlist alerts.
+ * - `Binder` / `BinderEntry`: fixed-pocket presentations (2x2, 3x3, 4x3) referencing owned
+ *   `CollectionEntry` copies (M:N) plus optional unowned chase slots (`cardId`).
+ */
 import {
     BinderVisibility,
     CardCondition,
