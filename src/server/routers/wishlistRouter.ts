@@ -1,0 +1,302 @@
+import { router, protectedProcedure } from '../trpc';
+import { z } from 'zod';
+import { prisma } from '@/src/lib/prisma';
+import { TRPCError } from '@trpc/server';
+import {
+    CardCondition,
+    CardVariant,
+    GradingCompany,
+    Prisma,
+    WishlistIntent
+} from '@/prisma/generated/client';
+import { Decimal } from '@prisma/client/runtime/client';
+import { normalizeDesiredGrading, normalizeOptionalText } from '@/src/shared-types/binder';
+
+function toNullablePrice(val: Decimal | number | null | undefined): number | null {
+    if (val === null || val === undefined) return null;
+    const num = Number(val);
+    return Number.isFinite(num) ? num : null;
+}
+
+function serializeWishlistItem<
+    T extends {
+        targetPrice: Decimal | null;
+        desiredVariant: CardVariant | null;
+        desiredCondition: CardCondition | null;
+        desiredGradingCompany: GradingCompany | null;
+        desiredGrade: string | null;
+        intent: WishlistIntent;
+        note: string | null;
+        notifyEmail: boolean;
+        lastNotifiedAt: Date | null;
+    }
+>(item: T) {
+    return {
+        ...item,
+        desiredVariant: item.desiredVariant ?? null,
+        desiredCondition: item.desiredCondition ?? null,
+        desiredGradingCompany: item.desiredGradingCompany ?? null,
+        desiredGrade: item.desiredGrade ?? null,
+        intent: item.intent || WishlistIntent.NONE,
+        note: item.note ?? null,
+        targetPrice: toNullablePrice(item.targetPrice),
+        notifyEmail: Boolean(item.notifyEmail),
+        lastNotifiedAt: item.lastNotifiedAt ?? null
+    };
+}
+
+export const wishlistRouter = router({
+    /**
+     * Gets all active wishlist items for the authenticated user.
+     * Supports multiple entries per `(userId, cardId)` for variant/grade precision.
+     */
+    getWishlist: protectedProcedure.query(async ({ ctx }) => {
+        const userId = ctx.user.id;
+
+        const [latestItem, items] = await Promise.all([
+            prisma.wishlistItem.findFirst({
+                where: { userId },
+                orderBy: { updatedAt: 'desc' },
+                select: { updatedAt: true }
+            }),
+            prisma.wishlistItem.findMany({
+                where: { userId, deletedAt: null },
+                orderBy: { createdAt: 'desc' }
+            })
+        ]);
+
+        const lastModified = latestItem ? latestItem.updatedAt.getTime() : Date.now();
+
+        return {
+            items: items.map(serializeWishlistItem),
+            lastModified
+        };
+    }),
+
+    /**
+     * Delta sync query returning wishlist items changed after `lastSynced` (including tombstones).
+     */
+    pullChanges: protectedProcedure
+        .input(z.object({ lastSynced: z.number() }))
+        .query(async ({ input, ctx }) => {
+            const userId = ctx.user.id;
+
+            const changes = await prisma.wishlistItem.findMany({
+                where: {
+                    userId,
+                    updatedAt: { gt: new Date(input.lastSynced) }
+                }
+            });
+
+            const timestamp =
+                changes.length > 0
+                    ? Math.max(...changes.map((c) => c.updatedAt.getTime()))
+                    : input.lastSynced;
+
+            return {
+                changes: changes.map(serializeWishlistItem),
+                timestamp
+            };
+        }),
+
+    /**
+     * Adds a new wishlist item (allowing multiple entries per cardId with distinct variants/grades).
+     */
+    addItem: protectedProcedure
+        .input(
+            z.object({
+                id: z.string().min(1),
+                cardId: z.string().min(1),
+                desiredVariant: z.nativeEnum(CardVariant).nullable().optional(),
+                desiredCondition: z.nativeEnum(CardCondition).nullable().optional(),
+                desiredGradingCompany: z.nativeEnum(GradingCompany).nullable().optional(),
+                desiredGrade: z.string().max(32).nullable().optional(),
+                intent: z.nativeEnum(WishlistIntent).default(WishlistIntent.NONE),
+                note: z.string().max(280).nullable().optional(),
+                targetPrice: z
+                    .number()
+                    .min(0, 'Target price cannot be negative')
+                    .nullable()
+                    .optional(),
+                notifyEmail: z.boolean().default(false)
+            })
+        )
+        .mutation(async ({ input, ctx }) => {
+            const userId = ctx.user.id;
+
+            // Idempotent retry support for offline outbox
+            const existingById = await prisma.wishlistItem.findFirst({
+                where: { id: input.id, userId }
+            });
+            if (existingById) {
+                return serializeWishlistItem(existingById);
+            }
+
+            const card = await prisma.card.findUnique({
+                where: { id: input.cardId },
+                select: { id: true }
+            });
+            if (!card) {
+                throw new TRPCError({ code: 'NOT_FOUND', message: 'Card not found.' });
+            }
+
+            const validatedGrading = normalizeDesiredGrading({
+                desiredVariant: input.desiredVariant,
+                desiredCondition: input.desiredCondition,
+                desiredGradingCompany: input.desiredGradingCompany,
+                desiredGrade: input.desiredGrade
+            });
+            if (!validatedGrading.ok) {
+                throw new TRPCError({ code: 'BAD_REQUEST', message: validatedGrading.error });
+            }
+
+            const created = await prisma.wishlistItem.create({
+                data: {
+                    id: input.id,
+                    userId,
+                    cardId: input.cardId,
+                    ...validatedGrading.value,
+                    intent: input.intent,
+                    note: normalizeOptionalText(input.note),
+                    targetPrice: input.targetPrice ?? null,
+                    notifyEmail: input.notifyEmail
+                }
+            });
+
+            await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
+
+            return serializeWishlistItem(created);
+        }),
+
+    /**
+     * Updates an existing wishlist item with LWW conflict resolution.
+     */
+    updateItem: protectedProcedure
+        .input(
+            z.object({
+                itemId: z.string().min(1),
+                desiredVariant: z.nativeEnum(CardVariant).nullable().optional(),
+                desiredCondition: z.nativeEnum(CardCondition).nullable().optional(),
+                desiredGradingCompany: z.nativeEnum(GradingCompany).nullable().optional(),
+                desiredGrade: z.string().max(32).nullable().optional(),
+                intent: z.nativeEnum(WishlistIntent).optional(),
+                note: z.string().max(280).nullable().optional(),
+                targetPrice: z
+                    .number()
+                    .min(0, 'Target price cannot be negative')
+                    .nullable()
+                    .optional(),
+                notifyEmail: z.boolean().optional(),
+                clientTimestamp: z.number()
+            })
+        )
+        .mutation(async ({ input, ctx }) => {
+            const { itemId, clientTimestamp, ...updates } = input;
+            const userId = ctx.user.id;
+
+            const item = await prisma.wishlistItem.findFirst({
+                where: { id: itemId, userId, deletedAt: null }
+            });
+            if (!item) {
+                throw new TRPCError({ code: 'NOT_FOUND', message: 'Wishlist item not found.' });
+            }
+
+            if (item.updatedAt.getTime() > clientTimestamp) {
+                return { success: true, ignored: true, item: serializeWishlistItem(item) };
+            }
+
+            const data: Prisma.WishlistItemUpdateInput = {};
+
+            const hasDesiredUpdate =
+                updates.desiredVariant !== undefined ||
+                updates.desiredCondition !== undefined ||
+                updates.desiredGradingCompany !== undefined ||
+                updates.desiredGrade !== undefined;
+
+            if (hasDesiredUpdate) {
+                const nextCondition =
+                    updates.desiredCondition !== undefined
+                        ? updates.desiredCondition
+                        : item.desiredCondition;
+
+                const clearingGrading =
+                    updates.desiredCondition !== undefined &&
+                    (updates.desiredCondition === null ||
+                        updates.desiredCondition === CardCondition.nearMint);
+
+                const validated = normalizeDesiredGrading({
+                    desiredVariant:
+                        updates.desiredVariant !== undefined
+                            ? updates.desiredVariant
+                            : item.desiredVariant,
+                    desiredCondition: nextCondition,
+                    desiredGradingCompany: clearingGrading
+                        ? null
+                        : updates.desiredGradingCompany !== undefined
+                          ? updates.desiredGradingCompany
+                          : item.desiredGradingCompany,
+                    desiredGrade: clearingGrading
+                        ? null
+                        : updates.desiredGrade !== undefined
+                          ? updates.desiredGrade
+                          : item.desiredGrade
+                });
+
+                if (!validated.ok) {
+                    throw new TRPCError({ code: 'BAD_REQUEST', message: validated.error });
+                }
+
+                data.desiredVariant = validated.value.desiredVariant;
+                data.desiredCondition = validated.value.desiredCondition;
+                data.desiredGradingCompany = validated.value.desiredGradingCompany;
+                data.desiredGrade = validated.value.desiredGrade;
+            }
+
+            if (updates.intent !== undefined) data.intent = updates.intent;
+            if (updates.note !== undefined) data.note = normalizeOptionalText(updates.note);
+            if (updates.targetPrice !== undefined) data.targetPrice = updates.targetPrice;
+            if (updates.notifyEmail !== undefined) data.notifyEmail = updates.notifyEmail;
+
+            const updated = await prisma.wishlistItem.update({
+                where: { id: itemId },
+                data
+            });
+
+            await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
+
+            return { success: true, ignored: false, item: serializeWishlistItem(updated) };
+        }),
+
+    /**
+     * Soft-deletes a wishlist item with LWW conflict resolution.
+     */
+    removeItem: protectedProcedure
+        .input(
+            z.object({
+                itemId: z.string().min(1),
+                clientTimestamp: z.number()
+            })
+        )
+        .mutation(async ({ input, ctx }) => {
+            const { itemId, clientTimestamp } = input;
+            const userId = ctx.user.id;
+
+            const item = await prisma.wishlistItem.findFirst({
+                where: { id: itemId, userId }
+            });
+            if (!item) return { success: true, ignored: false };
+
+            if (item.updatedAt.getTime() > clientTimestamp) {
+                return { success: true, ignored: true };
+            }
+
+            await prisma.wishlistItem.update({
+                where: { id: itemId },
+                data: { deletedAt: new Date(clientTimestamp) }
+            });
+
+            await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
+
+            return { success: true, ignored: false };
+        })
+});

@@ -2,6 +2,8 @@
 
 import { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { useCollectionStore } from '../lib/store/collectionStore';
+import { useBinderStore } from '../lib/store/binderStore';
+import { useWishlistStore } from '../lib/store/wishlistStore';
 
 const OfflineContext = createContext(false);
 const STORAGE_KEY = 'was-offline';
@@ -54,11 +56,16 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
 
             // Create a retry loop because DNS takes a few seconds to establish
             const verifyConnection = (attemptsLeft: number) => {
-                checkIsOffline().then((isActuallyOffline) => {
+                checkIsOffline().then(async (isActuallyOffline) => {
                     if (!isActuallyOffline) {
-                        // Confirmed! We have real internet. Flush the queue.
+                        // Confirmed! We have real internet. Flush collection mutations FIRST so
+                        // offline-created CollectionEntry rows exist before BinderEntry mutations reference them.
                         updateOfflineState(false);
-                        useCollectionStore.getState().processQueue();
+                        await useCollectionStore.getState().processQueue();
+                        await Promise.all([
+                            useBinderStore.getState().processQueue(),
+                            useWishlistStore.getState().processQueue()
+                        ]);
                     } else if (attemptsLeft > 0 && navigator.onLine) {
                         // OS says online, but fetch failed (router is still waking up). 
                         // Wait 2 seconds and retry.

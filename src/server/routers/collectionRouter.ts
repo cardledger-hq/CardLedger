@@ -10,10 +10,12 @@ import {
     CardVariant,
     GradingCompany,
     MarketStats,
-    Prisma
+    Prisma,
+    TradeStatus
 } from '@/prisma/generated/client';
 import { CardPrices } from '@/src/shared-types/price-api';
 import { isValidGrade, normalizeCertNumber } from '@/src/shared-types/grading';
+import { normalizeOptionalText } from '@/src/shared-types/binder';
 import { Decimal } from '@prisma/client/runtime/client';
 
 function toNum(val: number | Decimal | null | undefined): number | null {
@@ -153,6 +155,41 @@ function validateNewConditionGrading(input: {
     };
 }
 
+interface TradeFields {
+    tradeStatus: TradeStatus;
+    askingPrice: number | null;
+    tradeNote: string | null;
+}
+
+function validateNewTradeFields(input: {
+    tradeStatus: TradeStatus;
+    askingPrice?: number | null;
+    tradeNote?: string | null;
+}): TradeFields {
+    const askingPrice = input.askingPrice === undefined ? null : input.askingPrice;
+    const tradeNote = normalizeOptionalText(input.tradeNote);
+
+    if (askingPrice !== null && (!Number.isFinite(askingPrice) || askingPrice < 0)) {
+        throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: 'Asking price cannot be negative.'
+        });
+    }
+
+    if (input.tradeStatus === TradeStatus.NONE && askingPrice !== null) {
+        throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: 'Asking price can only be set when the card is marked For Trade or For Sale.'
+        });
+    }
+
+    return {
+        tradeStatus: input.tradeStatus,
+        askingPrice,
+        tradeNote
+    };
+}
+
 export const collectionRouter = router({
     /**
      * Gets all collection entries for the authenticated user.
@@ -223,6 +260,9 @@ export const collectionRouter = router({
                     grade: entry.grade ?? null,
                     certNumber: entry.certNumber ?? null,
                     customMarketValue: toNullablePrice(entry.customMarketValue),
+                    tradeStatus: entry.tradeStatus || TradeStatus.NONE,
+                    askingPrice: toNullablePrice(entry.askingPrice),
+                    tradeNote: entry.tradeNote ?? null,
                     card: {
                         ...entry.card,
                         price: defaultPrice,
@@ -272,7 +312,14 @@ export const collectionRouter = router({
                     .number()
                     .min(0, 'Estimated value cannot be negative')
                     .nullable()
-                    .optional()
+                    .optional(),
+                tradeStatus: z.nativeEnum(TradeStatus).default(TradeStatus.NONE),
+                askingPrice: z
+                    .number()
+                    .min(0, 'Asking price cannot be negative')
+                    .nullable()
+                    .optional(),
+                tradeNote: z.string().max(280).nullable().optional()
             })
         )
         .mutation(async ({ input, ctx }) => {
@@ -285,7 +332,10 @@ export const collectionRouter = router({
                 gradingCompany,
                 grade,
                 certNumber,
-                customMarketValue
+                customMarketValue,
+                tradeStatus,
+                askingPrice,
+                tradeNote
             } = input;
             const userId = ctx.user.id;
             // Fetch the Card first to validate capabilities
@@ -308,6 +358,11 @@ export const collectionRouter = router({
                 certNumber,
                 customMarketValue
             });
+            const validatedTrade = validateNewTradeFields({
+                tradeStatus,
+                askingPrice,
+                tradeNote
+            });
 
             const newEntry = await prisma.collectionEntry.create({
                 data: {
@@ -316,7 +371,8 @@ export const collectionRouter = router({
                     cardId,
                     purchasePrice,
                     variant: validVariant,
-                    ...validatedGrading
+                    ...validatedGrading,
+                    ...validatedTrade
                 },
                 include: {
                     card: {
@@ -341,6 +397,9 @@ export const collectionRouter = router({
                 ...newEntry,
                 purchasePrice: Number(newEntry.purchasePrice),
                 customMarketValue: toNullablePrice(newEntry.customMarketValue),
+                tradeStatus: newEntry.tradeStatus || TradeStatus.NONE,
+                askingPrice: toNullablePrice(newEntry.askingPrice),
+                tradeNote: newEntry.tradeNote ?? null,
                 card: {
                     ...newEntry.card,
                     variants: variants
@@ -367,6 +426,13 @@ export const collectionRouter = router({
                     .min(0, 'Estimated value cannot be negative')
                     .nullable()
                     .optional(),
+                tradeStatus: z.nativeEnum(TradeStatus).optional(),
+                askingPrice: z
+                    .number()
+                    .min(0, 'Asking price cannot be negative')
+                    .nullable()
+                    .optional(),
+                tradeNote: z.string().max(280).nullable().optional(),
                 clientTimestamp: z.number()
             })
         )
@@ -452,6 +518,40 @@ export const collectionRouter = router({
                 }
             }
 
+            const hasTradeUpdate =
+                dataToUpdate.tradeStatus !== undefined ||
+                dataToUpdate.askingPrice !== undefined ||
+                dataToUpdate.tradeNote !== undefined;
+
+            if (hasTradeUpdate) {
+                const nextTradeStatus = dataToUpdate.tradeStatus ?? entry.tradeStatus;
+                if (dataToUpdate.tradeStatus !== undefined) {
+                    updateData.tradeStatus = dataToUpdate.tradeStatus;
+                }
+
+                if (nextTradeStatus === TradeStatus.NONE) {
+                    if (dataToUpdate.tradeStatus === TradeStatus.NONE) {
+                        // Switching back to NONE clears askingPrice atomically
+                        updateData.askingPrice = null;
+                    } else if (
+                        dataToUpdate.askingPrice !== undefined &&
+                        dataToUpdate.askingPrice !== null
+                    ) {
+                        throw new TRPCError({
+                            code: 'BAD_REQUEST',
+                            message:
+                                'Asking price can only be set when the card is marked For Trade or For Sale.'
+                        });
+                    }
+                } else if (dataToUpdate.askingPrice !== undefined) {
+                    updateData.askingPrice = dataToUpdate.askingPrice;
+                }
+
+                if (dataToUpdate.tradeNote !== undefined) {
+                    updateData.tradeNote = normalizeOptionalText(dataToUpdate.tradeNote);
+                }
+            }
+
             await prisma.collectionEntry.update({
                 where: {
                     id: entryId
@@ -491,12 +591,23 @@ export const collectionRouter = router({
                 return { success: true, ignored: true, message: 'Card was updated more recently' };
             }
 
-            // Creating the tombstone
-            await prisma.collectionEntry.update({
-                where: { id: entryId },
-                data: { 
-                    deletedAt: new Date(clientTimestamp),
-                }
+            // Create tombstones atomically: because CollectionEntry uses soft deletes
+            // (`deletedAt`), Postgres ON DELETE CASCADE does not run. Soft-delete any
+            // referencing BinderEntry rows in the same transaction so binder pockets
+            // vacate cleanly across devices.
+            const deletedAt = new Date(clientTimestamp);
+            await prisma.$transaction(async (tx) => {
+                await tx.collectionEntry.update({
+                    where: { id: entryId },
+                    data: { deletedAt }
+                });
+                await tx.binderEntry.updateMany({
+                    where: {
+                        collectionEntryId: entryId,
+                        deletedAt: null
+                    },
+                    data: { deletedAt }
+                });
             });
 
             // SSE:
@@ -553,6 +664,9 @@ export const collectionRouter = router({
                         grade: entry.grade ?? null,
                         certNumber: entry.certNumber ?? null,
                         customMarketValue: toNullablePrice(entry.customMarketValue),
+                        tradeStatus: entry.tradeStatus || TradeStatus.NONE,
+                        askingPrice: toNullablePrice(entry.askingPrice),
+                        tradeNote: entry.tradeNote ?? null,
                         card: {
                             ...entry.card,
                             price: defaultPrice,

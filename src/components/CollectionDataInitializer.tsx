@@ -3,6 +3,8 @@
 import { useAuthSession } from '@/src/providers/SessionProvider';
 import { useEffect } from 'react';
 import { useCollectionStore } from '../lib/store/collectionStore';
+import { useBinderStore } from '../lib/store/binderStore';
+import { useWishlistStore } from '../lib/store/wishlistStore';
 import { trpc, trpcClient } from '../utils/trpc';
 
 const BASE_RECONNECT_DELAY_MS = 1000;
@@ -10,15 +12,40 @@ const MAX_RECONNECT_DELAY_MS = 30000;
 
 export function CollectionDataInitializer() {
     const { data: session } = useAuthSession();
-    const initialize = useCollectionStore((state) => state.initialize);
+    const initializeCollection = useCollectionStore((state) => state.initialize);
+    const initializeBinders = useBinderStore((state) => state.initialize);
+    const initializeWishlist = useWishlistStore((state) => state.initialize);
     const utils = trpc.useUtils();
 
-    // Initialize collection
+    // Initialize local-first user stores (collection, binders, wishlist) and flush
+    // any persisted offline mutations in strict dependency order: collection -> binders & wishlist.
     useEffect(() => {
-        if (session?.user?.id) {
-            initialize(session.user.id);
-        }
-    }, [session?.user?.id, initialize]);
+        const userId = session?.user?.id;
+        if (!userId) return;
+
+        let cancelled = false;
+        const bootstrap = async () => {
+            if (typeof navigator !== 'undefined' && navigator.onLine) {
+                await useCollectionStore.getState().processQueue();
+                if (cancelled) return;
+                await Promise.all([
+                    useBinderStore.getState().processQueue(),
+                    useWishlistStore.getState().processQueue()
+                ]);
+                if (cancelled) return;
+            }
+            await Promise.all([
+                initializeCollection(userId),
+                initializeBinders(userId),
+                initializeWishlist(userId)
+            ]);
+        };
+
+        void bootstrap();
+        return () => {
+            cancelled = true;
+        };
+    }, [session?.user?.id, initializeCollection, initializeBinders, initializeWishlist]);
 
     // Authenticated real-time SSE listener with fresh-token reconnect
     useEffect(() => {
@@ -93,9 +120,11 @@ export function CollectionDataInitializer() {
                         if (data.type === 'SYNC_REQUIRED') {
                             if (syncTimeout) clearTimeout(syncTimeout);
 
-                            // Wait 150ms for the user to finish clicking, then pull data into local DB
+                            // Wait 150ms for the user to finish clicking, then pull deltas across all user stores
                             syncTimeout = setTimeout(() => {
-                                useCollectionStore.getState().pullChanges();
+                                void useCollectionStore.getState().pullChanges();
+                                void useBinderStore.getState().pullChanges();
+                                void useWishlistStore.getState().pullChanges();
                                 utils.collection.getPortfolioHistory.invalidate();
                             }, 150);
                         }

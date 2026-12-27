@@ -15,6 +15,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuthSession } from '@/src/providers/SessionProvider';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
+import { useBinderStore } from '@/src/lib/store/binderStore';
+import { useWishlistStore } from '@/src/lib/store/wishlistStore';
 
 interface UserNavProps {
     user: {
@@ -78,8 +80,10 @@ export function UserNav({ user: serverUser }: UserNavProps) {
                                 console.error('Failed to clear cache', err);
                             }
                         }
-                        // Clear collection store
+                        // Clear all user-scoped IndexedDB stores on logout
                         useCollectionStore.getState().clearStore();
+                        useBinderStore.getState().clearStore();
+                        useWishlistStore.getState().clearStore();
                         
                         window.location.href = '/';
                     }}
