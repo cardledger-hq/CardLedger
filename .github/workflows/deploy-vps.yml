@@ -77,7 +77,8 @@ jobs:
                   FORCE_REBUILD: ${{ inputs.force_rebuild || false }}
               run: |
                   PORT="${VPS_PORT:-22}"
-                  RAW_REPO_DIR="${VPS_REPO_DIR:-}"
+                  printf -v Q_REPO_DIR '%q' "${VPS_REPO_DIR:-__DEFAULT__}"
+                  printf -v Q_FORCE_REBUILD '%q' "${FORCE_REBUILD:-false}"
 
                   ssh \
                       -i "$SSH_KEY_PATH" \
@@ -88,15 +89,15 @@ jobs:
                       -o StrictHostKeyChecking="$STRICT_HOST_KEY" \
                       -o UserKnownHostsFile="$SSH_KNOWN_HOSTS_PATH" \
                       "${VPS_USER}@${VPS_HOST}" \
-                      bash -s -- "$RAW_REPO_DIR" "$FORCE_REBUILD" <<'REMOTE_EOF'
+                      "bash -s -- ${Q_REPO_DIR} ${Q_FORCE_REBUILD}" <<'REMOTE_EOF'
                   set -euo pipefail
 
-                  RAW_REPO_DIR="${1:-}"
+                  RAW_REPO_DIR="${1:-__DEFAULT__}"
                   FORCE_REBUILD="${2:-false}"
-                  if [ -n "$RAW_REPO_DIR" ]; then
-                      REPO_DIR="${RAW_REPO_DIR/#\~/$HOME}"
-                  else
+                  if [ "$RAW_REPO_DIR" = "__DEFAULT__" ] || [ -z "$RAW_REPO_DIR" ]; then
                       REPO_DIR="$HOME/CardLedger"
+                  else
+                      REPO_DIR="${RAW_REPO_DIR/#\~/$HOME}"
                   fi
 
                   if [ ! -d "$REPO_DIR/.git" ]; then
