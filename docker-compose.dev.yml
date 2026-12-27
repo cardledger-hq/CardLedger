@@ -36,6 +36,9 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-cardledger}:${POSTGRES_PASSWORD:-localdev}@postgres:5432/${POSTGRES_DB:-cardledger}
+      SSE_TOKEN_SECRET: ${SSE_TOKEN_SECRET:-dev-local-sse-secret}
+      SYNC_ALLOWED_ORIGINS: ${SYNC_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      SYNC_VERCEL_PREVIEW_PREFIX: ${SYNC_VERCEL_PREVIEW_PREFIX:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 15s

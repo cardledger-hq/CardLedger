@@ -8,7 +8,8 @@ This service runs inside Docker Compose alongside PostgreSQL, Nginx, and the aut
 
 - **Deployment, SSL, logs, and disaster recovery:** See [DEPLOY.md](../DEPLOY.md).
 - **Files:**
-  - `server.js` — PostgreSQL `LISTEN/NOTIFY` listener + HTTP SSE server (`:8080`, 30s heartbeats)
+  - `server.js` — PostgreSQL `LISTEN/NOTIFY` listener + authenticated HTTP SSE server (`:8080`, `/health` probe, 30s heartbeats, per-user connection cap, graceful shutdown)
+  - `auth.js` — Stateless HMAC-SHA256 stream token verifier & CORS allowlist (prod domains + CardLedger Vercel previews)
   - `Dockerfile` — Container image definition
-  - `nginx/docker.conf` — Production Nginx reverse proxy config (Docker networking, TLS, SSE `proxy_buffering off`)
+  - `nginx/docker.conf` — Production Nginx reverse proxy config (Docker networking, TLS, SSE `proxy_buffering off`, `/stream` access log disabled to protect tokens)
   - `nginx/sync.cardledger.io.conf` — Legacy host Nginx config (superseded by Docker Compose)

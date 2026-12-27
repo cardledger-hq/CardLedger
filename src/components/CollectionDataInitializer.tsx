@@ -3,7 +3,10 @@
 import { useAuthSession } from '@/src/providers/SessionProvider';
 import { useEffect } from 'react';
 import { useCollectionStore } from '../lib/store/collectionStore';
-import { trpc } from '../utils/trpc';
+import { trpc, trpcClient } from '../utils/trpc';
+
+const BASE_RECONNECT_DELAY_MS = 1000;
+const MAX_RECONNECT_DELAY_MS = 30000;
 
 export function CollectionDataInitializer() {
     const { data: session } = useAuthSession();
@@ -17,48 +20,145 @@ export function CollectionDataInitializer() {
         }
     }, [session?.user?.id, initialize]);
 
-    // Real-time sync listener
+    // Authenticated real-time SSE listener with fresh-token reconnect
     useEffect(() => {
-        if (!session?.user?.id) return;
+        const userId = session?.user?.id;
+        if (!userId) return;
 
         const syncBaseUrl = (
             process.env.NEXT_PUBLIC_SYNC_URL || 'https://sync.cardledger.io'
         ).replace(/\/$/, '');
-        const syncUrl = `${syncBaseUrl}/stream?userId=${session.user.id}`;
-        const eventSource = new EventSource(syncUrl);
 
-        // Debouncer
-        let syncTimeout: NodeJS.Timeout;
+        let isCancelled = false;
+        let isConnecting = false;
+        let eventSource: EventSource | null = null;
+        let syncTimeout: ReturnType<typeof setTimeout> | null = null;
+        let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
+        let retryAttempt = 0;
 
-        eventSource.onmessage = async (event) => {
-            const data = JSON.parse(event.data);
-            
-            if (data.type === 'SYNC_REQUIRED') {
-                // Cancel the previous pull if another ping arrives instantly
-                clearTimeout(syncTimeout);
-
-                // Wait 150ms for the user to finish clicking, then pull data into local DB
-                syncTimeout = setTimeout(() => {
-                    // console.log('[SSE] Dust settled. Executing batched pull.');
-                    useCollectionStore.getState().pullChanges();
-
-                    // Invalidate collection's chart history
-                    // This forces the UI to recalculate the portfolio chart
-                    // based on whatever just synced from the database.
-                    utils.collection.getPortfolioHistory.invalidate();
-                }, 150);
+        const closeEventSource = () => {
+            if (eventSource) {
+                eventSource.close();
+                eventSource = null;
             }
         };
 
-        eventSource.onerror = (error) => {
-            //console.error('[SSE] Connection lost. Will auto-reconnect.', error);
-            // The browser's native EventSource automatically tries to reconnect
+        const clearReconnectTimer = () => {
+            if (reconnectTimeout) {
+                clearTimeout(reconnectTimeout);
+                reconnectTimeout = null;
+            }
         };
 
+        const scheduleReconnect = () => {
+            if (isCancelled || reconnectTimeout) return;
+            if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                // Wait for the window `online` event rather than spinning retries offline
+                return;
+            }
+
+            const expDelay = Math.min(
+                MAX_RECONNECT_DELAY_MS,
+                BASE_RECONNECT_DELAY_MS * 2 ** retryAttempt
+            );
+            const jitter = Math.floor(Math.random() * 500);
+            retryAttempt = Math.min(retryAttempt + 1, 6);
+
+            reconnectTimeout = setTimeout(() => {
+                reconnectTimeout = null;
+                void connect();
+            }, expDelay + jitter);
+        };
+
+        const connect = async () => {
+            if (isCancelled || isConnecting || eventSource) return;
+            if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+            isConnecting = true;
+            try {
+                const { token } = await trpcClient.collection.getSyncToken.query();
+                if (isCancelled) return;
+
+                const syncUrl = `${syncBaseUrl}/stream?token=${encodeURIComponent(token)}`;
+                const es = new EventSource(syncUrl);
+                eventSource = es;
+
+                es.onopen = () => {
+                    retryAttempt = 0;
+                };
+
+                es.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        if (data.type === 'SYNC_REQUIRED') {
+                            if (syncTimeout) clearTimeout(syncTimeout);
+
+                            // Wait 150ms for the user to finish clicking, then pull data into local DB
+                            syncTimeout = setTimeout(() => {
+                                useCollectionStore.getState().pullChanges();
+                                utils.collection.getPortfolioHistory.invalidate();
+                            }, 150);
+                        }
+                    } catch {
+                        // Ignore malformed non-JSON SSE frames
+                    }
+                };
+
+                es.onerror = () => {
+                    // Close immediately so native EventSource never loops retrying an expired ?token= URL.
+                    // Instead, mint a fresh short-lived token after exponential backoff.
+                    if (eventSource === es) {
+                        closeEventSource();
+                    } else {
+                        es.close();
+                    }
+                    scheduleReconnect();
+                };
+            } catch (error: unknown) {
+                const code = (error as { data?: { code?: string } })?.data?.code;
+                if (code === 'UNAUTHORIZED') {
+                    // Session expired or user logged out; stop reconnecting
+                    return;
+                }
+                scheduleReconnect();
+            } finally {
+                isConnecting = false;
+            }
+        };
+
+        const handleOnline = () => {
+            if (isCancelled) return;
+            if (!eventSource && !isConnecting) {
+                retryAttempt = 0;
+                clearReconnectTimer();
+                void connect();
+            }
+        };
+
+        const handleVisibilityChange = () => {
+            if (isCancelled || document.visibilityState !== 'visible') return;
+            if (eventSource && eventSource.readyState === EventSource.CLOSED) {
+                closeEventSource();
+            }
+            if (!eventSource && !isConnecting) {
+                retryAttempt = 0;
+                clearReconnectTimer();
+                void connect();
+            }
+        };
+
+        window.addEventListener('online', handleOnline);
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+
+        void connect();
+
         return () => {
-            // Clean up if user logs out
-            clearTimeout(syncTimeout);
-            eventSource.close(); 
+            isCancelled = true;
+            window.removeEventListener('online', handleOnline);
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+            if (syncTimeout) clearTimeout(syncTimeout);
+            clearReconnectTimer();
+            closeEventSource();
         };
     }, [session?.user?.id, utils]);
 

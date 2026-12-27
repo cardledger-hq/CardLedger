@@ -168,7 +168,7 @@ export const useCollectionStore = create<CollectionStoreState>()(
                 }
 
                 try {
-                    const result = await trpcClient.collection.getCollection.query({ userId });
+                    const result = await trpcClient.collection.getCollection.query();
                     const { entries: serverEntries, lastModified: serverTimestamp } = result;
 
                     if (!serverEntries) {
