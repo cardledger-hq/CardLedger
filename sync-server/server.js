@@ -1,9 +1,22 @@
 const http = require('http');
 const { Client } = require('pg');
+const { buildCorsConfig, isAllowedOrigin, verifySseToken } = require('./auth');
 
+const SSE_TOKEN_SECRET = process.env.SSE_TOKEN_SECRET;
+if (!SSE_TOKEN_SECRET) {
+    console.error('FATAL: SSE_TOKEN_SECRET environment variable is required.');
+    process.exit(1);
+}
+
+const MAX_CONNECTIONS_PER_USER = Math.max(
+    1,
+    Number.parseInt(process.env.MAX_CONNECTIONS_PER_USER || '10', 10) || 10
+);
+
+const corsConfig = buildCorsConfig(process.env);
+
+// Map<userId, Set<{ res: http.ServerResponse, cleanup: () => void }>>
 const clients = new Map();
-// Run with:
-// DATABASE_URL="xxx" pm2 start server.js --name "sync-tower"
 
 // MUST bypass PgBouncer. Connect directly to raw Postgres (eg port 5432)
 const pgClient = new Client({
@@ -25,8 +38,8 @@ async function startServer() {
 
         const userConnections = clients.get(updatedUserId);
         if (userConnections) {
-            userConnections.forEach(res => {
-                res.write(`data: {"type": "SYNC_REQUIRED"}\n\n`);
+            userConnections.forEach((conn) => {
+                conn.res.write(`data: {"type": "SYNC_REQUIRED"}\n\n`);
             });
         }
     });
@@ -38,23 +51,13 @@ async function startServer() {
     pgClient.on('error', (err) => {
         pgReady = false;
         console.error('Postgres connection error:', err);
-        process.exit(1); // let Docker/PM2 restart it
+        process.exit(1); // let Docker restart it
     });
 
     const server = http.createServer((req, res) => {
-        // CORS: Allow any browser, any origin
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Cache-Control, Connection');
+        const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
 
-        // Intercept Chrome's invisible Preflight request and give it approval
-        if (req.method === 'OPTIONS') {
-            res.writeHead(204);
-            return res.end();
-        }
-        
-        const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-
+        // Readiness probe (no auth or Origin header required)
         if (url.pathname === '/health') {
             const statusCode = pgReady ? 200 : 503;
             res.writeHead(statusCode, {
@@ -64,40 +67,107 @@ async function startServer() {
             return res.end(JSON.stringify({ status: pgReady ? 'ok' : 'unhealthy' }));
         }
 
-        if (url.pathname === '/stream') {
-            const userId = url.searchParams.get('userId');
-
-            if (!userId) {
-                res.writeHead(400);
-                return res.end('Missing userId');
+        // Strict Origin allowlist for browser requests
+        const origin = req.headers.origin;
+        if (origin) {
+            res.setHeader('Vary', 'Origin');
+            if (!isAllowedOrigin(origin, corsConfig)) {
+                res.writeHead(403, {
+                    'Content-Type': 'application/json',
+                    'Cache-Control': 'no-store'
+                });
+                return res.end(JSON.stringify({ error: 'Origin not allowed' }));
             }
+            res.setHeader('Access-Control-Allow-Origin', origin);
+            res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+            res.setHeader(
+                'Access-Control-Allow-Headers',
+                'Content-Type, Cache-Control, Connection'
+            );
+        }
+
+        // Intercept CORS preflight requests
+        if (req.method === 'OPTIONS') {
+            res.writeHead(204);
+            return res.end();
+        }
+
+        if (url.pathname === '/stream') {
+            if (req.method !== 'GET') {
+                res.writeHead(405, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ error: 'Method not allowed' }));
+            }
+
+            const token = url.searchParams.get('token');
+            const verified = verifySseToken(token, SSE_TOKEN_SECRET);
+            if (!verified.ok) {
+                res.writeHead(401, {
+                    'Content-Type': 'application/json',
+                    'Cache-Control': 'no-store'
+                });
+                return res.end(JSON.stringify({ error: 'Unauthorized' }));
+            }
+
+            const userId = verified.userId;
 
             res.writeHead(200, {
                 'Content-Type': 'text/event-stream',
-                'Cache-Control': 'no-cache',
-                'Connection': 'keep-alive'
+                'Cache-Control': 'no-cache, no-store',
+                Connection: 'keep-alive'
             });
+            // Flush headers promptly so EventSource enters OPEN state
+            res.write(': connected\n\n');
 
             if (!clients.has(userId)) clients.set(userId, new Set());
-            clients.get(userId).add(res);
+            const userConnections = clients.get(userId);
 
-            console.log(`💻 Browser connected! User ID: ${userId}. Total connections: ${clients.get(userId).size}`);
+            // Cap concurrent sockets per user (evict oldest to keep tabs responsive)
+            while (userConnections.size >= MAX_CONNECTIONS_PER_USER) {
+                const oldest = userConnections.values().next().value;
+                if (!oldest) break;
+                oldest.cleanup();
+                oldest.res.end();
+            }
 
-            const heartbeat = setInterval(() => res.write(': heartbeat\n\n'), 30000);
+            const heartbeat = setInterval(() => {
+                if (!res.writableEnded) {
+                    res.write(': heartbeat\n\n');
+                }
+            }, 30000);
+
+            let cleanedUp = false;
+            const conn = {
+                res,
+                cleanup: () => {
+                    if (cleanedUp) return;
+                    cleanedUp = true;
+                    clearInterval(heartbeat);
+                    const set = clients.get(userId);
+                    if (set) {
+                        set.delete(conn);
+                        if (set.size === 0) clients.delete(userId);
+                    }
+                }
+            };
+
+            userConnections.add(conn);
+            console.log(
+                `💻 Browser connected! User ID: ${userId}. Total connections: ${userConnections.size}`
+            );
 
             req.on('close', () => {
-                clearInterval(heartbeat);
-                clients.get(userId).delete(res);
-                if (clients.get(userId).size === 0) clients.delete(userId);
+                conn.cleanup();
                 console.log(`❌ Browser disconnected. User ID: ${userId}`);
             });
 
             // Catch violent disconnects (Sleep mode, Wi-Fi drops)
             req.on('error', () => {
-                clearInterval(heartbeat);
-                clients.get(userId).delete(res);
-                if (clients.get(userId).size === 0) clients.delete(userId);
+                conn.cleanup();
                 console.log(`⚠️ Browser connection dropped violently. User ID: ${userId}`);
+            });
+
+            res.on('close', () => {
+                conn.cleanup();
             });
         } else {
             res.writeHead(404);
@@ -108,6 +178,32 @@ async function startServer() {
     server.listen(8080, '0.0.0.0', () => {
         console.log('📻 SSE Radio Tower listening on port 8080');
     });
+
+    const shutdown = async (signal) => {
+        console.log(`Received ${signal}, shutting down SSE server gracefully...`);
+        pgReady = false;
+        for (const userConnections of clients.values()) {
+            for (const conn of Array.from(userConnections)) {
+                conn.cleanup();
+                conn.res.end();
+            }
+        }
+        server.close(async () => {
+            try {
+                await pgClient.end();
+            } catch {
+                // ignore close errors on exit
+            }
+            process.exit(0);
+        });
+        setTimeout(() => process.exit(0), 5000).unref();
+    };
+
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
+    process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
-startServer();
+startServer().catch((err) => {
+    console.error('Failed to start SSE server:', err);
+    process.exit(1);
+});

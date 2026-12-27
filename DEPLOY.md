@@ -74,6 +74,9 @@ Fill in all values. Key ones for Docker/backup:
 | `POSTGRES_USER` | `cardledger` |
 | `POSTGRES_PASSWORD` | Generate with `openssl rand -base64 32` |
 | `POSTGRES_DB` | `cardledger` |
+| `SSE_TOKEN_SECRET` | Generate with `openssl rand -hex 32` (must match Vercel env var) |
+| `SYNC_ALLOWED_ORIGINS` | Optional override (defaults to `https://cardledger.io,https://www.cardledger.io`) |
+| `SYNC_VERCEL_PREVIEW_PREFIX` | Optional override (defaults to `cardledger` for `https://cardledger-*.vercel.app`; set empty to disable) |
 | `R2_ENDPOINT` | `https://<account_id>.r2.cloudflarestorage.com` |
 | `R2_BACKUP_BUCKET` | `cardledger-backups` |
 | `R2_ACCESS_KEY_ID` | Your R2 API token key |
@@ -140,8 +143,12 @@ docker start cardledger-nginx
 Verify it works:
 
 ```bash
-curl -s -o /dev/null -w "%{http_code}" --max-time 31 https://sync.cardledger.io/stream?userId=test
-# Should return 200 (timeout needs to exceed the 30s SSE heartbeat interval)
+curl -s https://sync.cardledger.io/health
+# Expected: {"status":"ok"}
+
+# Unauthenticated stream requests should be rejected with 401
+curl -s -o /dev/null -w "%{http_code}\n" https://sync.cardledger.io/stream
+# Expected: 401
 ```
 
 ### 8. Set up cert auto-renewal
@@ -279,7 +286,8 @@ Add these under **Settings → Secrets and variables → Actions → Repository 
 ### Production Migration & Secret Conventions
 
 - **Expand-and-contract migrations:** Always ship schema changes additively first (add nullable columns/tables, deploy code reading/writing them, then drop deprecated columns in a follow-up PR) so live traffic never breaks during the deploy window.
-- **Fail-fast `.env` validation on VPS:** `docker-compose.yml` uses `${VAR:?...}` syntax for every required variable and `deploy-vps.yml` runs `docker compose config -q` *before* rebuilding containers. Whenever a PR introduces a new required VPS environment variable (for example, `SSE_TOKEN_SECRET` in #145), **add it to `~/CardLedger/.env` on the VPS before merging** so the automated deploy passes validation cleanly without disrupting running containers.
+- **Fail-fast `.env` validation on VPS:** `docker-compose.yml` uses `${VAR:?...}` syntax for every required variable (including `SSE_TOKEN_SECRET`) and `deploy-vps.yml` runs `docker compose config -q` *before* rebuilding containers. Whenever a PR introduces a new required VPS environment variable, **add it to `~/CardLedger/.env` on the VPS (and Vercel if shared) before merging** so the automated deploy passes validation cleanly without disrupting running containers.
+- **SSE Auth & Log Hygiene:** `sync-server` authenticates `GET /stream?token=...` via stateless 5-minute HMAC-SHA256 tokens signed by Next.js (`collection.getSyncToken`) using the shared `SSE_TOKEN_SECRET`, enforces strict Origin allowlisting (`SYNC_ALLOWED_ORIGINS` + `SYNC_VERCEL_PREVIEW_PREFIX`), caps concurrent sockets per user (`MAX_CONNECTIONS_PER_USER=10`), and disables Nginx access logs on `location = /stream` so short-lived tokens never appear in logs.
 - **Health verification:** `sync-server` exposes `GET /health` (`200` when PostgreSQL `LISTEN sync_channel` is active, `503` otherwise), enforced via Docker `healthcheck` and probed on `127.0.0.1:8080/health` during every deploy. Because `sync-server/nginx/docker.conf` is bind-mounted, `deploy-vps.yml` explicitly runs `nginx -t` and `nginx -s reload` so proxy config changes take effect immediately.
 
 ---
@@ -413,7 +421,8 @@ docker compose up -d
 | `.github/workflows/deploy-migrations.yml` | Automated production Prisma migrations on `main` push |
 | `.github/workflows/deploy-vps.yml` | Automated GitOps VPS Docker deploy & health verification on `main` push |
 | `sync-server/Dockerfile` | Node.js SSE server image |
-| `sync-server/server.js` | SSE server code (`LISTEN/NOTIFY` + `/health` readiness probe) |
+| `sync-server/server.js` | SSE server (`LISTEN/NOTIFY`, `/health` probe, per-user cap, graceful shutdown) |
+| `sync-server/auth.js` | Stateless HMAC-SHA256 stream token verification & CORS origin allowlist |
 | `sync-server/nginx/docker.conf` | Nginx config (Docker networking) |
 | `sync-server/nginx/sync.cardledger.io.conf` | Nginx config (native/host — legacy) |
 | `backup/Dockerfile` | Backup service image (Alpine + pg_dump + aws-cli) |

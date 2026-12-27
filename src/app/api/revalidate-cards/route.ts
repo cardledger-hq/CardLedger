@@ -1,10 +1,12 @@
 import { revalidateTag } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
+import { timingSafeTokenEqual } from '@/src/lib/sseToken';
 
 export async function POST(request: NextRequest) {
     const secret = request.nextUrl.searchParams.get('token');
+    const expected = process.env.REVALIDATION_TOKEN;
 
-    if (secret !== process.env.REVALIDATION_TOKEN) {
+    if (!expected || !secret || !timingSafeTokenEqual(secret, expected)) {
         return new NextResponse(JSON.stringify({ message: 'Invalid token' }), {
             status: 401,
             headers: { 'Content-Type': 'application/json' }

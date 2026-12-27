@@ -1,7 +1,8 @@
-import { publicProcedure, router, protectedProcedure } from '../trpc';
+import { router, protectedProcedure } from '../trpc';
 import { z } from 'zod';
 import { prisma } from '@/src/lib/prisma';
 import { getPortfolioValue } from '@/src/services/portfolioService';
+import { getSseTokenSecret, signSseToken } from '@/src/lib/sseToken';
 import { TRPCError } from '@trpc/server';
 import {
     Card,
@@ -154,92 +155,104 @@ function validateNewConditionGrading(input: {
 
 export const collectionRouter = router({
     /**
-     * Gets all collection entries for a specific user.
-     * This is public, so anyone can view a collection (eg for public profiles).
+     * Gets all collection entries for the authenticated user.
+     * Strictly owner-only so private cost basis (`purchasePrice`) and cert
+     * numbers are never exposed to other callers.
      */
-    getCollection: publicProcedure
-        .input(z.object({ userId: z.string().optional() }).optional())
-        .query(async ({ input, ctx }) => {
-            const targetUserId = input?.userId ?? ctx.user?.id;
-            if (!targetUserId) {
-                return { entries: [], lastModified: Date.now() };
-            }
+    getCollection: protectedProcedure.query(async ({ ctx }) => {
+        const targetUserId = ctx.user.id;
 
-            // Get the TRUE last modified date (including tombstones)
-            const latestEntry = await prisma.collectionEntry.findFirst({
-                where: { userId: targetUserId },
-                orderBy: { updatedAt: 'desc' },
-                select: { updatedAt: true }
-            });
-            const lastModified = latestEntry ? latestEntry.updatedAt.getTime() : Date.now();
+        // Get the TRUE last modified date (including tombstones)
+        const latestEntry = await prisma.collectionEntry.findFirst({
+            where: { userId: targetUserId },
+            orderBy: { updatedAt: 'desc' },
+            select: { updatedAt: true }
+        });
+        const lastModified = latestEntry ? latestEntry.updatedAt.getTime() : Date.now();
 
-            const entries = await prisma.collectionEntry.findMany({
-                where: { 
-                    userId: targetUserId,
-                    deletedAt: null 
-                },
-                include: {
-                    card: {
-                        include: {
-                            set: true,
-                            rarity: true,
-                            marketStats: {
-                                select: {
-                                    tcgNearMintLatest: true,
-                                    tcgNormalLatest: true,
-                                    tcgHoloLatest: true,
-                                    tcgReverseLatest: true,
-                                    tcgFirstEditionLatest: true,
-                                    tcgPlayerUpdatedAt: true
-                                }
-                            },
-                            artist: true,
-                            types: { include: { type: true } },
-                            subtypes: { include: { subtype: true } },
-                            weaknesses: { include: { type: true } },
-                            resistances: { include: { type: true } }
-                        }
+        const entries = await prisma.collectionEntry.findMany({
+            where: {
+                userId: targetUserId,
+                deletedAt: null
+            },
+            include: {
+                card: {
+                    include: {
+                        set: true,
+                        rarity: true,
+                        marketStats: {
+                            select: {
+                                tcgNearMintLatest: true,
+                                tcgNormalLatest: true,
+                                tcgHoloLatest: true,
+                                tcgReverseLatest: true,
+                                tcgFirstEditionLatest: true,
+                                tcgPlayerUpdatedAt: true
+                            }
+                        },
+                        artist: true,
+                        types: { include: { type: true } },
+                        subtypes: { include: { subtype: true } },
+                        weaknesses: { include: { type: true } },
+                        resistances: { include: { type: true } }
                     }
-                },
-                orderBy: { createdAt: 'desc' }
+                }
+            },
+            orderBy: { createdAt: 'desc' }
+        });
+
+        return {
+            entries: entries.map((entry) => {
+                const variants = mapMarketStatsToVariants(entry.card.marketStats);
+
+                const defaultPrice = variants
+                    ? (variants.tcgNearMint ??
+                      variants.tcgNormal ??
+                      variants.tcgHolo ??
+                      variants.tcgReverse ??
+                      variants.tcgFirstEdition ??
+                      0)
+                    : 0;
+
+                return {
+                    ...entry,
+                    purchasePrice: Number(entry.purchasePrice),
+                    variant: entry.variant || CardVariant.Normal,
+                    condition: entry.condition || CardCondition.nearMint,
+                    gradingCompany: entry.gradingCompany ?? null,
+                    grade: entry.grade ?? null,
+                    certNumber: entry.certNumber ?? null,
+                    customMarketValue: toNullablePrice(entry.customMarketValue),
+                    card: {
+                        ...entry.card,
+                        price: defaultPrice,
+                        variants: variants,
+                        hasNormal: entry.card.hasNormal,
+                        hasHolo: entry.card.hasHolo,
+                        hasReverse: entry.card.hasReverse,
+                        hasFirstEdition: entry.card.hasFirstEdition
+                    }
+                };
+            }),
+            lastModified
+        };
+    }),
+    /**
+     * Mints a short-lived HMAC-signed stream token for authenticating with the
+     * standalone SSE sync server without sharing cookies across origins.
+     */
+    getSyncToken: protectedProcedure.query(({ ctx }) => {
+        try {
+            const secret = getSseTokenSecret();
+            return signSseToken(ctx.user.id, secret);
+        } catch (error) {
+            console.error('[CollectionRouter] Failed to sign SSE token:', error);
+            throw new TRPCError({
+                code: 'INTERNAL_SERVER_ERROR',
+                message: 'Real-time sync service is not configured.'
             });
-
-            return {
-                entries: entries.map((entry) => {
-                    const variants = mapMarketStatsToVariants(entry.card.marketStats);
-
-                    const defaultPrice = variants
-                        ? (variants.tcgNearMint ??
-                          variants.tcgNormal ??
-                          variants.tcgHolo ??
-                          variants.tcgReverse ??
-                          variants.tcgFirstEdition ??
-                          0)
-                        : 0;
-
-                    return {
-                        ...entry,
-                        purchasePrice: Number(entry.purchasePrice),
-                        variant: entry.variant || CardVariant.Normal,
-                        condition: entry.condition || CardCondition.nearMint,
-                        gradingCompany: entry.gradingCompany ?? null,
-                        grade: entry.grade ?? null,
-                        certNumber: entry.certNumber ?? null,
-                        customMarketValue: toNullablePrice(entry.customMarketValue),
-                        card: {
-                            ...entry.card,
-                            price: defaultPrice,
-                            variants: variants,
-                            hasNormal: entry.card.hasNormal,
-                            hasHolo: entry.card.hasHolo,
-                            hasReverse: entry.card.hasReverse,
-                            hasFirstEdition: entry.card.hasFirstEdition
-                        }
-                    };
-                }),
-                lastModified
-            };
-        }),
+        }
+    }),
     /**
      * Adds a new card to a *logged-in* user's collection.
      * This is a protected procedure; it will fail if the user is not authenticated.
