@@ -1,6 +1,13 @@
-const http = require('http');
-const { Client } = require('pg');
-const { buildCorsConfig, isAllowedOrigin, verifySseToken } = require('./auth');
+import http from 'node:http';
+import pg from 'pg';
+import { buildCorsConfig, isAllowedOrigin, verifySseToken } from './auth.ts';
+
+const { Client } = pg;
+
+interface ClientConnection {
+    res: http.ServerResponse;
+    cleanup: () => void;
+}
 
 const SSE_TOKEN_SECRET = process.env.SSE_TOKEN_SECRET;
 if (!SSE_TOKEN_SECRET) {
@@ -14,9 +21,7 @@ const MAX_CONNECTIONS_PER_USER = Math.max(
 );
 
 const corsConfig = buildCorsConfig(process.env);
-
-// Map<userId, Set<{ res: http.ServerResponse, cleanup: () => void }>>
-const clients = new Map();
+const clients = new Map<string, Set<ClientConnection>>();
 
 // MUST bypass PgBouncer. Connect directly to raw Postgres (eg port 5432)
 const pgClient = new Client({
@@ -25,7 +30,7 @@ const pgClient = new Client({
 
 let pgReady = false;
 
-async function startServer() {
+async function startServer(): Promise<void> {
     await pgClient.connect();
     console.log('🔗 Connected to Postgres directly');
 
@@ -34,6 +39,7 @@ async function startServer() {
 
     pgClient.on('notification', (msg) => {
         const updatedUserId = msg.payload;
+        if (!updatedUserId) return;
         console.log(`📡 Database changed for user: ${updatedUserId}`);
 
         const userConnections = clients.get(updatedUserId);
@@ -64,7 +70,8 @@ async function startServer() {
                 'Content-Type': 'application/json',
                 'Cache-Control': 'no-store'
             });
-            return res.end(JSON.stringify({ status: pgReady ? 'ok' : 'unhealthy' }));
+            res.end(JSON.stringify({ status: pgReady ? 'ok' : 'unhealthy' }));
+            return;
         }
 
         // Strict Origin allowlist for browser requests
@@ -76,7 +83,8 @@ async function startServer() {
                     'Content-Type': 'application/json',
                     'Cache-Control': 'no-store'
                 });
-                return res.end(JSON.stringify({ error: 'Origin not allowed' }));
+                res.end(JSON.stringify({ error: 'Origin not allowed' }));
+                return;
             }
             res.setHeader('Access-Control-Allow-Origin', origin);
             res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -89,13 +97,15 @@ async function startServer() {
         // Intercept CORS preflight requests
         if (req.method === 'OPTIONS') {
             res.writeHead(204);
-            return res.end();
+            res.end();
+            return;
         }
 
         if (url.pathname === '/stream') {
             if (req.method !== 'GET') {
                 res.writeHead(405, { 'Content-Type': 'application/json' });
-                return res.end(JSON.stringify({ error: 'Method not allowed' }));
+                res.end(JSON.stringify({ error: 'Method not allowed' }));
+                return;
             }
 
             const token = url.searchParams.get('token');
@@ -105,7 +115,8 @@ async function startServer() {
                     'Content-Type': 'application/json',
                     'Cache-Control': 'no-store'
                 });
-                return res.end(JSON.stringify({ error: 'Unauthorized' }));
+                res.end(JSON.stringify({ error: 'Unauthorized' }));
+                return;
             }
 
             const userId = verified.userId;
@@ -119,7 +130,7 @@ async function startServer() {
             res.write(': connected\n\n');
 
             if (!clients.has(userId)) clients.set(userId, new Set());
-            const userConnections = clients.get(userId);
+            const userConnections = clients.get(userId)!;
 
             // Cap concurrent sockets per user (evict oldest to keep tabs responsive)
             while (userConnections.size >= MAX_CONNECTIONS_PER_USER) {
@@ -136,7 +147,7 @@ async function startServer() {
             }, 30000);
 
             let cleanedUp = false;
-            const conn = {
+            const conn: ClientConnection = {
                 res,
                 cleanup: () => {
                     if (cleanedUp) return;
@@ -179,7 +190,7 @@ async function startServer() {
         console.log('📻 SSE Radio Tower listening on port 8080');
     });
 
-    const shutdown = async (signal) => {
+    const shutdown = (signal: NodeJS.Signals) => {
         console.log(`Received ${signal}, shutting down SSE server gracefully...`);
         pgReady = false;
         for (const userConnections of clients.values()) {

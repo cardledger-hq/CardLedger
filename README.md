@@ -77,7 +77,7 @@ flowchart LR
 ## Engineering Highlights
 
 ### 1. Event-Driven Sync & Conflict Resolution
-*Code: [`collectionStore.ts`](src/lib/store/collectionStore.ts) · [`OfflineProvider.tsx`](src/providers/OfflineProvider.tsx) · [`collectionRouter.ts`](src/server/routers/collectionRouter.ts) · [`sync-server/server.js`](sync-server/server.js)*
+*Code: [`collectionStore.ts`](src/lib/store/collectionStore.ts) · [`OfflineProvider.tsx`](src/providers/OfflineProvider.tsx) · [`collectionRouter.ts`](src/server/routers/collectionRouter.ts) · [`sync-server/server.ts`](sync-server/server.ts)*
 
 - **IndexedDB Outbox & Connectivity Guard:** Optimistic client mutations queue sequentially in IndexedDB when offline. On reconnect, `OfflineProvider` verifies real internet access via `HEAD /api/ping-network` (with retry backoff) before flushing, avoiding false-positive drops on waking Wi-Fi or captive portals.
 - **Server LWW Referee & Tombstoned Deletes:** Mutations carry client timestamps; the server rejects stale edits/deletes when `entry.updatedAt > clientTimestamp` and soft-deletes via `deletedAt` tombstones so offline devices learn about removals on their next delta pull.

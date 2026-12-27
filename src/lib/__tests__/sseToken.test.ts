@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createRequire } from 'module';
 import {
     DEV_DEFAULT_SSE_SECRET,
     getSseTokenSecret,
@@ -7,23 +6,7 @@ import {
     timingSafeTokenEqual,
     verifySseToken
 } from '../sseToken';
-
-const require = createRequire(import.meta.url);
-const syncServerAuth = require('../../../sync-server/auth.js') as {
-    buildCorsConfig: (env?: Record<string, string | undefined>) => {
-        exactOrigins: Set<string>;
-        vercelPreviewRegex: RegExp | null;
-    };
-    isAllowedOrigin: (
-        origin: string,
-        corsConfig: { exactOrigins: Set<string>; vercelPreviewRegex: RegExp | null }
-    ) => boolean;
-    verifySseToken: (
-        token: string | null | undefined,
-        secret: string | undefined,
-        nowMs?: number
-    ) => { ok: true; userId: string; exp: number } | { ok: false; reason: string };
-};
+import * as syncServerAuth from '../../../sync-server/auth.ts';
 
 vi.mock('@/src/lib/prisma', () => ({
     prisma: {
@@ -46,7 +29,7 @@ describe('SSE token signing & sync-server verification', () => {
     const secret = 'test-secret-0123456789abcdef0123456789abcdef';
     const baseNowMs = Date.UTC(2026, 11, 26, 12, 0, 0);
 
-    it('signs a token in Next.js and verifies identically in both Next.js and sync-server/auth.js', () => {
+    it('signs a token in Next.js and verifies identically in both Next.js and sync-server/auth.ts', () => {
         const { token, expiresAt } = signSseToken('user_123', secret, {
             ttlSeconds: 300,
             nowMs: baseNowMs
