@@ -1,13 +1,34 @@
-const crypto = require('crypto');
+import crypto from 'node:crypto';
 
-const DEFAULT_ALLOWED_ORIGINS = ['https://cardledger.io', 'https://www.cardledger.io'];
-const DEFAULT_VERCEL_PREVIEW_PREFIX = 'cardledger';
-const SSE_SCOPE = 'sse';
+export const DEFAULT_ALLOWED_ORIGINS = [
+    'https://cardledger.io',
+    'https://www.cardledger.io'
+] as const;
+export const DEFAULT_VERCEL_PREVIEW_PREFIX = 'cardledger';
+export const SSE_SCOPE = 'sse' as const;
 
-function buildCorsConfig(env = process.env) {
+export interface CorsConfig {
+    exactOrigins: Set<string>;
+    vercelPreviewRegex: RegExp | null;
+}
+
+export type VerifySseTokenResult =
+    | { ok: true; userId: string; exp: number }
+    | { ok: false; reason: string };
+
+interface SseTokenPayload {
+    sub?: unknown;
+    scope?: unknown;
+    iat?: unknown;
+    exp?: unknown;
+}
+
+export function buildCorsConfig(
+    env: Record<string, string | undefined> = process.env
+): CorsConfig {
     const rawOrigins = env.SYNC_ALLOWED_ORIGINS;
     const exactOrigins = new Set(
-        (rawOrigins === undefined ? DEFAULT_ALLOWED_ORIGINS : rawOrigins.split(','))
+        (rawOrigins === undefined ? [...DEFAULT_ALLOWED_ORIGINS] : rawOrigins.split(','))
             .map((origin) => origin.trim().replace(/\/$/, ''))
             .filter(Boolean)
     );
@@ -17,7 +38,7 @@ function buildCorsConfig(env = process.env) {
             ? DEFAULT_VERCEL_PREVIEW_PREFIX
             : env.SYNC_VERCEL_PREVIEW_PREFIX.trim();
 
-    let vercelPreviewRegex = null;
+    let vercelPreviewRegex: RegExp | null = null;
     if (rawPreviewPrefix && rawPreviewPrefix.toLowerCase() !== 'none') {
         if (!/^[a-z0-9-]+$/i.test(rawPreviewPrefix)) {
             throw new Error(
@@ -33,7 +54,10 @@ function buildCorsConfig(env = process.env) {
     return { exactOrigins, vercelPreviewRegex };
 }
 
-function isAllowedOrigin(origin, corsConfig) {
+export function isAllowedOrigin(
+    origin: string | undefined | null,
+    corsConfig: CorsConfig
+): boolean {
     if (typeof origin !== 'string' || origin.length === 0) return false;
     const normalized = origin.trim().replace(/\/$/, '');
     if (corsConfig.exactOrigins.has(normalized)) return true;
@@ -43,7 +67,11 @@ function isAllowedOrigin(origin, corsConfig) {
     return false;
 }
 
-function verifySseToken(token, secret, nowMs = Date.now()) {
+export function verifySseToken(
+    token: string | null | undefined,
+    secret: string | undefined,
+    nowMs: number = Date.now()
+): VerifySseTokenResult {
     if (typeof secret !== 'string' || secret.length === 0) {
         return { ok: false, reason: 'missing_secret' };
     }
@@ -58,7 +86,7 @@ function verifySseToken(token, secret, nowMs = Date.now()) {
 
     const [payloadB64, sigB64] = parts;
 
-    let actualSig;
+    let actualSig: Buffer;
     try {
         actualSig = Buffer.from(sigB64, 'base64url');
     } catch {
@@ -78,9 +106,9 @@ function verifySseToken(token, secret, nowMs = Date.now()) {
         return { ok: false, reason: 'invalid_signature' };
     }
 
-    let payload;
+    let payload: SseTokenPayload;
     try {
-        payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+        payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as SseTokenPayload;
     } catch {
         return { ok: false, reason: 'invalid_payload' };
     }
@@ -91,7 +119,9 @@ function verifySseToken(token, secret, nowMs = Date.now()) {
         typeof payload.sub !== 'string' ||
         payload.sub.length === 0 ||
         payload.scope !== SSE_SCOPE ||
+        typeof payload.exp !== 'number' ||
         !Number.isInteger(payload.exp) ||
+        typeof payload.iat !== 'number' ||
         !Number.isInteger(payload.iat)
     ) {
         return { ok: false, reason: 'invalid_claims' };
@@ -108,10 +138,3 @@ function verifySseToken(token, secret, nowMs = Date.now()) {
         exp: payload.exp
     };
 }
-
-module.exports = {
-    SSE_SCOPE,
-    buildCorsConfig,
-    isAllowedOrigin,
-    verifySseToken
-};

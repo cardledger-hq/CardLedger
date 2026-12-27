@@ -420,9 +420,9 @@ docker compose up -d
 | `docker-compose.dev.yml` | Local development Postgres + optional SSE sync server |
 | `.github/workflows/deploy-migrations.yml` | Automated production Prisma migrations on `main` push |
 | `.github/workflows/deploy-vps.yml` | Automated GitOps VPS Docker deploy & health verification on `main` push |
-| `sync-server/Dockerfile` | Node.js SSE server image |
-| `sync-server/server.js` | SSE server (`LISTEN/NOTIFY`, `/health` probe, per-user cap, graceful shutdown) |
-| `sync-server/auth.js` | Stateless HMAC-SHA256 stream token verification & CORS origin allowlist |
+| `sync-server/Dockerfile` | Node.js 24 SSE server image (`node:24-alpine`) |
+| `sync-server/server.ts` | SSE server (`LISTEN/NOTIFY`, `/health` probe, per-user cap, graceful shutdown) |
+| `sync-server/auth.ts` | Stateless HMAC-SHA256 stream token verification & CORS origin allowlist |
 | `sync-server/nginx/docker.conf` | Nginx config (Docker networking) |
 | `sync-server/nginx/sync.cardledger.io.conf` | Nginx config (native/host — legacy) |
 | `backup/Dockerfile` | Backup service image (Alpine + pg_dump + aws-cli) |
