@@ -2,21 +2,24 @@ import { create } from 'zustand/react';
 import { persist, PersistStorage, StorageValue } from 'zustand/middleware';
 import { get, set, del } from 'idb-keyval';
 import { CollectionEntry } from '@/prisma/generated/browser';
-import { CardCondition, CardVariant, GradingCompany } from '@/prisma/generated/enums';
+import { CardCondition, CardVariant, GradingCompany, TradeStatus } from '@/prisma/generated/enums';
 import { trpcClient } from '@/src/utils/trpc';
 import { toast } from 'sonner';
 import { cardIdRedirects } from '@/src/lib/cardRedirects';
 import { normalizeCertNumber } from '@/src/shared-types/grading';
+import { normalizeOptionalText } from '@/src/shared-types/binder';
+import { useBinderStore } from './binderStore';
 
 let isPulling = false;
 let pendingPull = false;
 
 export type FrontendCollectionEntry = Omit<
     CollectionEntry,
-    'purchasePrice' | 'customMarketValue'
+    'purchasePrice' | 'customMarketValue' | 'askingPrice'
 > & {
     purchasePrice: number;
     customMarketValue: number | null;
+    askingPrice: number | null;
 };
 
 type PersistedState = {
@@ -36,11 +39,15 @@ type CollectionEntryInput = {
     grade?: string | null;
     certNumber?: string | null;
     customMarketValue?: number | null;
+    tradeStatus?: TradeStatus;
+    askingPrice?: number | null;
+    tradeNote?: string | null;
 };
 
 function normalizeEntry(raw: Partial<FrontendCollectionEntry> & { id: string; cardId: string; userId: string }): FrontendCollectionEntry {
     const condition = raw.condition ?? CardCondition.nearMint;
     const isGraded = condition === CardCondition.graded;
+    const tradeStatus = raw.tradeStatus ?? TradeStatus.NONE;
     return {
         ...raw,
         id: raw.id,
@@ -58,7 +65,15 @@ function normalizeEntry(raw: Partial<FrontendCollectionEntry> & { id: string; ca
         customMarketValue:
             isGraded && raw.customMarketValue !== null && raw.customMarketValue !== undefined
                 ? Number(raw.customMarketValue)
-                : null
+                : null,
+        tradeStatus,
+        askingPrice:
+            tradeStatus !== TradeStatus.NONE &&
+            raw.askingPrice !== null &&
+            raw.askingPrice !== undefined
+                ? Number(raw.askingPrice)
+                : null,
+        tradeNote: normalizeOptionalText(raw.tradeNote)
     };
 }
 
@@ -218,7 +233,10 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     gradingCompany = null,
                     grade = null,
                     certNumber = null,
-                    customMarketValue = null
+                    customMarketValue = null,
+                    tradeStatus = TradeStatus.NONE,
+                    askingPrice = null,
+                    tradeNote = null
                 } = entryInput;
                 const previousEntries = get().entries;
 
@@ -228,6 +246,13 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     isGraded && customMarketValue !== null && customMarketValue !== undefined
                         ? Number(customMarketValue)
                         : null;
+                const cleanAskingPrice =
+                    tradeStatus !== TradeStatus.NONE &&
+                    askingPrice !== null &&
+                    askingPrice !== undefined
+                        ? Number(askingPrice)
+                        : null;
+                const cleanTradeNote = normalizeOptionalText(tradeNote);
 
                 const permanentId = crypto.randomUUID();
                 const optimisticEntry: FrontendCollectionEntry = {
@@ -241,6 +266,9 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     grade: isGraded ? grade : null,
                     certNumber: cleanCert,
                     customMarketValue: cleanCustomValue,
+                    tradeStatus,
+                    askingPrice: cleanAskingPrice,
+                    tradeNote: cleanTradeNote,
                     createdAt: new Date(), // Pretend it happened right now,
                     updatedAt: new Date(),
                     deletedAt: null
@@ -259,7 +287,10 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     gradingCompany: optimisticEntry.gradingCompany,
                     grade: optimisticEntry.grade,
                     certNumber: optimisticEntry.certNumber,
-                    customMarketValue: optimisticEntry.customMarketValue
+                    customMarketValue: optimisticEntry.customMarketValue,
+                    tradeStatus: optimisticEntry.tradeStatus,
+                    askingPrice: optimisticEntry.askingPrice,
+                    tradeNote: optimisticEntry.tradeNote
                 };
 
                 const mutationRecord: OfflineMutation = {
@@ -288,7 +319,10 @@ export const useCollectionStore = create<CollectionStoreState>()(
                         gradingCompany: normalizedPayload.gradingCompany,
                         grade: normalizedPayload.grade,
                         certNumber: normalizedPayload.certNumber,
-                        customMarketValue: normalizedPayload.customMarketValue
+                        customMarketValue: normalizedPayload.customMarketValue,
+                        tradeStatus: normalizedPayload.tradeStatus,
+                        askingPrice: normalizedPayload.askingPrice,
+                        tradeNote: normalizedPayload.tradeNote
                     });
 
                 } catch (error: any) {
@@ -336,6 +370,16 @@ export const useCollectionStore = create<CollectionStoreState>()(
                             ? null
                             : Number(updates.customMarketValue);
                 }
+                if (updates.tradeStatus !== undefined) {
+                    cleanUpdates.tradeStatus = updates.tradeStatus;
+                }
+                if (updates.askingPrice !== undefined) {
+                    cleanUpdates.askingPrice =
+                        updates.askingPrice === null ? null : Number(updates.askingPrice);
+                }
+                if (updates.tradeNote !== undefined) {
+                    cleanUpdates.tradeNote = normalizeOptionalText(updates.tradeNote);
+                }
 
                 // Switching to raw nearMint clears all slab-only fields atomically
                 if (cleanUpdates.condition === CardCondition.nearMint) {
@@ -343,6 +387,11 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     cleanUpdates.grade = null;
                     cleanUpdates.certNumber = null;
                     cleanUpdates.customMarketValue = null;
+                }
+
+                // Switching tradeStatus back to NONE clears askingPrice atomically
+                if (cleanUpdates.tradeStatus === TradeStatus.NONE) {
+                    cleanUpdates.askingPrice = null;
                 }
 
                 const mutationRecord: OfflineMutation = {
@@ -378,7 +427,10 @@ export const useCollectionStore = create<CollectionStoreState>()(
                         gradingCompany,
                         grade,
                         certNumber,
-                        customMarketValue
+                        customMarketValue,
+                        tradeStatus,
+                        askingPrice,
+                        tradeNote
                     } = cleanUpdates;
 
                     await trpcClient.collection.updateEntry.mutate({
@@ -391,6 +443,9 @@ export const useCollectionStore = create<CollectionStoreState>()(
                         grade,
                         certNumber,
                         customMarketValue,
+                        tradeStatus,
+                        askingPrice,
+                        tradeNote,
                         clientTimestamp: mutationRecord.timestamp
                     });
 
@@ -418,10 +473,12 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     timestamp: Date.now()
                 };
 
-                // Remove card marked as 'deleted' from UI
+                // Remove card marked as 'deleted' from UI and mirror server tombstone
+                // cascade by vacating any binder slots referencing this entry.
                 set((state) => ({
                     entries: state.entries.filter((e) => e.id !== entryId)
                 }));
+                useBinderStore.getState().removeEntriesForCollectionEntry(entryId);
 
                 if (!navigator.onLine) {
                     set((state) => ({
@@ -447,6 +504,7 @@ export const useCollectionStore = create<CollectionStoreState>()(
                         // The server was reached, but rejected the data (eg 400 Bad Request)
                         toast.error(error.message || 'Server rejected the update.');
                         set({ entries: previousEntries });
+                        void useBinderStore.getState().pullChanges();
                     }
                 }
             },
@@ -481,7 +539,10 @@ export const useCollectionStore = create<CollectionStoreState>()(
                                 gradingCompany: mutation.payload.gradingCompany,
                                 grade: mutation.payload.grade,
                                 certNumber: mutation.payload.certNumber,
-                                customMarketValue: mutation.payload.customMarketValue
+                                customMarketValue: mutation.payload.customMarketValue,
+                                tradeStatus: mutation.payload.tradeStatus,
+                                askingPrice: mutation.payload.askingPrice,
+                                tradeNote: mutation.payload.tradeNote
                             });
                             // Update createdAt to perfectly match the server's database time
                             currentEntries = currentEntries.map((e) => 
@@ -497,7 +558,10 @@ export const useCollectionStore = create<CollectionStoreState>()(
                                 gradingCompany,
                                 grade,
                                 certNumber,
-                                customMarketValue
+                                customMarketValue,
+                                tradeStatus,
+                                askingPrice,
+                                tradeNote
                             } = mutation.payload;
                             const result = await trpcClient.collection.updateEntry.mutate({ 
                                 entryId: mutation.entryId,
@@ -509,6 +573,9 @@ export const useCollectionStore = create<CollectionStoreState>()(
                                 grade,
                                 certNumber,
                                 customMarketValue,
+                                tradeStatus,
+                                askingPrice,
+                                tradeNote,
                                 clientTimestamp: mutation.timestamp
                             });
                             // Server rejected our edit
@@ -626,7 +693,7 @@ export const useCollectionStore = create<CollectionStoreState>()(
                 if (state) {
                     //console.log('[CollectionStore]: Rehydrated from IndexedDB');
 
-                    // Backfill new condition/grading defaults for pre-#131 IndexedDB caches
+                    // Backfill new condition/grading/trade defaults for pre-#131/#148 IndexedDB caches
                     // and remap merged-away card ids (dedupe pipeline) to their keepers.
                     const needsNormalization = (state.entries ?? []).some(
                         (e) =>
@@ -634,7 +701,10 @@ export const useCollectionStore = create<CollectionStoreState>()(
                             e.gradingCompany === undefined ||
                             e.grade === undefined ||
                             e.certNumber === undefined ||
-                            e.customMarketValue === undefined
+                            e.customMarketValue === undefined ||
+                            e.tradeStatus === undefined ||
+                            e.askingPrice === undefined ||
+                            e.tradeNote === undefined
                     );
                     const hasCardRemap =
                         (state.entries ?? []).some((e) => !!cardIdRedirects[e.cardId]) ||

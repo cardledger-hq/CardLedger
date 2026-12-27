@@ -35,6 +35,25 @@ enum GradingCompany {
     TAG
 }
 
+enum TradeStatus {
+    NONE
+    FOR_TRADE
+    FOR_SALE
+    FOR_TRADE_OR_SALE
+}
+
+enum BinderVisibility {
+    PRIVATE
+    PUBLIC
+}
+
+enum WishlistIntent {
+    NONE
+    WANT_TO_BUY
+    WANT_TO_TRADE
+    WTB_OR_WTT
+}
+
 model Series {
     id   String  @id
     name String // "Sword & Shield"
@@ -138,9 +157,12 @@ model Card {
     imagesOptimized Boolean @default(false)
     tcgPlayerId     Int? // TCGplayer product ID for affiliate links
 
-    marketStats   MarketStats? // Curret price
-    priceHistory  PriceHistory[]
-    inCollections CollectionEntry[]
+    marketStats        MarketStats? // Curret price
+    priceHistory       PriceHistory[]
+    inCollections      CollectionEntry[]
+    coverForBinders    Binder[]          @relation("BinderCoverCard")
+    chaseBinderEntries BinderEntry[]
+    wishlistItems      WishlistItem[]
 
     // -- Indexes for faster queries -- 
     // filtering only
@@ -307,6 +329,8 @@ model User {
     sessions      Session[]
     accounts      Account[]
     collection    CollectionEntry[]
+    binders       Binder[]
+    wishlist      WishlistItem[]
 
     username        String?
     displayUsername String?
@@ -361,6 +385,23 @@ model Verification {
     @@map("verification")
 }
 
+// ─── User Domain Model Boundary (Haves vs. Wants vs. Binders) ──────────────────
+// CardLedger tracks physical TCG cards and does not execute in-app trades or
+// escrow. Models are split strictly by ownership so unowned wants never distort
+// portfolio valuation, cost basis, or set-completion counts:
+//
+// 1. CollectionEntry ("Haves"): Physical card copies the user owns. Carries
+//    cost basis, condition/grade, and optional display/filter intent badges
+//    (`tradeStatus`: FOR_TRADE / FOR_SALE / FOR_TRADE_OR_SALE + `askingPrice`)
+//    for IRL/external trades.
+// 2. WishlistItem ("Wants"): Cards the user does not yet own (or wants another
+//    copy of). Excluded from portfolio value; carries optional desired
+//    variant/condition/grade, acquisition intent (`WANT_TO_BUY` / `WANT_TO_TRADE`),
+//    and optional `targetPrice` / `notifyEmail` watchlist alerts.
+// 3. Binder / BinderEntry ("Presentations"): Curated fixed-pocket groupings
+//    (2x2, 3x3, 4x3) referencing owned `CollectionEntry` rows (M:N) plus
+//    optional unowned chase slots (`cardId`) that render grayed-out until fulfilled.
+
 model CollectionEntry {
     id        String   @id @default(cuid())
     createdAt DateTime @default(now())
@@ -383,7 +424,104 @@ model CollectionEntry {
     certNumber        String?
     customMarketValue Decimal?        @db.Decimal(12, 6)
 
+    tradeStatus TradeStatus @default(NONE)
+    askingPrice Decimal?    @db.Decimal(12, 6)
+    tradeNote   String?
+
+    binderEntries BinderEntry[]
+
     @@index([userId])
     @@index([cardId])
     @@index([updatedAt])
+}
+
+model Binder {
+    id        String    @id @default(cuid())
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @default(now()) @updatedAt
+    deletedAt DateTime?
+
+    userId String
+    user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    name        String
+    slug        String
+    description String?
+    visibility  BinderVisibility @default(PRIVATE)
+
+    cols Int @default(3)
+    rows Int @default(3)
+
+    hidePrices  Boolean @default(false)
+    color       String?
+    coverCardId String?
+    coverCard   Card?   @relation("BinderCoverCard", fields: [coverCardId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+    coverCrop   Json?
+
+    entries BinderEntry[]
+
+    @@index([userId])
+    @@index([userId, updatedAt])
+    @@index([coverCardId])
+}
+
+model BinderEntry {
+    id        String    @id @default(cuid())
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @default(now()) @updatedAt
+    deletedAt DateTime?
+
+    binderId String
+    binder   Binder @relation(fields: [binderId], references: [id], onDelete: Cascade)
+
+    slotIndex Int
+
+    // Owned copy slot (M:N with CollectionEntry)
+    collectionEntryId String?
+    collectionEntry   CollectionEntry? @relation(fields: [collectionEntryId], references: [id], onDelete: Cascade)
+
+    // Optional unowned chase slot (when collectionEntryId is null)
+    cardId                String?
+    card                  Card?           @relation(fields: [cardId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    desiredVariant        CardVariant?
+    desiredCondition      CardCondition?
+    desiredGradingCompany GradingCompany?
+    desiredGrade          String?
+
+    note String?
+
+    @@index([binderId])
+    @@index([binderId, updatedAt])
+    @@index([collectionEntryId])
+    @@index([cardId])
+}
+
+model WishlistItem {
+    id        String    @id @default(cuid())
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @default(now()) @updatedAt
+    deletedAt DateTime?
+
+    userId String
+    user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+    cardId String
+    card   Card   @relation(fields: [cardId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    desiredVariant        CardVariant?
+    desiredCondition      CardCondition?
+    desiredGradingCompany GradingCompany?
+    desiredGrade          String?
+
+    intent WishlistIntent @default(NONE)
+    note   String?
+
+    // Watchlist fields (evaluated in Phase 3.2 daily email digest)
+    targetPrice    Decimal?  @db.Decimal(12, 6)
+    notifyEmail    Boolean   @default(false)
+    lastNotifiedAt DateTime?
+
+    @@index([userId])
+    @@index([userId, cardId])
+    @@index([userId, updatedAt])
+    @@index([cardId])
 }
