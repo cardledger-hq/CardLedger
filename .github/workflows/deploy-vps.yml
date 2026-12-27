@@ -1,0 +1,190 @@
+name: Deploy VPS Stack (GitOps)
+
+on:
+    push:
+        branches: ['main']
+        paths:
+            - 'docker-compose.yml'
+            - 'sync-server/**'
+            - 'backup/**'
+            - '.github/workflows/deploy-vps.yml'
+    workflow_dispatch:
+        inputs:
+            force_rebuild:
+                description: 'Rebuild Docker images without layer cache (--no-cache)'
+                type: boolean
+                required: false
+                default: false
+
+permissions:
+    contents: read
+
+concurrency:
+    group: prod-vps-deploy
+    cancel-in-progress: false
+
+jobs:
+    deploy-vps:
+        name: 🚀 Deploy VPS Docker Stack
+        runs-on: sengi-basic-2-ubuntu-2404
+        timeout-minutes: 15
+
+        steps:
+            - name: Validate required secrets
+              env:
+                  VPS_HOST: ${{ secrets.VPS_HOST }}
+                  VPS_USER: ${{ secrets.VPS_USER }}
+                  VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+              run: |
+                  missing=0
+                  for var in VPS_HOST VPS_USER VPS_SSH_KEY; do
+                      if [ -z "${!var}" ]; then
+                          echo "::error::Missing required GitHub secret: $var"
+                          missing=1
+                      fi
+                  done
+                  exit "$missing"
+
+            - name: Configure SSH deploy key
+              env:
+                  VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+                  VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
+              run: |
+                  KEY_PATH="$RUNNER_TEMP/vps_deploy_key"
+                  KNOWN_HOSTS_PATH="$RUNNER_TEMP/vps_known_hosts"
+
+                  install -m 600 /dev/null "$KEY_PATH"
+                  printf '%s\n' "$VPS_SSH_KEY" > "$KEY_PATH"
+
+                  install -m 600 /dev/null "$KNOWN_HOSTS_PATH"
+                  if [ -n "$VPS_SSH_KNOWN_HOSTS" ]; then
+                      printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > "$KNOWN_HOSTS_PATH"
+                      echo "STRICT_HOST_KEY=yes" >> "$GITHUB_ENV"
+                  else
+                      echo "::warning::VPS_SSH_KNOWN_HOSTS secret is not set; falling back to accept-new. Pin the VPS host key in GitHub Secrets for strict verification."
+                      echo "STRICT_HOST_KEY=accept-new" >> "$GITHUB_ENV"
+                  fi
+
+                  echo "SSH_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+                  echo "SSH_KNOWN_HOSTS_PATH=$KNOWN_HOSTS_PATH" >> "$GITHUB_ENV"
+
+            - name: Pull repo, validate compose config, rebuild, and verify health on VPS
+              env:
+                  VPS_HOST: ${{ secrets.VPS_HOST }}
+                  VPS_USER: ${{ secrets.VPS_USER }}
+                  VPS_PORT: ${{ secrets.VPS_PORT }}
+                  VPS_REPO_DIR: ${{ secrets.VPS_REPO_DIR }}
+                  FORCE_REBUILD: ${{ inputs.force_rebuild || false }}
+              run: |
+                  PORT="${VPS_PORT:-22}"
+                  RAW_REPO_DIR="${VPS_REPO_DIR:-}"
+
+                  ssh \
+                      -i "$SSH_KEY_PATH" \
+                      -p "$PORT" \
+                      -o BatchMode=yes \
+                      -o ConnectTimeout=15 \
+                      -o ServerAliveInterval=15 \
+                      -o StrictHostKeyChecking="$STRICT_HOST_KEY" \
+                      -o UserKnownHostsFile="$SSH_KNOWN_HOSTS_PATH" \
+                      "${VPS_USER}@${VPS_HOST}" \
+                      bash -s -- "$RAW_REPO_DIR" "$FORCE_REBUILD" <<'REMOTE_EOF'
+                  set -euo pipefail
+
+                  RAW_REPO_DIR="${1:-}"
+                  FORCE_REBUILD="${2:-false}"
+                  if [ -n "$RAW_REPO_DIR" ]; then
+                      REPO_DIR="${RAW_REPO_DIR/#\~/$HOME}"
+                  else
+                      REPO_DIR="$HOME/CardLedger"
+                  fi
+
+                  if [ ! -d "$REPO_DIR/.git" ]; then
+                      echo "ERROR: Repository not found at $REPO_DIR"
+                      exit 1
+                  fi
+                  cd "$REPO_DIR"
+
+                  if [ ! -f ".env" ]; then
+                      echo "ERROR: Missing $REPO_DIR/.env on VPS."
+                      exit 1
+                  fi
+
+                  echo "==> Verifying clean git working tree..."
+                  if ! git diff --quiet || ! git diff --cached --quiet; then
+                      echo "ERROR: Uncommitted local changes exist in $REPO_DIR. Resolve manually via SSH before GitOps deploy."
+                      git status --short
+                      exit 1
+                  fi
+
+                  echo "==> Pulling latest main (fast-forward only)..."
+                  git fetch origin main
+                  CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
+                  if [ "$CURRENT_BRANCH" != "main" ]; then
+                      git checkout main
+                  fi
+                  git pull --ff-only origin main
+                  DEPLOYED_SHA=$(git rev-parse --short HEAD)
+                  echo "Checked out main at $DEPLOYED_SHA"
+
+                  echo "==> Validating docker-compose.yml and required .env variables..."
+                  docker compose config -q
+
+                  echo "==> Rebuilding and starting containers..."
+                  if [ "$FORCE_REBUILD" = "true" ]; then
+                      docker compose build --no-cache
+                      docker compose up -d --remove-orphans
+                  else
+                      docker compose up -d --build --remove-orphans
+                  fi
+
+                  wait_for_health() {
+                      local container="$1"
+                      local expected="$2"
+                      local max_attempts="${3:-30}"
+                      local attempt=1
+                      while [ "$attempt" -le "$max_attempts" ]; do
+                          local state
+                          state=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container" 2>/dev/null || echo "missing")
+                          if [ "$state" = "$expected" ]; then
+                              echo "  [OK] $container is $state"
+                              return 0
+                          fi
+                          echo "  Waiting for $container (current: $state, attempt $attempt/$max_attempts)..."
+                          sleep 2
+                          attempt=$((attempt + 1))
+                      done
+                      echo "ERROR: $container failed to reach '$expected' state."
+                      docker compose ps
+                      docker compose logs --tail=40 "$container" || true
+                      return 1
+                  }
+
+                  echo "==> Verifying container health..."
+                  wait_for_health "cardledger-db" "healthy" 30
+                  wait_for_health "cardledger-sync" "healthy" 30
+                  wait_for_health "cardledger-nginx" "running" 15
+                  wait_for_health "cardledger-backup" "running" 15
+
+                  echo "==> Validating and reloading Nginx config..."
+                  docker compose exec -T nginx nginx -t
+                  docker compose exec -T nginx nginx -s reload
+
+                  echo "==> Probing sync-server /health on localhost:8080..."
+                  curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/health
+                  echo ""
+
+                  echo "==> Deployment complete ($DEPLOYED_SHA)"
+                  docker compose ps
+                  REMOTE_EOF
+
+                  {
+                      echo "### VPS Docker Stack Deployed"
+                      echo "- Commit: \`${GITHUB_SHA}\`"
+                      echo "- Force rebuild: \`${FORCE_REBUILD}\`"
+                      echo "- Verified: \`cardledger-db\` (healthy), \`cardledger-sync\` (healthy + \`/health\` 200), \`cardledger-nginx\` (\`nginx -t\` + reload), \`cardledger-backup\` (running)"
+                  } >> "$GITHUB_STEP_SUMMARY"
+
+            - name: Clean up temporary SSH files
+              if: always()
+              run: rm -f "$SSH_KEY_PATH" "$SSH_KNOWN_HOSTS_PATH"

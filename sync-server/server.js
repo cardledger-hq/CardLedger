@@ -7,14 +7,17 @@ const clients = new Map();
 
 // MUST bypass PgBouncer. Connect directly to raw Postgres (eg port 5432)
 const pgClient = new Client({
-    connectionString: process.env.DATABASE_URL 
+    connectionString: process.env.DATABASE_URL
 });
+
+let pgReady = false;
 
 async function startServer() {
     await pgClient.connect();
     console.log('🔗 Connected to Postgres directly');
 
     await pgClient.query('LISTEN sync_channel');
+    pgReady = true;
 
     pgClient.on('notification', (msg) => {
         const updatedUserId = msg.payload;
@@ -28,9 +31,14 @@ async function startServer() {
         }
     });
 
+    pgClient.on('end', () => {
+        pgReady = false;
+    });
+
     pgClient.on('error', (err) => {
+        pgReady = false;
         console.error('Postgres connection error:', err);
-        process.exit(1); // let PM2 restart it
+        process.exit(1); // let Docker/PM2 restart it
     });
 
     const server = http.createServer((req, res) => {
@@ -45,8 +53,18 @@ async function startServer() {
             return res.end();
         }
         
-        if (req.url.startsWith('/stream')) {
-            const url = new URL(req.url, `http://${req.headers.host}`);
+        const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+
+        if (url.pathname === '/health') {
+            const statusCode = pgReady ? 200 : 503;
+            res.writeHead(statusCode, {
+                'Content-Type': 'application/json',
+                'Cache-Control': 'no-store'
+            });
+            return res.end(JSON.stringify({ status: pgReady ? 'ok' : 'unhealthy' }));
+        }
+
+        if (url.pathname === '/stream') {
             const userId = url.searchParams.get('userId');
 
             if (!userId) {

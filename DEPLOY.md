@@ -188,10 +188,15 @@ docker compose restart sync-server
 
 ### Update after code changes
 
+Merging changes under `docker-compose.yml`, `sync-server/**`, or `backup/**` to `main` automatically deploys to the VPS via `.github/workflows/deploy-vps.yml` (see [Automated CI/CD](#automated-cicd-github-actions) below).
+
+To update manually over SSH:
+
 ```bash
 cd ~/CardLedger
-git pull
-docker compose up -d --build
+git pull --ff-only
+docker compose config -q
+docker compose up -d --build --remove-orphans
 ```
 
 ### Manual backup trigger
@@ -206,6 +211,76 @@ docker compose exec backup /backup.sh
 aws s3 ls s3://your-backup-bucket/db-backups/ \
   --endpoint-url https://<account_id>.r2.cloudflarestorage.com
 ```
+
+---
+
+## Automated CI/CD (GitHub Actions)
+
+Production Prisma migrations and VPS Docker stack updates are automated via two host-agnostic GitHub Actions workflows so merges to `main` stay reproducible without manual SSH or out-of-order schema commands.
+
+| Workflow | Triggers on `main` push | Concurrency Lock | Purpose |
+|----------|-------------------------|------------------|---------|
+| [`.github/workflows/deploy-migrations.yml`](.github/workflows/deploy-migrations.yml) | `prisma/migrations/**`, `prisma/schema.prisma`, `prisma.config.ts` (+ manual `workflow_dispatch` with `dry_run`) | `prod-prisma-migrations` (`cancel-in-progress: false`) | Runs `prisma migrate status`, applies `prisma migrate deploy` against `secrets.DATABASE_URL`, verifies clean status, and optionally triggers a Vercel Deploy Hook |
+| [`.github/workflows/deploy-vps.yml`](.github/workflows/deploy-vps.yml) | `docker-compose.yml`, `sync-server/**`, `backup/**`, workflow file (+ manual `workflow_dispatch` with `force_rebuild`) | `prod-vps-deploy` (`cancel-in-progress: false`) | Fast-forward pulls `main` on the VPS, validates `.env` + `docker compose config -q`, rebuilds containers, waits for `postgres` & `sync-server` (`/health`) to become healthy, tests & reloads Nginx |
+
+### One-Time Production Setup
+
+#### 1. Verify (and reconcile if needed) `_prisma_migrations` on production
+
+Before relying on automated `prisma migrate deploy`, verify production's `_prisma_migrations` history. **Important:** local `.env` points at `localhost:5432`, so override `DATABASE_URL` inline (or trigger **Deploy Production Prisma Migrations** via **Actions → Run workflow** with `dry_run: true`, which uses GitHub's production `DATABASE_URL` secret):
+
+```bash
+# Check production explicitly (does not edit local .env)
+DATABASE_URL="postgresql://<prod-connection-string>" pnpm prisma migrate status
+```
+
+- If it prints **`Database schema is up to date!`** (e.g., all 5 migrations already recorded), you're done—**skip `resolve`** (running `prisma migrate resolve --applied` on an already-applied migration fails with `P3008` by design).
+- Only if any legacy migrations that already exist in production show as pending, mark them applied once:
+
+```bash
+DATABASE_URL="postgresql://<prod-connection-string>" pnpm prisma migrate resolve --applied 20260625_add_tcg_player_id
+DATABASE_URL="postgresql://<prod-connection-string>" pnpm prisma migrate resolve --applied 20260831_increase_purchase_price_precision
+DATABASE_URL="postgresql://<prod-connection-string>" pnpm prisma migrate status
+```
+
+#### 2. Create a dedicated SSH deploy key on the VPS
+
+Use a dedicated, passphrase-less Ed25519 key strictly for GitHub Actions deploys (never reuse your personal SSH key):
+
+```bash
+# On your local machine (or VPS), generate a dedicated deploy keypair
+ssh-keygen -t ed25519 -C "github-actions-cardledger-vps" -f ~/.ssh/cardledger_vps_deploy -N ""
+
+# Add the PUBLIC key to the VPS deploy user's authorized_keys (ensure the user is in the `docker` group and owns ~/CardLedger)
+cat ~/.ssh/cardledger_vps_deploy.pub
+# Paste into ~/.ssh/authorized_keys on the VPS (chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys)
+
+# Capture the VPS SSH host key fingerprint for strict host-key verification
+ssh-keyscan -p 22 <your-vps-ip-or-host>
+```
+
+Store the private key (`~/.ssh/cardledger_vps_deploy`) in the `VPS_SSH_KEY` GitHub Secret and delete the temporary local copy once confirmed working.
+
+#### 3. Configure GitHub Repository Secrets
+
+Add these under **Settings → Secrets and variables → Actions → Repository secrets**:
+
+| Secret | Required | Workflow(s) | Notes |
+|--------|----------|-------------|-------|
+| `DATABASE_URL` | Yes | `deploy-migrations.yml` | Production PostgreSQL connection string (already used by market ETL workflows) |
+| `VERCEL_DEPLOY_HOOK_URL` | Optional | `deploy-migrations.yml` | If set, triggers a Vercel production rebuild right after migrations succeed (guarantees migrate-before-build ordering while on Vercel; remove once migrated to VPS in #147) |
+| `VPS_HOST` | Yes | `deploy-vps.yml` | VPS IP address or DNS hostname |
+| `VPS_USER` | Yes | `deploy-vps.yml` | Linux user on VPS with `docker` group access and write access to the repo directory |
+| `VPS_SSH_KEY` | Yes | `deploy-vps.yml` | Dedicated Ed25519 private key matching `authorized_keys` on the VPS |
+| `VPS_SSH_KNOWN_HOSTS` | Recommended | `deploy-vps.yml` | Output of `ssh-keyscan` for strict MITM host-key verification (falls back to `accept-new` with a warning if omitted) |
+| `VPS_PORT` | Optional | `deploy-vps.yml` | SSH port (defaults to `22`) |
+| `VPS_REPO_DIR` | Optional | `deploy-vps.yml` | Path to repo checkout on VPS (defaults to `$HOME/CardLedger`) |
+
+### Production Migration & Secret Conventions
+
+- **Expand-and-contract migrations:** Always ship schema changes additively first (add nullable columns/tables, deploy code reading/writing them, then drop deprecated columns in a follow-up PR) so live traffic never breaks during the deploy window.
+- **Fail-fast `.env` validation on VPS:** `docker-compose.yml` uses `${VAR:?...}` syntax for every required variable and `deploy-vps.yml` runs `docker compose config -q` *before* rebuilding containers. Whenever a PR introduces a new required VPS environment variable (for example, `SSE_TOKEN_SECRET` in #145), **add it to `~/CardLedger/.env` on the VPS before merging** so the automated deploy passes validation cleanly without disrupting running containers.
+- **Health verification:** `sync-server` exposes `GET /health` (`200` when PostgreSQL `LISTEN sync_channel` is active, `503` otherwise), enforced via Docker `healthcheck` and probed on `127.0.0.1:8080/health` during every deploy. Because `sync-server/nginx/docker.conf` is bind-mounted, `deploy-vps.yml` explicitly runs `nginx -t` and `nginx -s reload` so proxy config changes take effect immediately.
 
 ---
 
@@ -333,9 +408,12 @@ docker compose up -d
 
 | File | Purpose |
 |------|---------|
-| `docker-compose.yml` | Orchestrates all services |
+| `docker-compose.yml` | Orchestrates production VPS services with fail-fast `.env` checks & healthchecks |
+| `docker-compose.dev.yml` | Local development Postgres + optional SSE sync server |
+| `.github/workflows/deploy-migrations.yml` | Automated production Prisma migrations on `main` push |
+| `.github/workflows/deploy-vps.yml` | Automated GitOps VPS Docker deploy & health verification on `main` push |
 | `sync-server/Dockerfile` | Node.js SSE server image |
-| `sync-server/server.js` | SSE server code (LISTEN/NOTIFY) |
+| `sync-server/server.js` | SSE server code (`LISTEN/NOTIFY` + `/health` readiness probe) |
 | `sync-server/nginx/docker.conf` | Nginx config (Docker networking) |
 | `sync-server/nginx/sync.cardledger.io.conf` | Nginx config (native/host — legacy) |
 | `backup/Dockerfile` | Backup service image (Alpine + pg_dump + aws-cli) |

@@ -132,8 +132,8 @@ flowchart LR
 ├── scripts/              # ETL ingestion, R2 binary/dictionary index builders, Sharp AVIF optimizer
 ├── backup/               # Dockerized daily PostgreSQL backup container → Cloudflare R2
 ├── prisma/               # PostgreSQL schema & migrations (Prisma 7 + pg driver adapter)
-├── .github/workflows/    # CI (lint + typecheck) and scheduled ETL / index / cache-warmer workflows
-└── DEPLOY.md             # VPS Docker deployment, SSL renewal, seeding scripts, backup & DR runbook
+├── .github/workflows/    # CI (lint + typecheck), automated prod migrations & VPS GitOps CD, ETL workflows
+└── DEPLOY.md             # VPS Docker deployment, GitHub Actions CI/CD, SSL renewal, backup & DR runbook
 ```
 
 ---
@@ -177,8 +177,8 @@ flowchart LR
 
 Open [http://localhost:3000](http://localhost:3000) to view the app.
 
-> **Database migration workflow:** Use `pnpm run db:migrate` (`prisma migrate dev`) **only** against local Docker Postgres to create and test new migrations. Use `pnpm run db:migrate:deploy` (`prisma migrate deploy`) when applying committed migrations to production. Use `pnpm run db:down` to stop containers or `pnpm run db:reset` to wipe and recreate the local dev volume.
+> **Database migration workflow:** Use `pnpm run db:migrate` (`prisma migrate dev`) **only** against local Docker Postgres to create and test new migrations. Merging migrations to `main` automatically applies them to production via [`.github/workflows/deploy-migrations.yml`](.github/workflows/deploy-migrations.yml) (and VPS container changes auto-deploy via [`.github/workflows/deploy-vps.yml`](.github/workflows/deploy-vps.yml); see **[DEPLOY.md](DEPLOY.md)** for one-time setup and secrets). Use `pnpm run db:down` to stop containers or `pnpm run db:reset` to wipe and recreate the local dev volume.
 
 ### Production Operations & Runbook
 
-See **[DEPLOY.md](DEPLOY.md)** for full VPS Docker Compose setup, Let's Encrypt SSL auto-renewal, database seeding/maintenance scripts, offsite R2 backups, and 15-minute disaster recovery procedures.
+See **[DEPLOY.md](DEPLOY.md)** for full VPS Docker Compose setup, Automated CI/CD (GitHub Actions migrations & GitOps VPS deploys), Let's Encrypt SSL auto-renewal, database seeding/maintenance scripts, offsite R2 backups, and 15-minute disaster recovery procedures.
