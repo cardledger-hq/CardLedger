@@ -25,9 +25,9 @@ function BindersHubSkeleton() {
                 <Skeleton className='h-7 w-40' />
                 <Skeleton className='h-9 w-32 rounded-md' />
             </div>
-            <div className='grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'>
-                {Array.from({ length: 4 }).map((_, i) => (
-                    <Skeleton key={i} className='h-80 rounded-xl' />
+            <div className='grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'>
+                {Array.from({ length: 6 }).map((_, i) => (
+                    <Skeleton key={i} className='h-64 rounded-xl sm:h-72' />
                 ))}
             </div>
         </div>
@@ -155,7 +155,7 @@ export function BindersHubView() {
                     </Button>
                 </div>
             ) : (
-                <div className='grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'>
+                <div className='grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'>
                     {binderCardsData.map(({ binder, slots, summary, coverImageKey }) => (
                         <BinderHubCard
                             key={binder.id}

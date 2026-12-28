@@ -27,7 +27,9 @@ import {
     BINDER_COLORS,
     BINDER_PRESETS,
     BinderColor,
-    BinderCoverCrop
+    BinderCoverCrop,
+    BinderResizeMode,
+    analyzeBinderResize
 } from '@/src/shared-types/binder';
 import {
     BINDER_COLOR_STYLES,
@@ -40,6 +42,7 @@ import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
 import { Loader2, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { BinderResizeModal } from './BinderResizeModal';
 
 export interface BinderFormModalProps {
     isOpen: boolean;
@@ -50,10 +53,68 @@ export interface BinderFormModalProps {
     onDeleted?: () => void;
 }
 
+interface PendingResizeRequest {
+    binderId: string;
+    binderName: string;
+    oldCols: number;
+    oldRows: number;
+    newCols: number;
+    newRows: number;
+}
+
 export function BinderFormModal(props: BinderFormModalProps) {
-    if (!props.isOpen) return null;
+    const [pendingResize, setPendingResize] = useState<PendingResizeRequest | null>(null);
+    const allBinderEntries = useBinderStore((s) => s.entries);
+    const resizeBinder = useBinderStore((s) => s.resizeBinder);
+
+    const pendingEntries = useMemo(
+        () =>
+            pendingResize
+                ? allBinderEntries.filter((e) => e.binderId === pendingResize.binderId)
+                : [],
+        [allBinderEntries, pendingResize]
+    );
+
+    if (!props.isOpen && !pendingResize) return null;
+
     const key = props.editingBinder ? `edit-${props.editingBinder.id}` : 'create-new';
-    return <BinderFormModalContent key={key} {...props} />;
+
+    const handleConfirmResize = async (mode: BinderResizeMode) => {
+        if (!pendingResize) return;
+        await resizeBinder(
+            pendingResize.binderId,
+            pendingResize.newCols,
+            pendingResize.newRows,
+            mode
+        );
+        toast.success(`Resized to ${pendingResize.newCols}×${pendingResize.newRows}`);
+        setPendingResize(null);
+    };
+
+    return (
+        <>
+            {props.isOpen && (
+                <BinderFormModalContent
+                    key={key}
+                    {...props}
+                    onRequestResize={(req) => setPendingResize(req)}
+                />
+            )}
+            {pendingResize && (
+                <BinderResizeModal
+                    isOpen
+                    onClose={() => setPendingResize(null)}
+                    binderName={pendingResize.binderName}
+                    oldCols={pendingResize.oldCols}
+                    oldRows={pendingResize.oldRows}
+                    newCols={pendingResize.newCols}
+                    newRows={pendingResize.newRows}
+                    entries={pendingEntries}
+                    onConfirm={handleConfirmResize}
+                />
+            )}
+        </>
+    );
 }
 
 function BinderFormModalContent({
@@ -61,12 +122,17 @@ function BinderFormModalContent({
     onClose,
     editingBinder = null,
     onCreated,
-    onDeleted
-}: BinderFormModalProps) {
+    onDeleted,
+    onRequestResize
+}: BinderFormModalProps & {
+    onRequestResize: (req: PendingResizeRequest) => void;
+}) {
     const isEdit = Boolean(editingBinder);
     const createBinder = useBinderStore((s) => s.createBinder);
     const updateBinder = useBinderStore((s) => s.updateBinder);
     const deleteBinder = useBinderStore((s) => s.deleteBinder);
+    const resizeBinder = useBinderStore((s) => s.resizeBinder);
+    const allBinderEntries = useBinderStore((s) => s.entries);
 
     const cardMap = useCardStore((s) => s.cardMap);
     const names = useCardStore((s) => s.names);
@@ -174,6 +240,29 @@ function BinderFormModalContent({
         return card ? (names[card.n] ?? coverCardId) : coverCardId;
     }, [coverCardId, cardMap, names]);
 
+    const binderEntries = useMemo(
+        () =>
+            editingBinder
+                ? allBinderEntries.filter((e) => e.binderId === editingBinder.id)
+                : [],
+        [allBinderEntries, editingBinder]
+    );
+
+    const layoutChanged = Boolean(
+        editingBinder && (cols !== editingBinder.cols || rows !== editingBinder.rows)
+    );
+
+    const resizeAnalysis = useMemo(() => {
+        if (!editingBinder || !layoutChanged) return null;
+        return analyzeBinderResize(
+            binderEntries,
+            editingBinder.cols,
+            editingBinder.rows,
+            cols,
+            rows
+        );
+    }, [editingBinder, layoutChanged, binderEntries, cols, rows]);
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         const trimmedName = name.trim();
@@ -194,8 +283,26 @@ function BinderFormModalContent({
                     coverCardId,
                     coverCrop: coverCardId ? coverCrop : null
                 });
-                toast.success('Binder settings saved');
-                onClose();
+                if (layoutChanged) {
+                    if (resizeAnalysis?.kind === 'downsize_lossless') {
+                        await resizeBinder(editingBinder.id, cols, rows, 'keep_pages');
+                        toast.success('Binder settings saved');
+                        onClose();
+                    } else {
+                        onRequestResize({
+                            binderId: editingBinder.id,
+                            binderName: trimmedName,
+                            oldCols: editingBinder.cols,
+                            oldRows: editingBinder.rows,
+                            newCols: cols,
+                            newRows: rows
+                        });
+                        onClose();
+                    }
+                } else {
+                    toast.success('Binder settings saved');
+                    onClose();
+                }
             } else {
                 const created = await createBinder({
                     name: trimmedName,
@@ -233,17 +340,17 @@ function BinderFormModalContent({
     return (
         <>
             <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-                <DialogContent className='max-h-[90vh] overflow-y-auto sm:max-w-lg'>
+                <DialogContent className='max-h-[90vh] overflow-y-auto overflow-x-hidden px-4 sm:max-w-lg sm:px-6'>
                     <DialogHeader>
                         <DialogTitle>{isEdit ? 'Binder settings' : 'Create binder'}</DialogTitle>
                         <DialogDescription>
                             {isEdit
-                                ? 'Update binder details, spine color, privacy, or cover card.'
+                                ? 'Update binder details, layout, spine color, privacy, or cover card.'
                                 : 'Choose a layout, spine accent, and visibility for your new binder.'}
                         </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={handleSubmit} className='space-y-4'>
+                    <form onSubmit={handleSubmit} className='min-w-0 space-y-4'>
                         <div className='space-y-1.5'>
                             <Label htmlFor='binder-name-input'>Binder name</Label>
                             <Input
@@ -269,55 +376,68 @@ function BinderFormModalContent({
                             />
                         </div>
 
-                        {/* Layout preset selector (create only — editing uses safe BinderResizeModal) */}
-                        {!isEdit && (
-                            <div
-                                role='group'
-                                aria-labelledby='binder-layout-group-label'
-                                className='space-y-1.5'
+                        {/* Layout preset selector (create & edit — edit safely handles resizing on save) */}
+                        <div
+                            role='group'
+                            aria-labelledby='binder-layout-group-label'
+                            className='space-y-1.5'
+                        >
+                            <span
+                                id='binder-layout-group-label'
+                                className='block text-sm font-medium leading-none'
                             >
-                                <span
-                                    id='binder-layout-group-label'
-                                    className='block text-sm font-medium leading-none'
-                                >
-                                    Page layout
-                                </span>
-                                <div className='grid grid-cols-3 gap-2'>
-                                    {BINDER_PRESETS.map((preset) => {
-                                        const active = cols === preset.cols && rows === preset.rows;
-                                        return (
-                                            <button
-                                                key={preset.id}
-                                                type='button'
-                                                aria-pressed={active}
-                                                onClick={() => {
-                                                    setCols(preset.cols);
-                                                    setRows(preset.rows);
-                                                }}
-                                                className={`rounded-lg border px-2 py-2 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                Page layout
+                            </span>
+                            <div className='grid grid-cols-3 gap-2'>
+                                {BINDER_PRESETS.map((preset) => {
+                                    const active = cols === preset.cols && rows === preset.rows;
+                                    return (
+                                        <button
+                                            key={preset.id}
+                                            type='button'
+                                            aria-pressed={active}
+                                            onClick={() => {
+                                                setCols(preset.cols);
+                                                setRows(preset.rows);
+                                            }}
+                                            className={`rounded-lg border px-2 py-2 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                                active
+                                                    ? 'border-primary bg-primary text-primary-foreground'
+                                                    : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                                            }`}
+                                        >
+                                            <div className='font-semibold'>
+                                                {preset.cols}×{preset.rows}
+                                            </div>
+                                            <div
+                                                className={`text-[11px] ${
                                                     active
-                                                        ? 'border-primary bg-primary text-primary-foreground'
-                                                        : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                                                        ? 'text-primary-foreground/80'
+                                                        : 'text-muted-foreground'
                                                 }`}
                                             >
-                                                <div className='font-semibold'>
-                                                    {preset.cols}×{preset.rows}
-                                                </div>
-                                                <div
-                                                    className={`text-[11px] ${
-                                                        active
-                                                            ? 'text-primary-foreground/80'
-                                                            : 'text-muted-foreground'
-                                                    }`}
-                                                >
-                                                    {preset.slotsPerPage}/page
-                                                </div>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
+                                                {preset.slotsPerPage}/page
+                                            </div>
+                                        </button>
+                                    );
+                                })}
                             </div>
-                        )}
+                            {isEdit && (
+                                <p className='text-[11px] text-muted-foreground'>
+                                    {!layoutChanged
+                                        ? 'Changing grid size may reflow cards across pages.'
+                                        : resizeAnalysis?.kind === 'downsize_lossless'
+                                          ? 'Outer pockets are empty — pages will stay intact on save.'
+                                          : resizeAnalysis?.kind === 'upsize'
+                                            ? "You'll choose whether to keep pages intact or reflow on save."
+                                            : `${resizeAnalysis?.clippedCount ?? 0} ${
+                                                  resizeAnalysis?.clippedCount === 1
+                                                      ? 'card sits'
+                                                      : 'cards sit'
+                                              } in removed columns or rows — you'll confirm reflow on save.`}
+                                </p>
+                            )}
+                        </div>
 
                         {/* 11-color vinyl spine accent picker */}
                         <div
@@ -416,9 +536,9 @@ function BinderFormModalContent({
                         <div
                             role='group'
                             aria-labelledby='binder-cover-group-label'
-                            className='space-y-2 rounded-lg border border-border bg-muted/20 p-3'
+                            className='min-w-0 space-y-2 rounded-lg border border-border bg-muted/20 p-3'
                         >
-                            <div className='flex items-center justify-between'>
+                            <div className='flex flex-wrap items-center justify-between gap-2'>
                                 <span
                                     id='binder-cover-group-label'
                                     className='text-xs font-medium leading-none'
@@ -426,7 +546,7 @@ function BinderFormModalContent({
                                     Custom cover card (optional)
                                 </span>
                                 {coverCardId && (
-                                    <div className='flex items-center gap-3'>
+                                    <div className='flex flex-wrap items-center gap-x-3 gap-y-1'>
                                         {(coverCrop.x !== 50 ||
                                             coverCrop.y !== 50 ||
                                             coverCrop.zoom !== 1 ||
@@ -456,7 +576,7 @@ function BinderFormModalContent({
                             </div>
 
                             {coverCardId && selectedCoverImg ? (
-                                <div className='flex items-center gap-3'>
+                                <div className='flex min-w-0 flex-col items-center gap-3 sm:flex-row sm:items-center'>
                                     <div className='relative aspect-[2.5/3.5] w-20 shrink-0 overflow-hidden rounded border border-border bg-muted'>
                                         <ResilientImage
                                             loader={r2ImageLoader}
@@ -472,7 +592,7 @@ function BinderFormModalContent({
                                             }}
                                         />
                                     </div>
-                                    <div className='flex-1 space-y-2 text-[11px]'>
+                                    <div className='w-full min-w-0 flex-1 space-y-2 text-[11px]'>
                                         <p className='truncate font-medium text-foreground'>
                                             {selectedCoverName}
                                         </p>
@@ -523,9 +643,9 @@ function BinderFormModalContent({
                                             return (
                                                 <div
                                                     key={field}
-                                                    className='flex items-center gap-2'
+                                                    className='flex min-w-0 items-center gap-2'
                                                 >
-                                                    <span className='w-11 shrink-0 text-muted-foreground'>
+                                                    <span className='w-10 shrink-0 text-muted-foreground sm:w-11'>
                                                         {label}
                                                     </span>
                                                     <input
@@ -543,7 +663,7 @@ function BinderFormModalContent({
                                                                 max
                                                             )
                                                         }
-                                                        className='min-w-0 flex-1 accent-primary'
+                                                        className='w-full min-w-0 flex-1 accent-primary'
                                                     />
                                                     <div className='flex shrink-0 items-center gap-1'>
                                                         <Input
@@ -569,7 +689,7 @@ function BinderFormModalContent({
                                                                     fallback
                                                                 )
                                                             }
-                                                            className='h-7 w-16 bg-background px-1.5 text-right text-xs tabular-nums'
+                                                            className='h-7 w-14 bg-background px-1.5 text-right text-xs tabular-nums sm:w-16'
                                                         />
                                                         <span className='w-3 text-[10px] text-muted-foreground'>
                                                             {unit}

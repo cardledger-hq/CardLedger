@@ -36,6 +36,7 @@ import {
     PanelRightClose,
     PanelRightOpen,
     Plus,
+    RectangleVertical,
     Settings2,
     Trash2
 } from 'lucide-react';
@@ -49,12 +50,7 @@ import {
 import { Input } from '@/src/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 import { BinderVisibility, CardCondition, TradeStatus } from '@/prisma/generated/enums';
-import {
-    BINDER_PRESETS,
-    BinderResizeMode,
-    analyzeBinderResize,
-    getSlotCoordinates
-} from '@/src/shared-types/binder';
+import { getSlotCoordinates } from '@/src/shared-types/binder';
 import {
     BinderCatalogCardLookup,
     buildBinderPageSlots,
@@ -84,7 +80,6 @@ import {
     BinderPickerPanel,
     ChaseSlotDefaults
 } from './BinderPickerPanel';
-import { BinderResizeModal } from './BinderResizeModal';
 import { BinderSlotModal } from './BinderSlotModal';
 import { toast } from 'sonner';
 
@@ -443,7 +438,6 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
     const addEntry = useBinderStore((s) => s.addEntry);
     const moveEntry = useBinderStore((s) => s.moveEntry);
     const removeEntry = useBinderStore((s) => s.removeEntry);
-    const resizeBinder = useBinderStore((s) => s.resizeBinder);
     const setLastOpenedBinderId = useBinderStore((s) => s.setLastOpenedBinderId);
 
     const collectionEntries = useCollectionStore((s) => s.entries);
@@ -492,12 +486,11 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
     const [currentPage, setCurrentPage] = useState(0); // 0-based
     const [extraPages, setExtraPages] = useState(0);
     const [pageInputDraft, setPageInputDraft] = useState<string | null>(null);
-    const [viewMode, setViewMode] = useState<'spread' | 'list'>('spread');
+    const [viewMode, setViewMode] = useState<'spread' | 'single' | 'list'>('spread');
     const [pickerOpen, setPickerOpen] = useState(false);
     const [targetedSlotIndex, setTargetedSlotIndex] = useState<number | null>(null);
     const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
-    const [pendingResize, setPendingResize] = useState<{ cols: number; rows: number } | null>(null);
     const [activeDrag, setActiveDrag] = useState<ActiveDragState | null>(null);
     const [hoveredEdge, setHoveredEdge] = useState<'prev' | 'next' | null>(null);
     const [hoveredSlotIndex, setHoveredSlotIndex] = useState<number | null>(null);
@@ -512,19 +505,24 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
         useSensor(KeyboardSensor)
     );
 
-    const minPages = isDesktop ? 2 : 1;
+    const effectiveViewMode: 'spread' | 'single' | 'list' =
+        !isDesktop && viewMode === 'spread' ? 'single' : viewMode;
+    const isTwoPageSpread = isDesktop && effectiveViewMode === 'spread';
+    const isPageView = effectiveViewMode !== 'list';
+
+    const minPages = isTwoPageSpread ? 2 : 1;
     const totalPages = binder
         ? getBinderPageCount(binderEntries, binder.cols, binder.rows, extraPages, minPages)
         : minPages;
-    const pageStep = isDesktop ? 2 : 1;
-    const maxStartPage = isDesktop
+    const pageStep = isTwoPageSpread ? 2 : 1;
+    const maxStartPage = isTwoPageSpread
         ? Math.max(0, Math.floor((totalPages - 1) / 2) * 2)
         : totalPages - 1;
-    const safeStartPage = isDesktop
+    const safeStartPage = isTwoPageSpread
         ? Math.min(Math.floor(currentPage / 2) * 2, maxStartPage)
         : Math.min(currentPage, Math.max(0, totalPages - 1));
     const rightPageIndex = safeStartPage + 1;
-    const displayTotalPages = isDesktop ? Math.ceil(totalPages / 2) * 2 : totalPages;
+    const displayTotalPages = isTwoPageSpread ? Math.ceil(totalPages / 2) * 2 : totalPages;
     const isOnLastPage = safeStartPage >= maxStartPage;
 
     const handleAddPage = useCallback(() => {
@@ -534,14 +532,11 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
     }, [maxStartPage, pageStep]);
 
     const hasModalOpen =
-        selectedSlotId !== null ||
-        settingsOpen ||
-        pendingResize !== null ||
-        (pickerOpen && !isDesktop);
+        selectedSlotId !== null || settingsOpen || (pickerOpen && !isDesktop);
 
-    // Accessible keyboard ArrowLeft / ArrowRight page navigation (spread mode only)
+    // Accessible keyboard ArrowLeft / ArrowRight page navigation (spread & single page modes)
     useEffect(() => {
-        if (viewMode !== 'spread' || !binder) return;
+        if (!isPageView || !binder) return;
 
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -583,7 +578,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [viewMode, binder, activeDrag, hasModalOpen, safeStartPage, maxStartPage, pageStep]);
+    }, [isPageView, binder, activeDrag, hasModalOpen, safeStartPage, maxStartPage, pageStep]);
 
     // Auto-turn pages while dragging a card onto the left/right spread edge
     useEffect(() => {
@@ -708,32 +703,6 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
         ? (resolvedSlots.find((s) => s.id === selectedSlotId) ?? null)
         : null;
 
-    const handleResizePresetClick = async (newCols: number, newRows: number) => {
-        if (newCols === binder.cols && newRows === binder.rows) return;
-        const analysis = analyzeBinderResize(
-            binderEntries,
-            binder.cols,
-            binder.rows,
-            newCols,
-            newRows
-        );
-        // Case 2: Lossless downsize — silently keep pages intact
-        if (analysis.kind === 'downsize_lossless') {
-            await resizeBinder(binder.id, newCols, newRows, 'keep_pages');
-            toast.success(`Resized to ${newCols}×${newRows}`);
-            return;
-        }
-        // Case 1 (upsize) or Case 3 (clipped downsize) — open dialog
-        setPendingResize({ cols: newCols, rows: newRows });
-    };
-
-    const handleConfirmResize = async (mode: BinderResizeMode) => {
-        if (!pendingResize) return;
-        await resizeBinder(binder.id, pendingResize.cols, pendingResize.rows, mode);
-        toast.success(`Resized to ${pendingResize.cols}×${pendingResize.rows}`);
-        setPendingResize(null);
-    };
-
     const handleAddCollectionCopy = async (
         collectionEntryId: string,
         slotIndex?: number,
@@ -788,7 +757,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
 
     const handleRemovePage = () => {
         if (extraPages <= 0) return;
-        const step = isDesktop ? Math.min(2, extraPages) : 1;
+        const step = isTwoPageSpread ? Math.min(2, extraPages) : 1;
         const nextExtra = Math.max(0, extraPages - step);
         setExtraPages(nextExtra);
         const nextTotal = getBinderPageCount(
@@ -798,7 +767,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
             nextExtra,
             minPages
         );
-        const nextMaxStart = isDesktop
+        const nextMaxStart = isTwoPageSpread
             ? Math.max(0, Math.floor((nextTotal - 1) / 2) * 2)
             : Math.max(0, nextTotal - 1);
         setCurrentPage((p) => Math.min(p, nextMaxStart));
@@ -970,7 +939,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
         const parsed = Number.parseInt(pageInputDraft, 10);
         if (Number.isFinite(parsed)) {
             const clamped = Math.min(displayTotalPages, Math.max(1, parsed));
-            const targetStart = isDesktop
+            const targetStart = isTwoPageSpread
                 ? Math.min(Math.floor((clamped - 1) / 2) * 2, maxStartPage)
                 : Math.min(clamped - 1, maxStartPage);
             setCurrentPage(targetStart);
@@ -978,8 +947,8 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
         setPageInputDraft(null);
     };
 
-    const addPageLabel = isDesktop ? 'Add pages' : 'Add page';
-    const addPageTooltip = isDesktop ? 'Add 2-page spread' : 'Add page';
+    const addPageLabel = isTwoPageSpread ? 'Add pages' : 'Add page';
+    const addPageTooltip = isTwoPageSpread ? 'Add 2-page spread' : 'Add page';
 
     return (
         <DndContext
@@ -1075,60 +1044,46 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
 
                     {/* Right Toolbar Controls */}
                     <div className='flex flex-wrap items-center gap-2'>
-                        {/* Preset Resize Switcher */}
-                        <div
-                            role='group'
-                            aria-label='Binder grid size'
-                            className='inline-flex items-center rounded-lg border border-border bg-background p-0.5'
-                        >
-                            {BINDER_PRESETS.map((preset) => {
-                                const active =
-                                    binder.cols === preset.cols && binder.rows === preset.rows;
-                                return (
-                                    <button
-                                        key={preset.id}
-                                        type='button'
-                                        aria-pressed={active}
-                                        onClick={() =>
-                                            void handleResizePresetClick(preset.cols, preset.rows)
-                                        }
-                                        className={`rounded-md px-2 py-1 text-xs font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                                            active
-                                                ? 'bg-primary text-primary-foreground'
-                                                : 'text-muted-foreground hover:text-foreground'
-                                        }`}
-                                    >
-                                        {preset.cols}×{preset.rows}
-                                    </button>
-                                );
-                            })}
-                        </div>
-
-                        {/* Spread vs List Toggle */}
+                        {/* View Mode Toggle: Desktop (Spread | Page | List), Mobile/Narrow (Page | List) */}
                         <div
                             role='group'
                             aria-label='View mode'
                             className='inline-flex items-center rounded-lg border border-border bg-background p-0.5'
                         >
+                            {isDesktop && (
+                                <button
+                                    type='button'
+                                    aria-pressed={effectiveViewMode === 'spread'}
+                                    onClick={() => setViewMode('spread')}
+                                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                        effectiveViewMode === 'spread'
+                                            ? 'bg-primary text-primary-foreground'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                    }`}
+                                >
+                                    <BookOpen className='h-3.5 w-3.5' aria-hidden='true' />
+                                    Spread
+                                </button>
+                            )}
                             <button
                                 type='button'
-                                aria-pressed={viewMode === 'spread'}
-                                onClick={() => setViewMode('spread')}
+                                aria-pressed={effectiveViewMode === 'single'}
+                                onClick={() => setViewMode('single')}
                                 className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                                    viewMode === 'spread'
+                                    effectiveViewMode === 'single'
                                         ? 'bg-primary text-primary-foreground'
                                         : 'text-muted-foreground hover:text-foreground'
                                 }`}
                             >
-                                <BookOpen className='h-3.5 w-3.5' aria-hidden='true' />
-                                Spread
+                                <RectangleVertical className='h-3.5 w-3.5' aria-hidden='true' />
+                                Page
                             </button>
                             <button
                                 type='button'
-                                aria-pressed={viewMode === 'list'}
+                                aria-pressed={effectiveViewMode === 'list'}
                                 onClick={() => setViewMode('list')}
                                 className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                                    viewMode === 'list'
+                                    effectiveViewMode === 'list'
                                         ? 'bg-primary text-primary-foreground'
                                         : 'text-muted-foreground hover:text-foreground'
                                 }`}
@@ -1175,8 +1130,8 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
 
                 {/* Screen-reader live region for page navigation & targeted pockets */}
                 <div role='status' aria-live='polite' aria-atomic='true' className='sr-only'>
-                    {viewMode === 'spread'
-                        ? isDesktop
+                    {isPageView
+                        ? isTwoPageSpread
                             ? `Showing pages ${safeStartPage + 1} to ${rightPageIndex + 1} of ${displayTotalPages}.`
                             : `Showing page ${safeStartPage + 1} of ${displayTotalPages}.`
                         : `Showing list view of ${resolvedSlots.length} cards.`}
@@ -1185,12 +1140,18 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                         : ''}
                 </div>
 
-                {/* Main Workspace: Full-Width Spread/List + Optional Collapsible Side Picker */}
+                {/* Main Workspace: Full-Width Spread/Page/List + Optional Collapsible Side Picker */}
                 <div className='flex items-start gap-3'>
                     <div className='min-w-0 flex-1 space-y-2.5'>
-                        {viewMode === 'spread' ? (
-                            <>
-                                {/* Open Physical Binder Spread flanked by tall, thin Prev/Next side rails on sm+ */}
+                        {isPageView ? (
+                            <div
+                                className={
+                                    isDesktop && effectiveViewMode === 'single'
+                                        ? 'mx-auto w-full max-w-[640px] space-y-2.5'
+                                        : 'space-y-2.5'
+                                }
+                            >
+                                {/* Open Physical Binder Spread / Single Page flanked by tall, thin Prev/Next side rails on sm+ */}
                                 <div className='flex items-stretch gap-1.5 lg:gap-2'>
                                     <BinderSideNavRail
                                         id='page-turn-prev'
@@ -1229,8 +1190,8 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                                 onSelectEmpty={handleSelectEmptyPocket}
                                             />
 
-                                            {/* Center spine crease & Right Page (desktop only) */}
-                                            {isDesktop && (
+                                            {/* Center spine crease & Right Page (desktop 2-page spread only) */}
+                                            {isTwoPageSpread && (
                                                 <>
                                                     <div
                                                         aria-hidden='true'
@@ -1511,7 +1472,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                         </div>
                                     </nav>
                                 </div>
-                            </>
+                            </div>
                         ) : (
                             /* Compact List View */
                             <div className='overflow-hidden rounded-xl border border-border bg-card shadow-sm'>
@@ -1667,11 +1628,11 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
             {/* Mobile Bottom Sheet Card Picker */}
             {!isDesktop && (
                 <Drawer open={pickerOpen} onOpenChange={setPickerOpen}>
-                    <DrawerContent className='max-h-[85vh]'>
+                    <DrawerContent className='flex h-[82dvh] max-h-[85dvh] flex-col'>
                         <DrawerHeader className='sr-only'>
                             <DrawerTitle>Add cards to {binder.name}</DrawerTitle>
                         </DrawerHeader>
-                        <div className='overflow-hidden p-3'>
+                        <div className='flex min-h-0 flex-1 flex-col overflow-hidden p-3'>
                             <BinderPickerPanel
                                 binderId={binder.id}
                                 binderEntries={binderEntries}
@@ -1701,7 +1662,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                 totalPages={totalPages}
             />
 
-            {/* Binder Settings Modal */}
+            {/* Binder Settings Modal (includes safe grid resizing) */}
             <BinderFormModal
                 isOpen={settingsOpen}
                 onClose={() => setSettingsOpen(false)}
@@ -1711,21 +1672,6 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                     router.push('/dashboard/binders');
                 }}
             />
-
-            {/* Safe Resize Modal (Cases 1 & 3) */}
-            {pendingResize && (
-                <BinderResizeModal
-                    isOpen
-                    onClose={() => setPendingResize(null)}
-                    binderName={binder.name}
-                    oldCols={binder.cols}
-                    oldRows={binder.rows}
-                    newCols={pendingResize.cols}
-                    newRows={pendingResize.rows}
-                    entries={binderEntries}
-                    onConfirm={handleConfirmResize}
-                />
-            )}
         </DndContext>
     );
 }

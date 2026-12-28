@@ -53,9 +53,9 @@ export function BinderHubCard({
                     className='flex flex-1 flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
                 >
                     {/* Cover artwork window: custom zoomed card OR 2x2 mosaic of first 4 slots */}
-                    <div className='relative border-b border-border/60 bg-muted/30 p-3'>
+                    <div className='relative border-b border-border/60 bg-muted/30 p-2 sm:p-2.5'>
                         {coverImageKey ? (
-                            <div className='relative mx-auto aspect-[2.5/3.5] w-full max-w-[180px] overflow-hidden rounded-md border border-border/60 bg-muted shadow-sm'>
+                            <div className='relative aspect-[2.5/3.5] w-full overflow-hidden rounded-md border border-border/60 bg-muted shadow-sm'>
                                 <ResilientImage
                                     loader={r2ImageLoader}
                                     src={coverImageKey}
@@ -71,7 +71,7 @@ export function BinderHubCard({
                                 />
                             </div>
                         ) : (
-                            <div className='mx-auto grid max-w-[196px] grid-cols-2 gap-1.5'>
+                            <div className='grid grid-cols-2 gap-1 sm:gap-1.5'>
                                 {Array.from({ length: 4 }).map((_, idx) => {
                                     const slot = previewSlots[idx];
                                     if (!slot) {
@@ -110,21 +110,19 @@ export function BinderHubCard({
                     </div>
 
                     {/* Metadata footer */}
-                    <div className='flex flex-1 flex-col gap-2 p-3.5'>
-                        <div className='flex items-start justify-between gap-2'>
-                            <div className='min-w-0 pr-6'>
-                                <h2 className='truncate text-base font-semibold leading-snug text-foreground group-hover:underline'>
-                                    {binder.name}
-                                </h2>
-                                {binder.description && (
-                                    <p className='mt-0.5 line-clamp-1 text-xs text-muted-foreground'>
-                                        {binder.description}
-                                    </p>
-                                )}
-                            </div>
+                    <div className='flex flex-1 flex-col gap-1.5 p-2.5 sm:p-3'>
+                        <div className='min-w-0'>
+                            <h2 className='truncate text-sm font-semibold leading-snug text-foreground group-hover:underline sm:text-base'>
+                                {binder.name}
+                            </h2>
+                            {binder.description && (
+                                <p className='mt-0.5 line-clamp-1 text-[11px] text-muted-foreground sm:text-xs'>
+                                    {binder.description}
+                                </p>
+                            )}
                         </div>
 
-                        <div className='mt-auto flex flex-wrap items-center gap-1.5 text-[11px] font-medium'>
+                        <div className='mt-auto flex flex-wrap items-center gap-1 text-[10px] font-medium sm:text-[11px]'>
                             <span className='rounded border border-border bg-muted/60 px-1.5 py-0.5 tabular-nums text-foreground'>
                                 {binder.cols}×{binder.rows}
                             </span>
@@ -144,20 +142,21 @@ export function BinderHubCard({
                             </span>
                             {summary.completionPercent !== null && (
                                 <span className='rounded border border-border bg-muted/60 px-1.5 py-0.5 tabular-nums text-muted-foreground'>
-                                    {summary.completionPercent}% complete
+                                    {summary.completionPercent}%
+                                    <span className='hidden sm:inline'> complete</span>
                                 </span>
                             )}
                         </div>
 
-                        <div className='flex items-baseline justify-between gap-2 border-t border-border/60 pt-2 text-xs'>
-                            <span className='tabular-nums text-muted-foreground'>
+                        <div className='flex items-baseline justify-between gap-2 border-t border-border/60 pt-1.5 text-[11px] sm:pt-2 sm:text-xs'>
+                            <span className='min-w-0 truncate tabular-nums text-muted-foreground'>
                                 {summary.totalSlots}{' '}
                                 {summary.totalSlots === 1 ? 'card' : 'cards'}
                                 {summary.chaseCount > 0 ? ` · ${summary.chaseCount} chase` : ''}
                             </span>
 
                             {!binder.hidePrices && (
-                                <span className='font-semibold tabular-nums text-foreground'>
+                                <span className='shrink-0 font-semibold tabular-nums text-foreground'>
                                     {formatPrice(summary.totalMarketValue)}
                                 </span>
                             )}
@@ -165,7 +164,7 @@ export function BinderHubCard({
                     </div>
                 </Link>
 
-                {/* Quick settings button floated neatly over bottom-right corner of title row */}
+                {/* Quick settings button floated neatly over top-right corner of cover */}
                 {onEdit && (
                     <Tooltip>
                         <TooltipTrigger asChild>
@@ -179,7 +178,7 @@ export function BinderHubCard({
                                     e.stopPropagation();
                                     onEdit(binder);
                                 }}
-                                className='absolute right-2 top-2 z-10 h-7 w-7 rounded-md bg-card/85 text-muted-foreground backdrop-blur-sm hover:bg-accent hover:text-foreground'
+                                className='absolute right-1.5 top-1.5 z-10 h-6 w-6 rounded-md bg-card/85 text-muted-foreground backdrop-blur-sm hover:bg-accent hover:text-foreground sm:right-2 sm:top-2 sm:h-7 sm:w-7'
                             >
                                 <Settings2 className='h-3.5 w-3.5' aria-hidden='true' />
                             </Button>

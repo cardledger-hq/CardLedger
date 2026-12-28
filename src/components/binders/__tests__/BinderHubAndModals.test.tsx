@@ -12,6 +12,7 @@ import { BinderResizeModal } from '../BinderResizeModal';
 
 const mockInitializeBinders = vi.fn();
 const mockCreateBinder = vi.fn();
+const mockUpdateBinder = vi.fn();
 const mockResizeBinder = vi.fn();
 const mockRouterPush = vi.fn();
 
@@ -36,7 +37,7 @@ vi.mock('@/src/lib/store/binderStore', () => ({
             status: mockBinderStatus,
             initialize: mockInitializeBinders,
             createBinder: mockCreateBinder,
-            updateBinder: vi.fn(),
+            updateBinder: mockUpdateBinder,
             deleteBinder: vi.fn(),
             resizeBinder: mockResizeBinder
         })
@@ -297,6 +298,11 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
         expect(screen.getByText(/4 cards/i)).toBeTruthy();
         expect(screen.getByText(/75%/i)).toBeTruthy();
         expect(screen.getByText('$260.00')).toBeTruthy(); // 60 + 60 + 140
+
+        // Matches Cards page 2-up mobile -> 6-up xl grid density
+        const article = link.closest('article');
+        expect(article?.parentElement?.className ?? '').toContain('grid-cols-2');
+        expect(article?.parentElement?.className ?? '').toContain('xl:grid-cols-6');
     });
 
     it('Given hidePrices is true, Then hub card leaves price area blank without "Prices hidden" text', () => {
@@ -389,6 +395,122 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
                     coverCrop: { x: 35, y: 65, zoom: 1.8, rotate: -45 }
                 })
             );
+        });
+    });
+
+    it('Given edit settings modal, When downsizing losslessly then Save saves and resizes directly without confirmation modal', async () => {
+        mockBinders = [
+            {
+                id: 'b_lossless',
+                userId: 'user_1',
+                name: 'Lossless Binder',
+                slug: 'lossless-binder',
+                description: null,
+                visibility: BinderVisibility.PRIVATE,
+                cols: 4,
+                rows: 3,
+                hidePrices: false,
+                color: 'slate',
+                coverCardId: null,
+                coverCrop: null,
+                createdAt: new Date(),
+                updatedAt: new Date(),
+                deletedAt: null
+            }
+        ];
+        mockBinderEntries = [
+            {
+                id: 'be0',
+                binderId: 'b_lossless',
+                slotIndex: 0,
+                collectionEntryId: null,
+                cardId: 'sv3-223',
+                desiredVariant: null,
+                desiredCondition: null,
+                desiredGradingCompany: null,
+                desiredGrade: null,
+                note: null
+            }
+        ];
+
+        render(
+            <TooltipProvider>
+                <BindersHubView />
+            </TooltipProvider>
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Edit Lossless Binder settings/i }));
+        fireEvent.click(await screen.findByRole('button', { name: /3×3/i }));
+        expect(screen.getByText(/Outer pockets are empty/i)).toBeTruthy();
+
+        fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
+
+        await waitFor(() => {
+            expect(mockUpdateBinder).toHaveBeenCalledWith(
+                'b_lossless',
+                expect.objectContaining({ name: 'Lossless Binder' })
+            );
+            expect(mockResizeBinder).toHaveBeenCalledWith('b_lossless', 3, 3, 'keep_pages');
+        });
+        expect(screen.queryByRole('radiogroup', { name: 'Resize mode' })).toBeNull();
+    });
+
+    it('Given edit settings modal with clipped card, When downsizing to 3x3 and saving, Then BinderResizeModal opens after settings close', async () => {
+        mockBinders = [
+            {
+                id: 'b_clip',
+                userId: 'user_1',
+                name: 'Clipped Binder',
+                slug: 'clipped-binder',
+                description: null,
+                visibility: BinderVisibility.PRIVATE,
+                cols: 4,
+                rows: 3,
+                hidePrices: false,
+                color: 'water',
+                coverCardId: null,
+                coverCrop: null,
+                createdAt: new Date(),
+                updatedAt: new Date(),
+                deletedAt: null
+            }
+        ];
+        mockBinderEntries = [
+            {
+                id: 'be3',
+                binderId: 'b_clip',
+                slotIndex: 3, // row 0, col 3 -> clipped in 3x3
+                collectionEntryId: null,
+                cardId: 'sv3-223',
+                desiredVariant: null,
+                desiredCondition: null,
+                desiredGradingCompany: null,
+                desiredGrade: null,
+                note: null
+            }
+        ];
+
+        render(
+            <TooltipProvider>
+                <BindersHubView />
+            </TooltipProvider>
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Edit Clipped Binder settings/i }));
+        fireEvent.click(await screen.findByRole('button', { name: /3×3/i }));
+        expect(screen.getByText(/1 card sits in removed/i)).toBeTruthy();
+
+        fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
+
+        // Settings dialog hands off to BinderResizeModal without overlapping dialogs
+        expect(await screen.findByRole('radiogroup', { name: 'Resize mode' })).toBeTruthy();
+        expect(screen.getAllByRole('dialog')).toHaveLength(1);
+
+        fireEvent.click(screen.getByRole('radio', { name: /Compact slots/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Resize & reflow/i }));
+
+        await waitFor(() => {
+            expect(mockResizeBinder).toHaveBeenCalledWith('b_clip', 3, 3, 'compact');
         });
     });
 });

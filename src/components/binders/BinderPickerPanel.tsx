@@ -275,7 +275,7 @@ export function BinderPickerPanel({
         <div
             ref={setRemoveDropRef}
             data-testid='binder-picker-panel'
-            className={`relative flex h-full flex-col rounded-xl border bg-card shadow-sm transition-colors ${
+            className={`relative flex h-full min-h-0 flex-col rounded-xl border bg-card shadow-sm transition-colors ${
                 isDraggingBinderCard
                     ? isOverRemove
                         ? 'border-destructive ring-2 ring-destructive/50'
@@ -404,7 +404,7 @@ export function BinderPickerPanel({
                     </div>
 
                     {/* 2-column scrollable grid (~4 cards tall on desktop) */}
-                    <div className='grid max-h-[60vh] flex-1 grid-cols-2 content-start gap-2 overflow-y-auto p-2.5 lg:max-h-[calc(100vh-260px)]'>
+                    <div className='grid min-h-0 flex-1 grid-cols-2 content-start gap-2 overflow-y-auto p-2.5 lg:max-h-[calc(100vh-260px)]'>
                         {enrichedCollection.length === 0 ? (
                             <p className='col-span-2 py-8 text-center text-xs text-muted-foreground'>
                                 No matching copies in your collection.
@@ -540,7 +540,7 @@ export function BinderPickerPanel({
                         </p>
                     </div>
 
-                    <div className='grid max-h-[60vh] flex-1 grid-cols-2 content-start gap-2 overflow-y-auto p-2.5 lg:max-h-[calc(100vh-260px)]'>
+                    <div className='grid min-h-0 flex-1 grid-cols-2 content-start gap-2 overflow-y-auto p-2.5 lg:max-h-[calc(100vh-260px)]'>
                         {enrichedWishlist.length === 0 ? (
                             <p className='col-span-2 py-8 text-center text-xs text-muted-foreground'>
                                 {wishlistItems.length === 0
@@ -661,7 +661,7 @@ export function BinderPickerPanel({
                         </p>
                     </div>
 
-                    <div className='grid max-h-[60vh] flex-1 grid-cols-2 content-start gap-2 overflow-y-auto p-2.5 lg:max-h-[calc(100vh-260px)]'>
+                    <div className='grid min-h-0 flex-1 grid-cols-2 content-start gap-2 overflow-y-auto p-2.5 lg:max-h-[calc(100vh-260px)]'>
                         {catalogResults.length === 0 ? (
                             <p className='col-span-2 py-8 text-center text-xs text-muted-foreground'>
                                 No cards match your search.

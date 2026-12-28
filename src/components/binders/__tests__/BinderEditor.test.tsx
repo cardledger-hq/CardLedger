@@ -610,14 +610,44 @@ describe('BinderSpreadEditor (BDD)', () => {
         });
     });
 
-    it('toggles cleanly into compact List view showing filled slots and coordinates', () => {
+    it('moves grid resize out of the editor toolbar and supports Spread, Page, and List modes on desktop', () => {
         render(
             <TooltipProvider>
                 <BinderSpreadEditor binderId='b_1' />
             </TooltipProvider>
         );
 
-        fireEvent.click(screen.getByRole('button', { name: /^List$/i }));
+        // Resize preset buttons live in Binder settings, not in the editor toolbar
+        expect(screen.queryByRole('group', { name: 'Binder grid size' })).toBeNull();
+
+        // Desktop shows Spread | Page | List
+        const viewGroup = screen.getByRole('group', { name: 'View mode' });
+        expect(within(viewGroup).getByRole('button', { name: /^Spread$/i })).toBeTruthy();
+        const pageBtn = within(viewGroup).getByRole('button', { name: /^Page$/i });
+        expect(within(viewGroup).getByRole('button', { name: /^List$/i })).toBeTruthy();
+
+        // Default Spread shows 2 pages
+        expect(screen.getByTestId('binder-page-grid-0')).toBeTruthy();
+        expect(screen.getByTestId('binder-page-grid-1')).toBeTruthy();
+
+        // Switching to Page renders 1 page, updates pagination to single-page stepping, and keeps Arrow nav
+        fireEvent.click(pageBtn);
+        expect(screen.getByTestId('binder-page-grid-0')).toBeTruthy();
+        expect(screen.queryByTestId('binder-page-grid-1')).toBeNull();
+
+        const nav = screen.getByRole('navigation', { name: 'Binder pages' });
+        expect(within(nav).getByText('of 1')).toBeTruthy();
+        fireEvent.click(within(nav).getByRole('button', { name: 'Add page' }));
+        expect(within(nav).getByText('of 2')).toBeTruthy();
+        const pageInput = within(nav).getByLabelText('Go to page') as HTMLInputElement;
+        expect(pageInput.value).toBe('2');
+
+        fireEvent.keyDown(window, { key: 'ArrowLeft' });
+        expect(pageInput.value).toBe('1');
+        fireEvent.keyDown(window, { key: 'ArrowRight' });
+        expect(pageInput.value).toBe('2');
+
+        fireEvent.click(within(viewGroup).getByRole('button', { name: /^List$/i }));
 
         expect(screen.getByText('Umbreon ex')).toBeTruthy();
         expect(screen.getByText('Charizard')).toBeTruthy();
@@ -625,7 +655,7 @@ describe('BinderSpreadEditor (BDD)', () => {
         expect(screen.getByText(/Page 1 · #3/i)).toBeTruthy();
     });
 
-    it('hides multi-select bulk checkboxes in the mobile bottom drawer picker', async () => {
+    it('shows only Page and List view modes on mobile and uses a constant-height Add cards drawer without bulk checkboxes', async () => {
         Object.defineProperty(window, 'matchMedia', {
             writable: true,
             value: vi.fn().mockImplementation((query: string) => ({
@@ -646,8 +676,16 @@ describe('BinderSpreadEditor (BDD)', () => {
             </TooltipProvider>
         );
 
+        const viewGroup = screen.getByRole('group', { name: 'View mode' });
+        expect(within(viewGroup).queryByRole('button', { name: /^Spread$/i })).toBeNull();
+        expect(within(viewGroup).getByRole('button', { name: /^Page$/i })).toBeTruthy();
+        expect(within(viewGroup).getByRole('button', { name: /^List$/i })).toBeTruthy();
+        expect(screen.queryByRole('group', { name: 'Binder grid size' })).toBeNull();
+
         fireEvent.click(screen.getByRole('button', { name: /Add cards/i }));
         expect(await screen.findByText('Charizard ex')).toBeTruthy();
+        const dialog = screen.getByRole('dialog');
+        expect(dialog.className).toContain('h-[82dvh]');
         expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
     });
 });
