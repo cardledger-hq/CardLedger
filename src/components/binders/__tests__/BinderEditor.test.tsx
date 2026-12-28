@@ -53,7 +53,9 @@ vi.mock('@/src/lib/store/collectionStore', () => ({
     useCollectionStore: (selector: (s: Record<string, unknown>) => unknown) =>
         selector({
             entries: mockCollectionEntries,
-            addEntry: vi.fn()
+            addEntry: vi.fn(),
+            updateEntry: vi.fn(),
+            removeEntry: vi.fn()
         })
 }));
 
@@ -186,8 +188,8 @@ function makeBaseBinder() {
         color: 'water',
         coverCardId: null,
         coverCrop: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
+        createdAt: new Date('2026-12-27T12:00:00Z'),
+        updatedAt: new Date('2026-12-27T12:00:00Z'),
         deletedAt: null
     };
 }
@@ -343,9 +345,10 @@ describe('BinderSpreadEditor (BDD)', () => {
         expect(chaseImg.className).toContain('opacity-65');
         expect(chaseImg.className).toContain('grayscale-[55%]');
 
-        // Back to binders button uses outlined border styling
+        // Back to binders button uses outlined border styling and header shows creation date
         const backLink = screen.getByRole('link', { name: /Back to binders/i });
         expect(backLink.className).toContain('border');
+        expect(screen.getByText(/Created Dec 27, 2026/i)).toBeTruthy();
 
         // Tall thin side Prev/Next rails are present; on last page right rail turns into Add pages
         const prevRail = screen.getByTestId('page-turn-prev');
@@ -554,10 +557,17 @@ describe('BinderSpreadEditor (BDD)', () => {
             </TooltipProvider>
         );
 
-        // Click owned slot 0 (Umbreon ex) — shows acquisition date below prices
+        // Click owned slot 0 (Umbreon ex) — shows acquisition date below prices & Manage collection entry action
         fireEvent.click(screen.getByRole('button', { name: /Umbreon ex, pocket 1/i }));
         expect(await screen.findByText(/Page 1 · Row 1, Col 1/i)).toBeTruthy();
-        expect(screen.getByText(/Dec 27, 2026/i)).toBeTruthy();
+        expect(within(screen.getByRole('dialog')).getByText(/Dec 27, 2026/i)).toBeTruthy();
+
+        fireEvent.click(screen.getByRole('button', { name: /Manage collection entry/i }));
+        expect(await screen.findByText('Manage Umbreon ex')).toBeTruthy();
+        expect(screen.getByText('Edit details for this copy.')).toBeTruthy();
+        expect(screen.getAllByRole('dialog')).toHaveLength(1);
+        fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+        expect(await screen.findByText(/Page 1 · Row 1, Col 1/i)).toBeTruthy();
 
         // Save slot note
         fireEvent.change(screen.getByLabelText(/Slot note/i), {
@@ -574,10 +584,11 @@ describe('BinderSpreadEditor (BDD)', () => {
             expect(mockRemoveEntry).toHaveBeenCalledWith('be_0');
         });
 
-        // Click chase slot 2 (Base Set Charizard) — displays copy with acquired date & fulfills
+        // Click chase slot 2 (Base Set Charizard) — displays copy with acquired date & fulfills (no manage entry button)
         fireEvent.click(screen.getByRole('button', { name: /Charizard \(Chase\), pocket 3/i }));
         expect(await screen.findByText(/Fulfill chase slot/i)).toBeTruthy();
         expect(screen.getByText(/Acquired Dec 20, 2026/i)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Manage collection entry/i })).toBeNull();
 
         fireEvent.click(screen.getByRole('button', { name: /Use this copy/i }));
         await waitFor(() => {
@@ -681,6 +692,8 @@ describe('BinderSpreadEditor (BDD)', () => {
         expect(within(viewGroup).getByRole('button', { name: /^Page$/i })).toBeTruthy();
         expect(within(viewGroup).getByRole('button', { name: /^List$/i })).toBeTruthy();
         expect(screen.queryByRole('group', { name: 'Binder grid size' })).toBeNull();
+        expect(screen.getAllByRole('button', { name: 'Binder settings' })).toHaveLength(1);
+        expect(screen.getByText(/Created Dec 27, 2026/i)).toBeTruthy();
 
         fireEvent.click(screen.getByRole('button', { name: /Add cards/i }));
         expect(await screen.findByText('Charizard ex')).toBeTruthy();

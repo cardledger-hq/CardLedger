@@ -3,6 +3,7 @@
 import { useMemo, useState, useSyncExternalStore, useCallback, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { format } from 'date-fns';
 import {
     CollisionDetection,
     DndContext,
@@ -950,6 +951,128 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
     const addPageLabel = isTwoPageSpread ? 'Add pages' : 'Add page';
     const addPageTooltip = isTwoPageSpread ? 'Add 2-page spread' : 'Add page';
 
+    const createdDate =
+        binder.createdAt instanceof Date
+            ? binder.createdAt
+            : binder.createdAt
+              ? new Date(binder.createdAt)
+              : null;
+    const createdLabel =
+        createdDate && !Number.isNaN(createdDate.getTime())
+            ? format(createdDate, 'MMM d, yyyy')
+            : null;
+
+    const settingsButton = (
+        <Tooltip open={hasModalOpen ? false : undefined}>
+            <TooltipTrigger asChild>
+                <Button
+                    type='button'
+                    variant='outline'
+                    size='icon'
+                    aria-label='Binder settings'
+                    onClick={() => setSettingsOpen(true)}
+                    className='h-8 w-8 shrink-0'
+                >
+                    <Settings2 className='h-4 w-4' aria-hidden='true' />
+                </Button>
+            </TooltipTrigger>
+            <TooltipContent side='top' className='px-2 py-1 text-xs'>
+                Binder settings
+            </TooltipContent>
+        </Tooltip>
+    );
+
+    const viewModeToggle = (
+        <div
+            role='group'
+            aria-label='View mode'
+            className='inline-flex items-center rounded-lg border border-border bg-background p-0.5'
+        >
+            {isDesktop && (
+                <button
+                    type='button'
+                    aria-pressed={effectiveViewMode === 'spread'}
+                    onClick={() => setViewMode('spread')}
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                        effectiveViewMode === 'spread'
+                            ? 'bg-primary text-primary-foreground'
+                            : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                >
+                    <BookOpen className='h-3.5 w-3.5' aria-hidden='true' />
+                    Spread
+                </button>
+            )}
+            <button
+                type='button'
+                aria-pressed={effectiveViewMode === 'single'}
+                onClick={() => setViewMode('single')}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    effectiveViewMode === 'single'
+                        ? 'bg-primary text-primary-foreground'
+                        : 'text-muted-foreground hover:text-foreground'
+                }`}
+            >
+                <RectangleVertical className='h-3.5 w-3.5' aria-hidden='true' />
+                Page
+            </button>
+            <button
+                type='button'
+                aria-pressed={effectiveViewMode === 'list'}
+                onClick={() => setViewMode('list')}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    effectiveViewMode === 'list'
+                        ? 'bg-primary text-primary-foreground'
+                        : 'text-muted-foreground hover:text-foreground'
+                }`}
+            >
+                <List className='h-3.5 w-3.5' aria-hidden='true' />
+                List
+            </button>
+        </div>
+    );
+
+    const addCardsButton = (
+        <Button
+            type='button'
+            size='sm'
+            variant={pickerOpen ? 'secondary' : 'default'}
+            onClick={() => setPickerOpen((prev) => !prev)}
+            className='h-8 gap-1.5 text-xs'
+        >
+            {pickerOpen ? (
+                <PanelRightClose className='h-3.5 w-3.5' aria-hidden='true' />
+            ) : (
+                <PanelRightOpen className='h-3.5 w-3.5' aria-hidden='true' />
+            )}
+            Add cards
+        </Button>
+    );
+
+    const metadataStrip = (
+        <div className='flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums'>
+            <span>
+                <strong className='text-foreground'>{summary.ownedCount}</strong> owned
+            </span>
+            {summary.chaseCount > 0 && (
+                <span>
+                    <strong className='text-foreground'>{summary.chaseCount}</strong> chase (
+                    {summary.completionPercent}%)
+                </span>
+            )}
+            <span>
+                Value:{' '}
+                <strong className='text-foreground'>
+                    {formatPrice(summary.totalMarketValue)}
+                </strong>
+                {summary.unpricedGradedCount > 0
+                    ? ` (+ ${summary.unpricedGradedCount} unpriced)`
+                    : ''}
+            </span>
+            {createdLabel && <span>Created {createdLabel}</span>}
+        </div>
+    );
+
     return (
         <DndContext
             sensors={sensors}
@@ -962,13 +1085,14 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
         >
             <div className='-mt-2 space-y-2.5 lg:-mt-4'>
                 {/* Binder Header & Controls (acts as Top Remove Drop Zone when dragging a binder card) */}
-                <div className='relative flex flex-col gap-2 rounded-xl border border-border bg-card px-3 py-2 shadow-sm lg:flex-row lg:items-center lg:justify-between'>
+                <div className='relative flex flex-col gap-2 rounded-xl border border-border bg-card px-3 py-2.5 shadow-sm lg:flex-row lg:items-center lg:justify-between lg:py-2'>
                     <BinderRemoveDropOverlay
                         id='binder-remove-top'
                         label='Drop above spread to remove from binder'
                         active={isDraggingSlot}
                     />
 
+                    {/* Row 1 (mobile): Back + Name/Visibility + Settings anchored right; Desktop: Left header block */}
                     <div className='flex min-w-0 items-center gap-2.5'>
                         <Tooltip open={hasModalOpen ? false : undefined}>
                             <TooltipTrigger asChild>
@@ -992,7 +1116,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                             </TooltipContent>
                         </Tooltip>
 
-                        <div className='min-w-0'>
+                        <div className='min-w-0 flex-1'>
                             <div className='flex flex-wrap items-center gap-2'>
                                 <span
                                     aria-hidden='true'
@@ -1014,118 +1138,28 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                 </span>
                             </div>
 
-                            <div className='flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums'>
-                                <span>
-                                    <strong className='text-foreground'>
-                                        {summary.ownedCount}
-                                    </strong>{' '}
-                                    owned
-                                </span>
-                                {summary.chaseCount > 0 && (
-                                    <span>
-                                        <strong className='text-foreground'>
-                                            {summary.chaseCount}
-                                        </strong>{' '}
-                                        chase ({summary.completionPercent}%)
-                                    </span>
-                                )}
-                                <span>
-                                    Value:{' '}
-                                    <strong className='text-foreground'>
-                                        {formatPrice(summary.totalMarketValue)}
-                                    </strong>
-                                    {summary.unpricedGradedCount > 0
-                                        ? ` (+ ${summary.unpricedGradedCount} unpriced)`
-                                        : ''}
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Right Toolbar Controls */}
-                    <div className='flex flex-wrap items-center gap-2'>
-                        {/* View Mode Toggle: Desktop (Spread | Page | List), Mobile/Narrow (Page | List) */}
-                        <div
-                            role='group'
-                            aria-label='View mode'
-                            className='inline-flex items-center rounded-lg border border-border bg-background p-0.5'
-                        >
-                            {isDesktop && (
-                                <button
-                                    type='button'
-                                    aria-pressed={effectiveViewMode === 'spread'}
-                                    onClick={() => setViewMode('spread')}
-                                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                                        effectiveViewMode === 'spread'
-                                            ? 'bg-primary text-primary-foreground'
-                                            : 'text-muted-foreground hover:text-foreground'
-                                    }`}
-                                >
-                                    <BookOpen className='h-3.5 w-3.5' aria-hidden='true' />
-                                    Spread
-                                </button>
-                            )}
-                            <button
-                                type='button'
-                                aria-pressed={effectiveViewMode === 'single'}
-                                onClick={() => setViewMode('single')}
-                                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                                    effectiveViewMode === 'single'
-                                        ? 'bg-primary text-primary-foreground'
-                                        : 'text-muted-foreground hover:text-foreground'
-                                }`}
-                            >
-                                <RectangleVertical className='h-3.5 w-3.5' aria-hidden='true' />
-                                Page
-                            </button>
-                            <button
-                                type='button'
-                                aria-pressed={effectiveViewMode === 'list'}
-                                onClick={() => setViewMode('list')}
-                                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                                    effectiveViewMode === 'list'
-                                        ? 'bg-primary text-primary-foreground'
-                                        : 'text-muted-foreground hover:text-foreground'
-                                }`}
-                            >
-                                <List className='h-3.5 w-3.5' aria-hidden='true' />
-                                List
-                            </button>
+                            {isDesktop && metadataStrip}
                         </div>
 
-                        <Tooltip open={hasModalOpen ? false : undefined}>
-                            <TooltipTrigger asChild>
-                                <Button
-                                    type='button'
-                                    variant='outline'
-                                    size='icon'
-                                    aria-label='Binder settings'
-                                    onClick={() => setSettingsOpen(true)}
-                                    className='h-8 w-8'
-                                >
-                                    <Settings2 className='h-4 w-4' aria-hidden='true' />
-                                </Button>
-                            </TooltipTrigger>
-                            <TooltipContent side='top' className='px-2 py-1 text-xs'>
-                                Binder settings
-                            </TooltipContent>
-                        </Tooltip>
-
-                        <Button
-                            type='button'
-                            size='sm'
-                            variant={pickerOpen ? 'secondary' : 'default'}
-                            onClick={() => setPickerOpen((prev) => !prev)}
-                            className='h-8 gap-1.5 text-xs'
-                        >
-                            {pickerOpen ? (
-                                <PanelRightClose className='h-3.5 w-3.5' aria-hidden='true' />
-                            ) : (
-                                <PanelRightOpen className='h-3.5 w-3.5' aria-hidden='true' />
-                            )}
-                            Add cards
-                        </Button>
+                        {!isDesktop && <div className='ml-auto shrink-0'>{settingsButton}</div>}
                     </div>
+
+                    {/* Row 2 (mobile): Full-width metadata strip */}
+                    {!isDesktop && metadataStrip}
+
+                    {/* Row 3 (mobile): Balanced View Mode | Add cards; Desktop: Right Toolbar Controls */}
+                    {isDesktop ? (
+                        <div className='flex flex-wrap items-center gap-2'>
+                            {viewModeToggle}
+                            {settingsButton}
+                            {addCardsButton}
+                        </div>
+                    ) : (
+                        <div className='flex items-center justify-between gap-2 border-t border-border/60 pt-2'>
+                            {viewModeToggle}
+                            {addCardsButton}
+                        </div>
+                    )}
                 </div>
 
                 {/* Screen-reader live region for page navigation & targeted pockets */}

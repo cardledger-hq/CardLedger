@@ -38,9 +38,18 @@ import { FrontendCollectionEntry } from '@/src/lib/store/collectionStore';
 import { FrontendBinderEntry, useBinderStore } from '@/src/lib/store/binderStore';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { AddToCollectionModal } from '@/src/components/portfolio/AddToCollectionModal';
+import { CollectionManagerModal } from '@/src/components/portfolio/CollectionManagerModal';
 import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
-import { ArrowRightLeft, Calendar, ExternalLink, Plus, Sparkles, Trash2 } from 'lucide-react';
+import {
+    ArrowRightLeft,
+    Calendar,
+    ExternalLink,
+    Plus,
+    SlidersHorizontal,
+    Sparkles,
+    Trash2
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 export interface BinderSlotModalProps {
@@ -96,6 +105,7 @@ function BinderSlotModalContent({
     const [targetRow, setTargetRow] = useState(coords.row + 1);
     const [targetCol, setTargetCol] = useState(coords.col + 1);
     const [addAndFulfillOpen, setAddAndFulfillOpen] = useState(false);
+    const [manageCopyOpen, setManageCopyOpen] = useState(false);
 
     const targetSlotIndex = getSlotIndexFromCoordinates(
         targetPage - 1,
@@ -162,7 +172,7 @@ function BinderSlotModalContent({
     return (
         <>
             <Dialog
-                open={isOpen && !addAndFulfillOpen}
+                open={isOpen && !addAndFulfillOpen && !manageCopyOpen}
                 onOpenChange={(open) => !open && onClose()}
             >
                 <DialogContent className='max-h-[90vh] overflow-y-auto sm:max-w-lg'>
@@ -285,14 +295,31 @@ function BinderSlotModalContent({
                                     </p>
                                 )}
 
-                                <Link
-                                    href={`/cards/${encodeURIComponent(slot.cardId)}`}
-                                    prefetch={false}
-                                    className='mt-auto inline-flex w-fit items-center gap-1 font-medium text-primary hover:underline'
-                                >
-                                    View card page
-                                    <ExternalLink className='h-3 w-3' aria-hidden='true' />
-                                </Link>
+                                <div className='mt-auto flex flex-wrap items-center gap-2 pt-0.5'>
+                                    {!slot.isChase && slot.collectionEntryId && (
+                                        <Button
+                                            type='button'
+                                            variant='outline'
+                                            size='sm'
+                                            onClick={() => setManageCopyOpen(true)}
+                                            className='h-7 gap-1.5 bg-background px-2.5 text-xs'
+                                        >
+                                            <SlidersHorizontal
+                                                className='h-3 w-3'
+                                                aria-hidden='true'
+                                            />
+                                            Manage collection entry
+                                        </Button>
+                                    )}
+                                    <Link
+                                        href={`/cards/${encodeURIComponent(slot.cardId)}`}
+                                        prefetch={false}
+                                        className='inline-flex w-fit items-center gap-1 font-medium text-primary hover:underline'
+                                    >
+                                        View card page
+                                        <ExternalLink className='h-3 w-3' aria-hidden='true' />
+                                    </Link>
+                                </div>
                             </div>
                         </div>
 
@@ -621,6 +648,17 @@ function BinderSlotModalContent({
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {/* Manage Linked Collection Entry */}
+            {!slot.isChase && slot.collectionEntryId && manageCopyOpen && (
+                <CollectionManagerModal
+                    isOpen={manageCopyOpen}
+                    onClose={() => setManageCopyOpen(false)}
+                    cardId={slot.cardId}
+                    cardName={slot.cardName}
+                    entryId={slot.collectionEntryId}
+                />
+            )}
 
             {/* Atomic Add New Copy & Fulfill Chase Slot */}
             {slot.isChase && (

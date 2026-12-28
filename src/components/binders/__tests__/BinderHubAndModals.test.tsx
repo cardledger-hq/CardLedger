@@ -205,8 +205,8 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
                 color: 'fire',
                 coverCardId: null,
                 coverCrop: null,
-                createdAt: new Date(),
-                updatedAt: new Date(),
+                createdAt: new Date('2026-12-27T12:00:00Z'),
+                updatedAt: new Date('2026-12-27T12:00:00Z'),
                 deletedAt: null
             }
         ];
@@ -295,6 +295,7 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
 
         const link = screen.getByRole('link', { name: /Grail Binder/i });
         expect(link.getAttribute('href')).toBe('/dashboard/binders/b_1');
+        expect(screen.getByText(/Created Dec 27, 2026/i)).toBeTruthy();
         expect(screen.getByText(/4 cards/i)).toBeTruthy();
         expect(screen.getByText(/75%/i)).toBeTruthy();
         expect(screen.getByText('$260.00')).toBeTruthy(); // 60 + 60 + 140
