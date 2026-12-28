@@ -20,6 +20,18 @@ let mockBinders: Array<Record<string, unknown>> = [];
 let mockBinderEntries: Array<Record<string, unknown>> = [];
 let mockBinderStatus = 'ready_from_network';
 let mockCollectionEntries: Array<Record<string, unknown>> = [];
+let mockExtraCoverCards: Array<{
+    id: string;
+    n: number;
+    s: number;
+    num: string;
+    img: string;
+    hasNormal: boolean;
+    hasHolo: boolean;
+    hasReverse: boolean;
+    hasFirstEdition: boolean;
+}> = [];
+let mockExtraCoverNames: string[] = [];
 
 vi.mock('@/src/providers/SessionProvider', () => ({
     useAuthSession: () => ({ data: { user: { id: 'user_1' } }, isPending: false })
@@ -51,39 +63,43 @@ vi.mock('@/src/lib/store/collectionStore', () => ({
 }));
 
 vi.mock('@/src/lib/store/cardStore', () => ({
-    useCardStore: (selector: (s: Record<string, unknown>) => unknown) =>
-        selector({
-            cardMap: new Map([
-                [
-                    'sv3-223',
-                    {
-                        id: 'sv3-223',
-                        n: 0,
-                        s: 0,
-                        num: '223',
-                        img: 'cards/sv3-223',
-                        hasNormal: false,
-                        hasHolo: true,
-                        hasReverse: false,
-                        hasFirstEdition: false
-                    }
-                ],
-                [
-                    'sv8pt5-161',
-                    {
-                        id: 'sv8pt5-161',
-                        n: 1,
-                        s: 1,
-                        num: '161',
-                        img: 'cards/sv8pt5-161',
-                        hasNormal: false,
-                        hasHolo: true,
-                        hasReverse: false,
-                        hasFirstEdition: false
-                    }
-                ]
-            ]),
-            names: ['Charizard ex', 'Umbreon ex'],
+    useCardStore: (selector: (s: Record<string, unknown>) => unknown) => {
+        const cardMap = new Map([
+            [
+                'sv3-223',
+                {
+                    id: 'sv3-223',
+                    n: 0,
+                    s: 0,
+                    num: '223',
+                    img: 'cards/sv3-223',
+                    hasNormal: false,
+                    hasHolo: true,
+                    hasReverse: false,
+                    hasFirstEdition: false
+                }
+            ],
+            [
+                'sv8pt5-161',
+                {
+                    id: 'sv8pt5-161',
+                    n: 1,
+                    s: 1,
+                    num: '161',
+                    img: 'cards/sv8pt5-161',
+                    hasNormal: false,
+                    hasHolo: true,
+                    hasReverse: false,
+                    hasFirstEdition: false
+                }
+            ]
+        ]);
+        for (const extra of mockExtraCoverCards) {
+            cardMap.set(extra.id, extra);
+        }
+        return selector({
+            cardMap,
+            names: ['Charizard ex', 'Umbreon ex', ...mockExtraCoverNames],
             sets: [
                 { id: 'sv3', name: 'Obsidian Flames', printedTotal: 197, releaseDate: '2023-08-11' },
                 {
@@ -93,7 +109,8 @@ vi.mock('@/src/lib/store/cardStore', () => ({
                     releaseDate: '2025-01-17'
                 }
             ]
-        })
+        });
+    }
 }));
 
 vi.mock('@/src/lib/store/marketStore', () => ({
@@ -144,6 +161,8 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
         mockBinderEntries = [];
         mockBinderStatus = 'ready_from_network';
         mockCollectionEntries = [];
+        mockExtraCoverCards = [];
+        mockExtraCoverNames = [];
         mockCreateBinder.mockResolvedValue({
             id: 'b_new',
             name: 'Trade Binder',
@@ -513,6 +532,77 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
         await waitFor(() => {
             expect(mockResizeBinder).toHaveBeenCalledWith('b_clip', 3, 3, 'compact');
         });
+    });
+
+    it('filters custom cover art by set without requiring text and uncaps matches past 16 via infinite scroll', async () => {
+        mockExtraCoverNames = Array.from({ length: 28 }, (_, i) => `Pikachu Cover ${i + 1}`);
+        mockExtraCoverCards = Array.from({ length: 28 }, (_, i) => ({
+            id: `sv8pt5-pika-${i + 1}`,
+            n: 2 + i,
+            s: 1,
+            num: String(i + 1),
+            img: `cards/sv8pt5-pika-${i + 1}`,
+            hasNormal: true,
+            hasHolo: false,
+            hasReverse: false,
+            hasFirstEdition: false
+        }));
+
+        const observerCallbacks: Array<IntersectionObserverCallback> = [];
+        const originalIO = globalThis.IntersectionObserver;
+        globalThis.IntersectionObserver = class {
+            private cb: IntersectionObserverCallback;
+            constructor(cb: IntersectionObserverCallback) {
+                this.cb = cb;
+                observerCallbacks.push(cb);
+            }
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+            takeRecords() {
+                return [];
+            }
+            readonly root = null;
+            readonly rootMargin = '';
+            readonly thresholds = [];
+        };
+
+        try {
+            render(
+                <TooltipProvider>
+                    <BindersHubView />
+                </TooltipProvider>
+            );
+
+            fireEvent.click(screen.getByRole('button', { name: /Create binder/i }));
+
+            // Pick "Prismatic Evolutions" via Set filter alone (no text search needed)
+            fireEvent.click(
+                await screen.findByRole('combobox', { name: /Filter cover cards by set/i })
+            );
+            fireEvent.click(await screen.findByRole('option', { name: /Prismatic Evolutions/i }));
+
+            // 1 Umbreon ex + 28 Pikachus = 29 cards in Prismatic Evolutions (uncapped past old 16 limit)
+            expect(screen.getByText('29 cards')).toBeTruthy();
+            expect(
+                screen.getByRole('button', { name: /Select Umbreon ex \(Prismatic Evolutions\) as cover/i })
+            ).toBeTruthy();
+            expect(
+                screen.queryByRole('button', { name: /Select Pikachu Cover 28/i })
+            ).toBeNull();
+
+            // Trigger scroll sentinel -> appends remaining cards including #28
+            const latestCb = observerCallbacks[observerCallbacks.length - 1];
+            latestCb(
+                [{ isIntersecting: true } as IntersectionObserverEntry],
+                {} as IntersectionObserver
+            );
+            expect(
+                await screen.findByRole('button', { name: /Select Pikachu Cover 28/i })
+            ).toBeTruthy();
+        } finally {
+            globalThis.IntersectionObserver = originalIO;
+        }
     });
 });
 

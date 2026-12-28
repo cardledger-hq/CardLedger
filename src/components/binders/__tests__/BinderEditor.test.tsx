@@ -25,6 +25,18 @@ let mockBinders: Array<Record<string, unknown>> = [];
 let mockBinderEntries: Array<Record<string, unknown>> = [];
 let mockCollectionEntries: Array<Record<string, unknown>> = [];
 let mockWishlistItems: Array<Record<string, unknown>> = [];
+let mockExtraCatalogCards: Array<{
+    id: string;
+    n: number;
+    s: number;
+    num: string;
+    img: string;
+    hasNormal: boolean;
+    hasHolo: boolean;
+    hasReverse: boolean;
+    hasFirstEdition: boolean;
+}> = [];
+let mockExtraNames: string[] = [];
 
 vi.mock('next/navigation', () => ({
     useRouter: () => ({ push: vi.fn() })
@@ -68,53 +80,57 @@ vi.mock('@/src/lib/store/wishlistStore', () => ({
 }));
 
 vi.mock('@/src/lib/store/cardStore', () => ({
-    useCardStore: (selector: (s: Record<string, unknown>) => unknown) =>
-        selector({
-            cardMap: new Map([
-                [
-                    'sv8pt5-161',
-                    {
-                        id: 'sv8pt5-161',
-                        n: 0,
-                        s: 0,
-                        num: '161',
-                        img: 'cards/sv8pt5-161',
-                        hasNormal: false,
-                        hasHolo: true,
-                        hasReverse: false,
-                        hasFirstEdition: false
-                    }
-                ],
-                [
-                    'sv3-223',
-                    {
-                        id: 'sv3-223',
-                        n: 1,
-                        s: 1,
-                        num: '223',
-                        img: 'cards/sv3-223',
-                        hasNormal: false,
-                        hasHolo: true,
-                        hasReverse: false,
-                        hasFirstEdition: false
-                    }
-                ],
-                [
-                    'base1-4',
-                    {
-                        id: 'base1-4',
-                        n: 2,
-                        s: 2,
-                        num: '4',
-                        img: 'cards/base1-4',
-                        hasNormal: false,
-                        hasHolo: true,
-                        hasReverse: false,
-                        hasFirstEdition: true
-                    }
-                ]
-            ]),
-            names: ['Umbreon ex', 'Charizard ex', 'Charizard'],
+    useCardStore: (selector: (s: Record<string, unknown>) => unknown) => {
+        const cardMap = new Map([
+            [
+                'sv8pt5-161',
+                {
+                    id: 'sv8pt5-161',
+                    n: 0,
+                    s: 0,
+                    num: '161',
+                    img: 'cards/sv8pt5-161',
+                    hasNormal: false,
+                    hasHolo: true,
+                    hasReverse: false,
+                    hasFirstEdition: false
+                }
+            ],
+            [
+                'sv3-223',
+                {
+                    id: 'sv3-223',
+                    n: 1,
+                    s: 1,
+                    num: '223',
+                    img: 'cards/sv3-223',
+                    hasNormal: false,
+                    hasHolo: true,
+                    hasReverse: false,
+                    hasFirstEdition: false
+                }
+            ],
+            [
+                'base1-4',
+                {
+                    id: 'base1-4',
+                    n: 2,
+                    s: 2,
+                    num: '4',
+                    img: 'cards/base1-4',
+                    hasNormal: false,
+                    hasHolo: true,
+                    hasReverse: false,
+                    hasFirstEdition: true
+                }
+            ]
+        ]);
+        for (const extra of mockExtraCatalogCards) {
+            cardMap.set(extra.id, extra);
+        }
+        return selector({
+            cardMap,
+            names: ['Umbreon ex', 'Charizard ex', 'Charizard', ...mockExtraNames],
             sets: [
                 {
                     id: 'sv8pt5',
@@ -125,7 +141,8 @@ vi.mock('@/src/lib/store/cardStore', () => ({
                 { id: 'sv3', name: 'Obsidian Flames', printedTotal: 197, releaseDate: '2023-08-11' },
                 { id: 'base1', name: 'Base Set', printedTotal: 102, releaseDate: '1999-01-09' }
             ]
-        })
+        });
+    }
 }));
 
 vi.mock('@/src/lib/store/marketStore', () => ({
@@ -227,6 +244,8 @@ describe('BinderSpreadEditor (BDD)', () => {
         });
 
         vi.clearAllMocks();
+        mockExtraCatalogCards = [];
+        mockExtraNames = [];
         mockAddEntry.mockResolvedValue({ id: 'be_new' });
         mockBulkAddEntries.mockResolvedValue(undefined);
         mockMoveEntry.mockResolvedValue(undefined);
@@ -801,6 +820,93 @@ describe('BinderSpreadEditor (BDD)', () => {
             expect(tooltipWarnings).toHaveLength(0);
         } finally {
             errorSpy.mockRestore();
+        }
+    });
+
+    it('filters Catalog by set and streams beyond the old 60-card cap seamlessly via IntersectionObserver', async () => {
+        // Add 75 Pikachu cards across sets so total matching > 60
+        mockExtraNames = Array.from({ length: 75 }, (_, i) => `Pikachu #${i + 1}`);
+        mockExtraCatalogCards = Array.from({ length: 75 }, (_, i) => ({
+            id: `pika-${i + 1}`,
+            n: 3 + i,
+            s: i % 2 === 0 ? 0 : 1,
+            num: String(i + 1),
+            img: `cards/pika-${i + 1}`,
+            hasNormal: true,
+            hasHolo: false,
+            hasReverse: false,
+            hasFirstEdition: false
+        }));
+
+        const observerCallbacks: Array<IntersectionObserverCallback> = [];
+        const originalIO = globalThis.IntersectionObserver;
+        globalThis.IntersectionObserver = class {
+            private cb: IntersectionObserverCallback;
+            constructor(cb: IntersectionObserverCallback) {
+                this.cb = cb;
+                observerCallbacks.push(cb);
+            }
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+            takeRecords() {
+                return [];
+            }
+            readonly root = null;
+            readonly rootMargin = '';
+            readonly thresholds = [];
+        };
+
+        try {
+            render(
+                <TooltipProvider>
+                    <BinderSpreadEditor binderId='b_1' />
+                </TooltipProvider>
+            );
+
+            fireEvent.click(screen.getByRole('button', { name: /Add cards/i }));
+            const catalogTab = screen.getByRole('tab', { name: /^Catalog$/i });
+            fireEvent.mouseDown(catalogTab, { button: 0, ctrlKey: false });
+            fireEvent.click(catalogTab);
+
+            // Search "Pikachu" -> shows full 75 count, renders first batch (48), no Load more button
+            fireEvent.change(await screen.findByPlaceholderText(/Search catalog/i), {
+                target: { value: 'Pikachu' }
+            });
+            expect(screen.getByText('75 cards')).toBeTruthy();
+            expect(screen.queryByRole('button', { name: /Load more/i })).toBeNull();
+            expect(screen.getByRole('button', { name: /Add Pikachu #1 as chase/i })).toBeTruthy();
+            expect(screen.queryByRole('button', { name: /Add Pikachu #75 as chase/i })).toBeNull();
+
+            // Trigger scroll sentinel intersection -> streams remaining cards including #75
+            const latestCb = observerCallbacks[observerCallbacks.length - 1];
+            latestCb(
+                [{ isIntersecting: true } as IntersectionObserverEntry],
+                {} as IntersectionObserver
+            );
+            expect(
+                await screen.findByRole('button', { name: /Add Pikachu #75 as chase/i })
+            ).toBeTruthy();
+
+            // Filter Catalog by Set ("Base Set") -> clears search and narrows to Base Set only
+            fireEvent.change(screen.getByPlaceholderText(/Search catalog/i), {
+                target: { value: '' }
+            });
+            fireEvent.click(screen.getByRole('combobox', { name: /Filter catalog by set/i }));
+            fireEvent.change(await screen.findByLabelText(/Search sets/i), {
+                target: { value: 'Base' }
+            });
+            fireEvent.click(await screen.findByRole('option', { name: /Base Set/i }));
+
+            expect(screen.getByText('1 card')).toBeTruthy();
+            expect(screen.getByRole('button', { name: /Add Charizard as chase/i })).toBeTruthy();
+            expect(screen.queryByRole('button', { name: /Add Umbreon ex as chase/i })).toBeNull();
+
+            // Clear set filter restores all 78 catalog cards
+            fireEvent.click(screen.getByRole('button', { name: /Clear set filter/i }));
+            expect(screen.getByText('78 cards')).toBeTruthy();
+        } finally {
+            globalThis.IntersectionObserver = originalIO;
         }
     });
 });

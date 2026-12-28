@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { Bookmark, Check, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
@@ -27,6 +27,9 @@ import {
 } from '@/src/shared-types/wishlist';
 import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
+import { BinderSetFilter } from './BinderSetFilter';
+
+const CATALOG_BATCH_SIZE = 48;
 
 export interface ChaseSlotDefaults {
     desiredVariant?: CardVariant | null;
@@ -124,6 +127,7 @@ export function BinderPickerPanel({
     const cardMap = useCardStore((s) => s.cardMap);
     const names = useCardStore((s) => s.names);
     const sets = useCardStore((s) => s.sets);
+    const setIndex = useCardStore((s) => s.setIndex);
     const wishlistItems = useWishlistStore((s) => s.items);
 
     const { setNodeRef: setRemoveDropRef, isOver: isOverRemove } = useDroppable({
@@ -134,11 +138,36 @@ export function BinderPickerPanel({
 
     const [activeTab, setActiveTab] = useState<'collection' | 'wishlist' | 'catalog'>('collection');
     const [collectionSearch, setCollectionSearch] = useState('');
+    const [collectionSetId, setCollectionSetId] = useState('ALL');
     const [availabilityFilter, setAvailabilityFilter] = useState<'ALL' | 'available' | TradeStatus>(
         'ALL'
     );
     const [wishlistSearch, setWishlistSearch] = useState('');
     const [catalogSearch, setCatalogSearch] = useState('');
+    const [catalogSetId, setCatalogSetId] = useState('ALL');
+
+    const catalogScrollRef = useRef<HTMLDivElement | null>(null);
+    const catalogSentinelRef = useRef<HTMLDivElement | null>(null);
+
+    const catalogQueryKey = `${catalogSearch}::${catalogSetId}`;
+    const [catalogLimitState, setCatalogLimitState] = useState({
+        key: catalogQueryKey,
+        count: CATALOG_BATCH_SIZE
+    });
+    const visibleCatalogCount =
+        catalogLimitState.key === catalogQueryKey
+            ? catalogLimitState.count
+            : CATALOG_BATCH_SIZE;
+
+    const collectionSetIds = useMemo(() => {
+        const ids = new Set<string>();
+        for (const entry of collectionEntries) {
+            const card = cardMap.get(entry.cardId);
+            const setId = card ? sets[card.s]?.id : undefined;
+            if (setId) ids.add(setId);
+        }
+        return ids;
+    }, [collectionEntries, cardMap, sets]);
 
     const placedCollectionIds = useMemo(
         () =>
@@ -173,8 +202,13 @@ export function BinderPickerPanel({
             }
             const card = cardMap.get(entry.cardId);
             if (!card) continue;
+            const setInfo = sets[card.s];
+            const setId = setInfo?.id ?? '';
+            if (collectionSetId !== 'ALL' && setId !== collectionSetId) {
+                continue;
+            }
             const cardName = names[card.n] ?? entry.cardId;
-            const setName = sets[card.s]?.name ?? 'Unknown Set';
+            const setName = setInfo?.name ?? 'Unknown Set';
 
             if (
                 query &&
@@ -198,6 +232,7 @@ export function BinderPickerPanel({
     }, [
         collectionEntries,
         availabilityFilter,
+        collectionSetId,
         collectionSearch,
         cardMap,
         names,
@@ -247,16 +282,22 @@ export function BinderPickerPanel({
             imageKey: string;
         }> = [];
 
-        for (const card of cardMap.values()) {
+        const pushIfMatch = (card: NonNullable<ReturnType<typeof cardMap.get>>) => {
+            const setInfo = sets[card.s];
+            const setId = setInfo?.id ?? '';
+            if (catalogSetId !== 'ALL' && setId !== catalogSetId) {
+                return;
+            }
             const name = names[card.n] ?? card.id;
-            const setName = sets[card.s]?.name ?? '';
+            const setName = setInfo?.name ?? '';
             if (
                 query &&
                 !name.toLowerCase().includes(query) &&
                 !setName.toLowerCase().includes(query) &&
-                !card.num.toLowerCase().includes(query)
+                !card.num.toLowerCase().includes(query) &&
+                !card.id.toLowerCase().includes(query)
             ) {
-                continue;
+                return;
             }
             results.push({
                 id: card.id,
@@ -265,11 +306,61 @@ export function BinderPickerPanel({
                 number: card.num,
                 imageKey: card.img ?? `cards/${card.id}`
             });
-            if (results.length >= 60) break;
+        };
+
+        const indexedSetCardIds =
+            catalogSetId !== 'ALL' ? setIndex?.get(catalogSetId) : undefined;
+
+        if (indexedSetCardIds && indexedSetCardIds.size > 0) {
+            for (const cardId of indexedSetCardIds) {
+                const card = cardMap.get(cardId);
+                if (card) pushIfMatch(card);
+            }
+        } else {
+            for (const card of cardMap.values()) {
+                pushIfMatch(card);
+            }
         }
 
         return results;
-    }, [catalogSearch, cardMap, names, sets]);
+    }, [catalogSearch, catalogSetId, cardMap, names, sets, setIndex]);
+
+    const visibleCatalogResults = useMemo(
+        () => catalogResults.slice(0, visibleCatalogCount),
+        [catalogResults, visibleCatalogCount]
+    );
+    const hasMoreCatalog = visibleCatalogCount < catalogResults.length;
+
+    useEffect(() => {
+        catalogScrollRef.current?.scrollTo?.({ top: 0 });
+    }, [catalogQueryKey]);
+
+    useEffect(() => {
+        if (activeTab !== 'catalog' || !hasMoreCatalog) return;
+        if (typeof IntersectionObserver === 'undefined') return;
+        const sentinel = catalogSentinelRef.current;
+        if (!sentinel) return;
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries.some((e) => e.isIntersecting)) {
+                    setCatalogLimitState((prev) => ({
+                        key: catalogQueryKey,
+                        count:
+                            (prev.key === catalogQueryKey ? prev.count : CATALOG_BATCH_SIZE) +
+                            CATALOG_BATCH_SIZE
+                    }));
+                }
+            },
+            {
+                root: catalogScrollRef.current,
+                rootMargin: '240px'
+            }
+        );
+
+        observer.observe(sentinel);
+        return () => observer.disconnect();
+    }, [activeTab, hasMoreCatalog, catalogQueryKey, visibleCatalogCount]);
 
     return (
         <div
@@ -378,28 +469,40 @@ export function BinderPickerPanel({
                             />
                         </div>
 
-                        <div className='flex flex-wrap gap-1'>
-                            {(
-                                [
-                                    ['ALL', 'All'],
-                                    [TradeStatus.FOR_TRADE, 'FT'],
-                                    [TradeStatus.FOR_SALE, 'FS']
-                                ] as const
-                            ).map(([val, label]) => (
-                                <button
-                                    key={val}
-                                    type='button'
-                                    aria-pressed={availabilityFilter === val}
-                                    onClick={() => setAvailabilityFilter(val)}
-                                    className={`rounded border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                                        availabilityFilter === val
-                                            ? 'border-primary bg-primary text-primary-foreground'
-                                            : 'border-border bg-background text-muted-foreground hover:text-foreground'
-                                    }`}
-                                >
-                                    {label}
-                                </button>
-                            ))}
+                        <div className='flex items-center gap-1.5'>
+                            <div className='flex shrink-0 flex-wrap gap-1'>
+                                {(
+                                    [
+                                        ['ALL', 'All'],
+                                        [TradeStatus.FOR_TRADE, 'FT'],
+                                        [TradeStatus.FOR_SALE, 'FS']
+                                    ] as const
+                                ).map(([val, label]) => (
+                                    <button
+                                        key={val}
+                                        type='button'
+                                        aria-pressed={availabilityFilter === val}
+                                        onClick={() => setAvailabilityFilter(val)}
+                                        className={`rounded border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                            availabilityFilter === val
+                                                ? 'border-primary bg-primary text-primary-foreground'
+                                                : 'border-border bg-background text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        {label}
+                                    </button>
+                                ))}
+                            </div>
+                            {collectionSetIds.size > 1 && (
+                                <BinderSetFilter
+                                    sets={sets}
+                                    allowedSetIds={collectionSetIds}
+                                    value={collectionSetId}
+                                    onChange={setCollectionSetId}
+                                    ariaLabel='Filter collection by set'
+                                    className='min-w-0 flex-1'
+                                />
+                            )}
                         </div>
                     </div>
 
@@ -655,80 +758,105 @@ export function BinderPickerPanel({
                                 className='h-8 bg-background pl-8 text-xs'
                             />
                         </div>
-                        <p className='flex items-center gap-1 text-[10px] text-muted-foreground'>
-                            <Sparkles className='h-3 w-3 shrink-0' aria-hidden='true' />
-                            Placed grayed-out until fulfilled with an owned copy.
-                        </p>
+                        <BinderSetFilter
+                            sets={sets}
+                            value={catalogSetId}
+                            onChange={setCatalogSetId}
+                            ariaLabel='Filter catalog by set'
+                        />
+                        <div className='flex items-center justify-between gap-2 text-[10px] text-muted-foreground'>
+                            <span className='flex min-w-0 items-center gap-1 truncate'>
+                                <Sparkles className='h-3 w-3 shrink-0' aria-hidden='true' />
+                                <span className='truncate'>Grayed-out until fulfilled.</span>
+                            </span>
+                            <span className='shrink-0 tabular-nums'>
+                                {catalogResults.length.toLocaleString()}{' '}
+                                {catalogResults.length === 1 ? 'card' : 'cards'}
+                            </span>
+                        </div>
                     </div>
 
-                    <div className='grid min-h-0 flex-1 grid-cols-2 content-start gap-2 overflow-y-auto p-2.5 lg:max-h-[calc(100vh-260px)]'>
+                    <div
+                        ref={catalogScrollRef}
+                        className='grid min-h-0 flex-1 grid-cols-2 content-start gap-2 overflow-y-auto p-2.5 lg:max-h-[calc(100vh-285px)]'
+                    >
                         {catalogResults.length === 0 ? (
                             <p className='col-span-2 py-8 text-center text-xs text-muted-foreground'>
                                 No cards match your search.
                             </p>
                         ) : (
-                            catalogResults.map((card) => {
-                                const dragData: BinderPickerDragData = {
-                                    type: 'catalog-chase',
-                                    cardId: card.id,
-                                    cardName: card.name,
-                                    imageKey: card.imageKey
-                                };
+                            <>
+                                {visibleCatalogResults.map((card) => {
+                                    const dragData: BinderPickerDragData = {
+                                        type: 'catalog-chase',
+                                        cardId: card.id,
+                                        cardName: card.name,
+                                        imageKey: card.imageKey
+                                    };
 
-                                const tileBody = (
-                                    <div className='overflow-hidden rounded-lg border border-dashed border-muted-foreground/65 bg-background transition-colors hover:border-foreground/50'>
-                                        <div className='relative aspect-[2.5/3.5] w-full bg-muted'>
-                                            <ResilientImage
-                                                loader={r2ImageLoader}
-                                                src={card.imageKey}
-                                                alt={card.name}
-                                                fill
-                                                sizes='130px'
-                                                draggable={false}
-                                                className='pointer-events-none object-cover opacity-65 grayscale-[55%]'
-                                            />
-                                        </div>
-                                        <div className='flex items-center justify-between gap-1 px-1.5 py-1'>
-                                            <div className='min-w-0'>
-                                                <p className='truncate text-[11px] font-medium leading-tight text-foreground'>
-                                                    {card.name}
-                                                </p>
-                                                <p className='truncate text-[10px] text-muted-foreground'>
-                                                    {card.setName} #{card.number}
-                                                </p>
+                                    const tileBody = (
+                                        <div className='overflow-hidden rounded-lg border border-dashed border-muted-foreground/65 bg-background transition-colors hover:border-foreground/50'>
+                                            <div className='relative aspect-[2.5/3.5] w-full bg-muted'>
+                                                <ResilientImage
+                                                    loader={r2ImageLoader}
+                                                    src={card.imageKey}
+                                                    alt={card.name}
+                                                    fill
+                                                    sizes='130px'
+                                                    draggable={false}
+                                                    className='pointer-events-none object-cover opacity-65 grayscale-[55%]'
+                                                />
                                             </div>
-                                            <Button
-                                                type='button'
-                                                variant='ghost'
-                                                size='icon'
-                                                aria-label={`Add ${card.name} as chase`}
-                                                onPointerDown={(e) => e.stopPropagation()}
-                                                onClick={() =>
-                                                    void onAddChaseCard(
-                                                        card.id,
-                                                        targetedSlotIndex ?? undefined
-                                                    )
-                                                }
-                                                className='h-6 w-6 shrink-0 text-muted-foreground hover:bg-accent hover:text-foreground'
-                                            >
-                                                <Plus className='h-3.5 w-3.5' aria-hidden='true' />
-                                            </Button>
+                                            <div className='flex items-center justify-between gap-1 px-1.5 py-1'>
+                                                <div className='min-w-0'>
+                                                    <p className='truncate text-[11px] font-medium leading-tight text-foreground'>
+                                                        {card.name}
+                                                    </p>
+                                                    <p className='truncate text-[10px] text-muted-foreground'>
+                                                        {card.setName} #{card.number}
+                                                    </p>
+                                                </div>
+                                                <Button
+                                                    type='button'
+                                                    variant='ghost'
+                                                    size='icon'
+                                                    aria-label={`Add ${card.name} as chase`}
+                                                    onPointerDown={(e) => e.stopPropagation()}
+                                                    onClick={() =>
+                                                        void onAddChaseCard(
+                                                            card.id,
+                                                            targetedSlotIndex ?? undefined
+                                                        )
+                                                    }
+                                                    className='h-6 w-6 shrink-0 text-muted-foreground hover:bg-accent hover:text-foreground'
+                                                >
+                                                    <Plus className='h-3.5 w-3.5' aria-hidden='true' />
+                                                </Button>
+                                            </div>
                                         </div>
-                                    </div>
-                                );
+                                    );
 
-                                return enableDrag ? (
-                                    <DraggableTile
-                                        key={card.id}
-                                        id={`picker-chase-${card.id}`}
-                                        data={dragData}
-                                    >
-                                        {tileBody}
-                                    </DraggableTile>
-                                ) : (
-                                    <div key={card.id}>{tileBody}</div>
-                                );
-                            })
+                                    return enableDrag ? (
+                                        <DraggableTile
+                                            key={card.id}
+                                            id={`picker-chase-${card.id}`}
+                                            data={dragData}
+                                        >
+                                            {tileBody}
+                                        </DraggableTile>
+                                    ) : (
+                                        <div key={card.id}>{tileBody}</div>
+                                    );
+                                })}
+                                {hasMoreCatalog && (
+                                    <div
+                                        ref={catalogSentinelRef}
+                                        data-testid='catalog-scroll-sentinel'
+                                        aria-hidden='true'
+                                        className='col-span-2 h-4'
+                                    />
+                                )}
+                            </>
                         )}
                     </div>
                 </TabsContent>
