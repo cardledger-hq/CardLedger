@@ -158,20 +158,29 @@ function BinderEdgeTurnZone({
         <div
             ref={setNodeRef}
             data-testid={id}
-            aria-label={direction === 'prev' ? 'Drag here for previous page' : 'Drag here for next page'}
-            className={`absolute inset-y-2 z-20 flex w-9 items-center justify-center rounded-lg border transition-all ${
-                direction === 'prev' ? 'left-1.5' : 'right-1.5'
+            aria-label={
+                direction === 'prev' ? 'Drag here for previous page' : 'Drag here for next page'
+            }
+            className={`absolute inset-y-0 z-20 flex w-14 items-center justify-center border transition-all sm:w-20 ${
+                direction === 'prev'
+                    ? 'left-0 rounded-l-xl border-r'
+                    : 'right-0 rounded-r-xl border-l'
             } ${
                 isOver
-                    ? 'border-primary bg-primary/20 text-primary shadow-sm backdrop-blur-[2px]'
-                    : 'border-border/60 bg-background/60 text-muted-foreground/80 backdrop-blur-[1px]'
+                    ? 'border-primary bg-primary/25 text-primary shadow-md backdrop-blur-[2px]'
+                    : 'border-border/60 bg-background/65 text-muted-foreground/90 backdrop-blur-[1px]'
             }`}
         >
-            {direction === 'prev' ? (
-                <ChevronLeft className={`h-5 w-5 ${isOver ? 'animate-pulse' : ''}`} />
-            ) : (
-                <ChevronRight className={`h-5 w-5 ${isOver ? 'animate-pulse' : ''}`} />
-            )}
+            <div className='flex flex-col items-center gap-0.5'>
+                {direction === 'prev' ? (
+                    <ChevronLeft className={`h-6 w-6 ${isOver ? 'animate-pulse' : ''}`} />
+                ) : (
+                    <ChevronRight className={`h-6 w-6 ${isOver ? 'animate-pulse' : ''}`} />
+                )}
+                <span className='text-[10px] font-semibold uppercase tracking-tight'>
+                    {direction === 'prev' ? 'Prev' : 'Next'}
+                </span>
+            </div>
         </div>
     );
 }
@@ -181,6 +190,7 @@ function BinderPocketCellView({
     entry,
     isTargeted,
     isSidebarDragging,
+    draggingSlotId,
     onSelectFilled,
     onSelectEmpty
 }: {
@@ -188,6 +198,7 @@ function BinderPocketCellView({
     entry: ResolvedBinderSlot | null;
     isTargeted: boolean;
     isSidebarDragging: boolean;
+    draggingSlotId: string | null;
     onSelectFilled: (slot: ResolvedBinderSlot) => void;
     onSelectEmpty: (slotIndex: number) => void;
 }) {
@@ -210,6 +221,9 @@ function BinderPocketCellView({
     });
 
     const willReplaceOccupant = Boolean(isOver && entry && isSidebarDragging);
+    const willSwapOccupant = Boolean(
+        isOver && entry && draggingSlotId !== null && draggingSlotId !== entry.id
+    );
 
     return (
         <div
@@ -257,6 +271,13 @@ function BinderPocketCellView({
                             </span>
                         </div>
                     )}
+                    {willSwapOccupant && (
+                        <div className='pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-[6px] bg-primary/20 backdrop-blur-[1px]'>
+                            <span className='rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground shadow'>
+                                Swap
+                            </span>
+                        </div>
+                    )}
                 </div>
             ) : (
                 <button
@@ -289,6 +310,7 @@ function BinderPageGrid({
     slots,
     targetedSlotIndex,
     isSidebarDragging,
+    draggingSlotId,
     onSelectFilled,
     onSelectEmpty
 }: {
@@ -298,6 +320,7 @@ function BinderPageGrid({
     slots: readonly ResolvedBinderSlot[];
     targetedSlotIndex: number | null;
     isSidebarDragging: boolean;
+    draggingSlotId: string | null;
     onSelectFilled: (slot: ResolvedBinderSlot) => void;
     onSelectEmpty: (slotIndex: number) => void;
 }) {
@@ -329,6 +352,7 @@ function BinderPageGrid({
                         entry={pocket.entry}
                         isTargeted={targetedSlotIndex === pocket.slotIndex}
                         isSidebarDragging={isSidebarDragging}
+                        draggingSlotId={draggingSlotId}
                         onSelectFilled={onSelectFilled}
                         onSelectEmpty={onSelectEmpty}
                     />
@@ -751,6 +775,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
 
     const isPublic = binder.visibility === BinderVisibility.PUBLIC;
     const isDraggingSlot = activeDrag?.kind === 'slot';
+    const draggingSlotId = activeDrag?.kind === 'slot' ? activeDrag.slot.id : null;
     const isSidebarDragging = activeDrag?.kind === 'picker';
     const totalSelectPages = Math.max(totalPages, isDesktop ? 2 : 1);
     const pageOptions = isDesktop
@@ -990,6 +1015,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                             slots={resolvedSlots}
                                             targetedSlotIndex={targetedSlotIndex}
                                             isSidebarDragging={isSidebarDragging}
+                                            draggingSlotId={draggingSlotId}
                                             onSelectFilled={(slot) => setSelectedSlotId(slot.id)}
                                             onSelectEmpty={handleSelectEmptyPocket}
                                         />
@@ -1008,6 +1034,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                                     slots={resolvedSlots}
                                                     targetedSlotIndex={targetedSlotIndex}
                                                     isSidebarDragging={isSidebarDragging}
+                                                    draggingSlotId={draggingSlotId}
                                                     onSelectFilled={(slot) =>
                                                         setSelectedSlotId(slot.id)
                                                     }
@@ -1308,6 +1335,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                 onBulkAddCollectionCopies={handleBulkAddCopies}
                                 onAddChaseCard={handleAddChaseCard}
                                 enableDrag={false}
+                                enableMultiSelect={false}
                                 onClose={() => setPickerOpen(false)}
                             />
                         </div>

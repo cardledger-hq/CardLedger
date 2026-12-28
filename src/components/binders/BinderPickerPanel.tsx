@@ -77,6 +77,8 @@ export interface BinderPickerPanelProps {
     isDraggingBinderCard?: boolean;
     /** Disable dragging inside mobile bottom drawer so list scrolling stays fluid. */
     enableDrag?: boolean;
+    /** Multi-select bulk-add checkboxes (desktop only; hidden on mobile drawer). */
+    enableMultiSelect?: boolean;
     onClose?: () => void;
 }
 
@@ -122,6 +124,7 @@ export function BinderPickerPanel({
     onAddChaseCard,
     isDraggingBinderCard = false,
     enableDrag = true,
+    enableMultiSelect = enableDrag,
     onClose
 }: BinderPickerPanelProps) {
     const cardMap = useCardStore((s) => s.cardMap);
@@ -471,8 +474,8 @@ export function BinderPickerPanel({
                                                 </span>
                                             )}
 
-                                            {/* Multi-select checkbox (top-right) when not already placed */}
-                                            {!inBinder && (
+                                            {/* Multi-select checkbox (desktop only, top-right) when not already placed */}
+                                            {enableMultiSelect && !inBinder && (
                                                 <input
                                                     type='checkbox'
                                                     checked={isSelected}
@@ -543,8 +546,8 @@ export function BinderPickerPanel({
                         )}
                     </div>
 
-                    {/* Bulk-add footer when copies are checked */}
-                    {selectedCopyIds.length > 0 && (
+                    {/* Bulk-add footer when copies are checked (desktop only) */}
+                    {enableMultiSelect && selectedCopyIds.length > 0 && (
                         <div className='flex items-center justify-between gap-2 border-t border-border bg-muted/30 p-2.5'>
                             <button
                                 type='button'

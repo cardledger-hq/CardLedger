@@ -605,4 +605,87 @@ describe('binderRouter, wishlistRouter & collectionRouter integrity', () => {
             })
         );
     });
+
+    it('always executes 3-step swap in moveEntry when swap is true, even if occupant updatedAt is slightly ahead of clientTimestamp', async () => {
+        const { appRouter } = await import('@/src/server');
+        const caller = appRouter.createCaller({
+            prisma: mockPrisma as never,
+            user: authedUser,
+            headers: new Headers()
+        });
+
+        const clientTs = Date.UTC(2026, 11, 27, 21, 10, 0);
+        mockPrisma.binderEntry.findFirst.mockResolvedValueOnce({
+            id: 'entry_a',
+            binderId: 'binder_1',
+            slotIndex: 0,
+            updatedAt: new Date(clientTs - 5000)
+        });
+        mockTx.binderEntry.findMany.mockResolvedValueOnce([
+            { id: 'entry_a', slotIndex: 0, updatedAt: new Date(clientTs - 5000) },
+            { id: 'entry_b', slotIndex: 2, updatedAt: new Date(clientTs + 2000) } // ahead due to clock skew
+        ]);
+
+        const res = await caller.binder.moveEntry({
+            entryId: 'entry_a',
+            targetSlotIndex: 2,
+            swap: true,
+            clientTimestamp: clientTs
+        });
+
+        expect(res).toEqual({ success: true, ignored: false, needsPull: false });
+        expect(mockTx.binderEntry.update).toHaveBeenNthCalledWith(1, {
+            where: { id: 'entry_a' },
+            data: { slotIndex: RESIZE_TEMP_SLOT_OFFSET }
+        });
+        expect(mockTx.binderEntry.update).toHaveBeenNthCalledWith(2, {
+            where: { id: 'entry_b' },
+            data: { slotIndex: 0 }
+        });
+        expect(mockTx.binderEntry.update).toHaveBeenNthCalledWith(3, {
+            where: { id: 'entry_a' },
+            data: { slotIndex: 2 }
+        });
+    });
+
+    it('persists coverCrop.rotate (-180..180) on createBinder', async () => {
+        const { appRouter } = await import('@/src/server');
+        const caller = appRouter.createCaller({
+            prisma: mockPrisma as never,
+            user: authedUser,
+            headers: new Headers()
+        });
+
+        mockPrisma.binder.findFirst.mockResolvedValueOnce(null);
+        mockPrisma.card.findUnique.mockResolvedValueOnce({ id: 'sv8pt5-161' });
+        mockPrisma.binder.findMany.mockResolvedValueOnce([]);
+        mockPrisma.binder.create.mockResolvedValueOnce({
+            id: 'binder_rot',
+            userId: 'user_1',
+            name: 'Rotated',
+            slug: 'rotated',
+            description: null,
+            visibility: BinderVisibility.PRIVATE,
+            cols: 4,
+            rows: 3,
+            hidePrices: false,
+            color: 'fire',
+            coverCardId: 'sv8pt5-161',
+            coverCrop: { x: 40, y: 60, zoom: 1.5, rotate: -90 },
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            deletedAt: null
+        });
+
+        const created = await caller.binder.createBinder({
+            id: 'binder_rot',
+            name: 'Rotated',
+            cols: 4,
+            rows: 3,
+            coverCardId: 'sv8pt5-161',
+            coverCrop: { x: 40, y: 60, zoom: 1.5, rotate: -90 }
+        });
+
+        expect(created.coverCrop).toEqual({ x: 40, y: 60, zoom: 1.5, rotate: -90 });
+    });
 });

@@ -30,7 +30,8 @@ const coverCropSchema = z
     .object({
         x: z.number().min(0).max(100),
         y: z.number().min(0).max(100),
-        zoom: z.number().min(1).max(4)
+        zoom: z.number().min(1).max(4),
+        rotate: z.number().min(-180).max(180).optional()
     })
     .nullable()
     .optional();
@@ -48,7 +49,14 @@ function normalizeCoverCrop(raw: Prisma.JsonValue | null | undefined): BinderCov
         Number.isFinite(obj.y) &&
         Number.isFinite(obj.zoom)
     ) {
-        return { x: obj.x, y: obj.y, zoom: obj.zoom };
+        const rotate =
+            typeof obj.rotate === 'number' &&
+            Number.isFinite(obj.rotate) &&
+            obj.rotate >= -180 &&
+            obj.rotate <= 180
+                ? obj.rotate
+                : 0;
+        return { x: obj.x, y: obj.y, zoom: obj.zoom, ...(rotate !== 0 ? { rotate } : {}) };
     }
     return null;
 }
@@ -844,7 +852,7 @@ export const binderRouter = router({
                     return { needsPull: false };
                 }
 
-                if (swap && clientTimestamp >= occupant.updatedAt.getTime()) {
+                if (swap) {
                     // Safe 3-step swap using positive temp offset
                     await tx.binderEntry.update({
                         where: { id: entry.id },

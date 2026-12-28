@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { EyeOff, Globe, Lock, Settings2 } from 'lucide-react';
+import { Globe, Lock, Settings2 } from 'lucide-react';
 import { BinderVisibility } from '@/prisma/generated/enums';
 import { FrontendBinder } from '@/src/lib/store/binderStore';
 import {
@@ -35,7 +35,8 @@ export function BinderHubCard({
     const colorStyle = resolveBinderColorStyle(binder.color);
     const previewSlots = getBinderCoverPreviewCards(slots);
     const isPublic = binder.visibility === BinderVisibility.PUBLIC;
-    const crop = binder.coverCrop ?? { x: 50, y: 50, zoom: 1 };
+    const crop = binder.coverCrop ?? { x: 50, y: 50, zoom: 1, rotate: 0 };
+    const coverRotate = crop.rotate ?? 0;
 
     const binderHref = `/dashboard/binders/${encodeURIComponent(binder.id)}`;
 
@@ -64,7 +65,7 @@ export function BinderHubCard({
                                     className='object-cover transition-transform duration-300'
                                     style={{
                                         objectPosition: `${crop.x}% ${crop.y}%`,
-                                        transform: `scale(${crop.zoom})`,
+                                        transform: `scale(${crop.zoom}) rotate(${coverRotate}deg)`,
                                         transformOrigin: `${crop.x}% ${crop.y}%`
                                     }}
                                 />
@@ -154,12 +155,7 @@ export function BinderHubCard({
                                 {summary.chaseCount > 0 ? ` · ${summary.chaseCount} chase` : ''}
                             </span>
 
-                            {binder.hidePrices ? (
-                                <span className='inline-flex items-center gap-1 text-[11px] text-muted-foreground'>
-                                    <EyeOff className='h-3 w-3' />
-                                    Prices hidden
-                                </span>
-                            ) : (
+                            {!binder.hidePrices && (
                                 <span className='font-semibold tabular-nums text-foreground'>
                                     {formatPrice(summary.totalMarketValue)}
                                 </span>

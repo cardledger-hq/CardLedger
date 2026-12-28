@@ -38,7 +38,7 @@ import { FrontendBinder, useBinderStore } from '@/src/lib/store/binderStore';
 import { useCardStore } from '@/src/lib/store/cardStore';
 import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
-import { Loader2, Search, Trash2, X } from 'lucide-react';
+import { Loader2, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 export interface BinderFormModalProps {
@@ -88,9 +88,52 @@ function BinderFormModalContent({
     const [coverCardId, setCoverCardId] = useState<string | null>(
         editingBinder?.coverCardId ?? null
     );
-    const [coverCrop, setCoverCrop] = useState<BinderCoverCrop>(
-        editingBinder?.coverCrop ?? { x: 50, y: 50, zoom: 1 }
-    );
+    const [coverCrop, setCoverCrop] = useState<BinderCoverCrop>({
+        x: editingBinder?.coverCrop?.x ?? 50,
+        y: editingBinder?.coverCrop?.y ?? 50,
+        zoom: editingBinder?.coverCrop?.zoom ?? 1,
+        rotate: editingBinder?.coverCrop?.rotate ?? 0
+    });
+    const [coverCropDraft, setCoverCropDraft] = useState({
+        x: String(editingBinder?.coverCrop?.x ?? 50),
+        y: String(editingBinder?.coverCrop?.y ?? 50),
+        zoom: String(editingBinder?.coverCrop?.zoom ?? 1),
+        rotate: String(editingBinder?.coverCrop?.rotate ?? 0)
+    });
+
+    const updateCropField = (
+        field: 'x' | 'y' | 'zoom' | 'rotate',
+        rawValue: string,
+        min: number,
+        max: number
+    ) => {
+        setCoverCropDraft((prev) => ({ ...prev, [field]: rawValue }));
+        const parsed = Number(rawValue);
+        if (rawValue.trim() !== '' && Number.isFinite(parsed)) {
+            const clamped = Math.min(max, Math.max(min, parsed));
+            setCoverCrop((prev) => ({ ...prev, [field]: clamped }));
+        }
+    };
+
+    const commitCropFieldBlur = (
+        field: 'x' | 'y' | 'zoom' | 'rotate',
+        min: number,
+        max: number,
+        fallback: number
+    ) => {
+        const parsed = Number(coverCropDraft[field]);
+        const clamped =
+            coverCropDraft[field].trim() !== '' && Number.isFinite(parsed)
+                ? Math.min(max, Math.max(min, parsed))
+                : fallback;
+        setCoverCrop((prev) => ({ ...prev, [field]: clamped }));
+        setCoverCropDraft((prev) => ({ ...prev, [field]: String(clamped) }));
+    };
+
+    const resetCoverCrop = () => {
+        setCoverCrop({ x: 50, y: 50, zoom: 1, rotate: 0 });
+        setCoverCropDraft({ x: '50', y: '50', zoom: '1', rotate: '0' });
+    };
     const [coverSearch, setCoverSearch] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
@@ -347,17 +390,32 @@ function BinderFormModalContent({
                             <div className='flex items-center justify-between'>
                                 <Label className='text-xs'>Custom cover card (optional)</Label>
                                 {coverCardId && (
-                                    <button
-                                        type='button'
-                                        onClick={() => {
-                                            setCoverCardId(null);
-                                            setCoverCrop({ x: 50, y: 50, zoom: 1 });
-                                        }}
-                                        className='inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground'
-                                    >
-                                        <X className='h-3 w-3' />
-                                        Use 2×2 mosaic
-                                    </button>
+                                    <div className='flex items-center gap-3'>
+                                        {(coverCrop.x !== 50 ||
+                                            coverCrop.y !== 50 ||
+                                            coverCrop.zoom !== 1 ||
+                                            (coverCrop.rotate ?? 0) !== 0) && (
+                                            <button
+                                                type='button'
+                                                onClick={resetCoverCrop}
+                                                className='inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground'
+                                            >
+                                                <RotateCcw className='h-3 w-3' />
+                                                Reset
+                                            </button>
+                                        )}
+                                        <button
+                                            type='button'
+                                            onClick={() => {
+                                                setCoverCardId(null);
+                                                resetCoverCrop();
+                                            }}
+                                            className='inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground'
+                                        >
+                                            <X className='h-3 w-3' />
+                                            Use 2×2 mosaic
+                                        </button>
+                                    </div>
                                 )}
                             </div>
 
@@ -373,7 +431,7 @@ function BinderFormModalContent({
                                             className='object-cover'
                                             style={{
                                                 objectPosition: `${coverCrop.x}% ${coverCrop.y}%`,
-                                                transform: `scale(${coverCrop.zoom})`,
+                                                transform: `scale(${coverCrop.zoom}) rotate(${coverCrop.rotate ?? 0}deg)`,
                                                 transformOrigin: `${coverCrop.x}% ${coverCrop.y}%`
                                             }}
                                         />
@@ -382,59 +440,108 @@ function BinderFormModalContent({
                                         <p className='truncate font-medium text-foreground'>
                                             {selectedCoverName}
                                         </p>
-                                        <label className='flex items-center gap-2'>
-                                            <span className='w-10 text-muted-foreground'>
-                                                Pan X
-                                            </span>
-                                            <input
-                                                type='range'
-                                                min={0}
-                                                max={100}
-                                                value={coverCrop.x}
-                                                onChange={(e) =>
-                                                    setCoverCrop((prev) => ({
-                                                        ...prev,
-                                                        x: Number(e.target.value)
-                                                    }))
+                                        {(
+                                            [
+                                                {
+                                                    field: 'x' as const,
+                                                    label: 'Pan X',
+                                                    min: 0,
+                                                    max: 100,
+                                                    step: 1,
+                                                    fallback: 50,
+                                                    unit: '%'
+                                                },
+                                                {
+                                                    field: 'y' as const,
+                                                    label: 'Pan Y',
+                                                    min: 0,
+                                                    max: 100,
+                                                    step: 1,
+                                                    fallback: 50,
+                                                    unit: '%'
+                                                },
+                                                {
+                                                    field: 'zoom' as const,
+                                                    label: 'Zoom',
+                                                    min: 1,
+                                                    max: 4,
+                                                    step: 0.1,
+                                                    fallback: 1,
+                                                    unit: '×'
+                                                },
+                                                {
+                                                    field: 'rotate' as const,
+                                                    label: 'Rotate',
+                                                    min: -180,
+                                                    max: 180,
+                                                    step: 1,
+                                                    fallback: 0,
+                                                    unit: '°'
                                                 }
-                                                className='flex-1 accent-primary'
-                                            />
-                                        </label>
-                                        <label className='flex items-center gap-2'>
-                                            <span className='w-10 text-muted-foreground'>
-                                                Pan Y
-                                            </span>
-                                            <input
-                                                type='range'
-                                                min={0}
-                                                max={100}
-                                                value={coverCrop.y}
-                                                onChange={(e) =>
-                                                    setCoverCrop((prev) => ({
-                                                        ...prev,
-                                                        y: Number(e.target.value)
-                                                    }))
-                                                }
-                                                className='flex-1 accent-primary'
-                                            />
-                                        </label>
-                                        <label className='flex items-center gap-2'>
-                                            <span className='w-10 text-muted-foreground'>Zoom</span>
-                                            <input
-                                                type='range'
-                                                min={1}
-                                                max={4}
-                                                step={0.1}
-                                                value={coverCrop.zoom}
-                                                onChange={(e) =>
-                                                    setCoverCrop((prev) => ({
-                                                        ...prev,
-                                                        zoom: Number(e.target.value)
-                                                    }))
-                                                }
-                                                className='flex-1 accent-primary'
-                                            />
-                                        </label>
+                                            ] as const
+                                        ).map(({ field, label, min, max, step, fallback, unit }) => {
+                                            const numericVal =
+                                                field === 'rotate'
+                                                    ? (coverCrop.rotate ?? 0)
+                                                    : coverCrop[field];
+                                            return (
+                                                <div
+                                                    key={field}
+                                                    className='flex items-center gap-2'
+                                                >
+                                                    <span className='w-11 shrink-0 text-muted-foreground'>
+                                                        {label}
+                                                    </span>
+                                                    <input
+                                                        type='range'
+                                                        aria-label={`${label} slider`}
+                                                        min={min}
+                                                        max={max}
+                                                        step={step}
+                                                        value={numericVal}
+                                                        onChange={(e) =>
+                                                            updateCropField(
+                                                                field,
+                                                                e.target.value,
+                                                                min,
+                                                                max
+                                                            )
+                                                        }
+                                                        className='min-w-0 flex-1 accent-primary'
+                                                    />
+                                                    <div className='flex shrink-0 items-center gap-1'>
+                                                        <Input
+                                                            type='number'
+                                                            aria-label={`${label} value`}
+                                                            min={min}
+                                                            max={max}
+                                                            step={step}
+                                                            value={coverCropDraft[field]}
+                                                            onChange={(e) =>
+                                                                updateCropField(
+                                                                    field,
+                                                                    e.target.value,
+                                                                    min,
+                                                                    max
+                                                                )
+                                                            }
+                                                            onBlur={() =>
+                                                                commitCropFieldBlur(
+                                                                    field,
+                                                                    min,
+                                                                    max,
+                                                                    fallback
+                                                                )
+                                                            }
+                                                            className='h-7 w-16 bg-background px-1.5 text-right text-xs tabular-nums'
+                                                        />
+                                                        <span className='w-3 text-[10px] text-muted-foreground'>
+                                                            {unit}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
                                     </div>
                                 </div>
                             ) : (
@@ -461,7 +568,7 @@ function BinderFormModalContent({
                                             type='button'
                                             onClick={() => {
                                                 setCoverCardId(card.id);
-                                                setCoverCrop({ x: 50, y: 50, zoom: 1 });
+                                                resetCoverCrop();
                                                 setCoverSearch('');
                                             }}
                                             title={`${card.name} (${card.setName})`}

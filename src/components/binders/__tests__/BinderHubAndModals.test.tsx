@@ -298,6 +298,99 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
         expect(screen.getByText(/75%/i)).toBeTruthy();
         expect(screen.getByText('$260.00')).toBeTruthy(); // 60 + 60 + 140
     });
+
+    it('Given hidePrices is true, Then hub card leaves price area blank without "Prices hidden" text', () => {
+        mockBinders = [
+            {
+                id: 'b_hidden',
+                userId: 'user_1',
+                name: 'Private Vault',
+                slug: 'private-vault',
+                description: null,
+                visibility: BinderVisibility.PRIVATE,
+                cols: 4,
+                rows: 3,
+                hidePrices: true,
+                color: 'slate',
+                coverCardId: null,
+                coverCrop: null,
+                createdAt: new Date(),
+                updatedAt: new Date(),
+                deletedAt: null
+            }
+        ];
+        mockCollectionEntries = [
+            {
+                id: 'c1',
+                cardId: 'sv3-223',
+                variant: CardVariant.Holo,
+                condition: CardCondition.nearMint,
+                purchasePrice: 40,
+                tradeStatus: TradeStatus.NONE
+            }
+        ];
+        mockBinderEntries = [
+            {
+                id: 'be0',
+                binderId: 'b_hidden',
+                slotIndex: 0,
+                collectionEntryId: 'c1',
+                cardId: null,
+                desiredVariant: null,
+                desiredCondition: null,
+                desiredGradingCompany: null,
+                desiredGrade: null,
+                note: null
+            }
+        ];
+
+        render(
+            <TooltipProvider>
+                <BindersHubView />
+            </TooltipProvider>
+        );
+
+        expect(screen.queryByText(/Prices hidden/i)).toBeNull();
+        expect(screen.queryByText('$60.00')).toBeNull();
+        expect(screen.getByText(/1 card/i)).toBeTruthy();
+    });
+
+    it('Given a custom cover card, When adjusting Rotate/Pan/Zoom via live number inputs, Then createBinder receives coverCrop with rotate', async () => {
+        render(
+            <TooltipProvider>
+                <BindersHubView />
+            </TooltipProvider>
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Create binder/i }));
+        fireEvent.change(await screen.findByLabelText(/Binder name/i), {
+            target: { value: 'Tilted Cover Binder' }
+        });
+
+        fireEvent.change(screen.getByPlaceholderText(/Search card art for cover/i), {
+            target: { value: 'Umbreon' }
+        });
+        fireEvent.click(await screen.findByRole('button', { name: /Umbreon ex/i }));
+
+        fireEvent.change(screen.getByLabelText(/Pan X value/i), { target: { value: '35' } });
+        fireEvent.change(screen.getByLabelText(/Pan Y value/i), { target: { value: '65' } });
+        fireEvent.change(screen.getByLabelText(/Zoom value/i), { target: { value: '1.8' } });
+        fireEvent.change(screen.getByLabelText(/Rotate value/i), { target: { value: '-45' } });
+
+        expect((screen.getByLabelText(/Rotate slider/i) as HTMLInputElement).value).toBe('-45');
+
+        fireEvent.click(screen.getByRole('button', { name: /Create binder$/i }));
+
+        await waitFor(() => {
+            expect(mockCreateBinder).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    name: 'Tilted Cover Binder',
+                    coverCardId: 'sv8pt5-161',
+                    coverCrop: { x: 35, y: 65, zoom: 1.8, rotate: -45 }
+                })
+            );
+        });
+    });
 });
 
 describe('BinderResizeModal (BDD)', () => {

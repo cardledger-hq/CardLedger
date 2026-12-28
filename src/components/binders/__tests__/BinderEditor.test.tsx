@@ -492,4 +492,30 @@ describe('BinderSpreadEditor (BDD)', () => {
         expect(screen.getByText(/Page 1 · #1/i)).toBeTruthy();
         expect(screen.getByText(/Page 1 · #3/i)).toBeTruthy();
     });
+
+    it('hides multi-select bulk checkboxes in the mobile bottom drawer picker', async () => {
+        Object.defineProperty(window, 'matchMedia', {
+            writable: true,
+            value: vi.fn().mockImplementation((query: string) => ({
+                matches: false,
+                media: query,
+                onchange: null,
+                addEventListener: vi.fn(),
+                removeEventListener: vi.fn(),
+                addListener: vi.fn(),
+                removeListener: vi.fn(),
+                dispatchEvent: vi.fn()
+            }))
+        });
+
+        render(
+            <TooltipProvider>
+                <BinderSpreadEditor binderId='b_1' />
+            </TooltipProvider>
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Add cards/i }));
+        expect(await screen.findByText('Charizard ex')).toBeTruthy();
+        expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    });
 });
