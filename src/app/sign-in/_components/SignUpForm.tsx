@@ -1,6 +1,5 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import { authClient } from '@/src/lib/auth-client';
 import { Button } from '@/src/components/ui/button';
 import { Input } from '@/src/components/ui/input';
@@ -12,7 +11,6 @@ export function SignUpForm() {
     const [username, setUsername] = useState('');
     const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
     const [checkingUsername, setCheckingUsername] = useState(false);
-    const [submitAttempts, setSubmitAttempts] = useState(0);
 
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
@@ -28,20 +26,28 @@ export function SignUpForm() {
     useEffect(() => {
         if (!usernameValidation || !usernameValidation.ok) return;
 
+        let cancelled = false;
         const normalized = usernameValidation.normalized;
         const timer = setTimeout(async () => {
             setCheckingUsername(true);
             try {
                 const { data } = await authClient.isUsernameAvailable({ username: normalized });
-                setUsernameAvailable(data?.available ?? null);
+                if (!cancelled) {
+                    setUsernameAvailable(data?.available ?? null);
+                }
             } catch (err) {
                 console.error('Error checking username:', err);
             } finally {
-                setCheckingUsername(false);
+                if (!cancelled) {
+                    setCheckingUsername(false);
+                }
             }
         }, 200);
 
-        return () => clearTimeout(timer);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [username]);
 
@@ -63,26 +69,23 @@ export function SignUpForm() {
 
             if (response.error) {
                 setError(response.error.message || 'Something went wrong.');
-                setSubmitAttempts((p) => p + 1);
             } else if (response.data.token === null && response.data.user) {
                 setName('');
                 setUsername('');
                 setEmail('');
                 setPassword('');
                 setError(`Success! Please verify email: ${response.data.user.email}`);
-                setSubmitAttempts((p) => p + 1);
             } else {
                 window.location.href = '/dashboard';
             }
-        } catch (error) {
+        } catch {
             setError('Network error.');
-            setSubmitAttempts((p) => p + 1);
         }
     }
 
     return (
         <div className='space-y-4 py-4'>
-            {error && <p className='text-destructive text-sm font-medium'>{error}</p>}
+            {error && <p className='text-sm font-medium text-red-600 dark:text-red-400'>{error}</p>}
             <form onSubmit={handleSubmit} className='space-y-4'>
                 <div className='space-y-2'>
                     <Label htmlFor='signup-name'>Name (Optional)</Label>
@@ -119,7 +122,9 @@ export function SignUpForm() {
                         </div>
                     </div>
                     {usernameValidation && !usernameValidation.ok && (
-                        <p className='text-destructive text-xs'>{usernameValidation.error}</p>
+                        <p className='text-xs text-red-600 dark:text-red-400'>
+                            {usernameValidation.error}
+                        </p>
                     )}
                 </div>
                 <div className='space-y-2'>

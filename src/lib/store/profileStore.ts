@@ -476,9 +476,18 @@ export const useProfileStore = create<ProfileStoreState>()(
                         (max, c) => Math.max(max, c.updatedAt.getTime()),
                         0
                     );
+                    const syncedTs = Math.max(result.lastModified ?? 0, newestTs, timestamp);
                     set((state) => ({
                         showcaseCards: normalized,
-                        lastSynced: Math.max(state.lastSynced ?? 0, newestTs)
+                        lastSynced: Math.max(state.lastSynced ?? 0, syncedTs),
+                        ...(state.profile && syncedTs > state.profile.updatedAt.getTime()
+                            ? {
+                                  profile: {
+                                      ...state.profile,
+                                      updatedAt: new Date(syncedTs)
+                                  }
+                              }
+                            : {})
                     }));
                     return true;
                 } catch (error: unknown) {
@@ -610,9 +619,24 @@ export const useProfileStore = create<ProfileStoreState>()(
                             if (result.ignored) {
                                 shouldPull = true;
                             } else {
-                                set({
-                                    showcaseCards: normalizeShowcaseCards(result.showcaseCards)
-                                });
+                                const normalized = normalizeShowcaseCards(result.showcaseCards);
+                                const syncedTs = Math.max(
+                                    result.lastModified ?? 0,
+                                    mutation.timestamp
+                                );
+                                set((state) => ({
+                                    showcaseCards: normalized,
+                                    lastSynced: Math.max(state.lastSynced ?? 0, syncedTs),
+                                    ...(state.profile &&
+                                    syncedTs > state.profile.updatedAt.getTime()
+                                        ? {
+                                              profile: {
+                                                  ...state.profile,
+                                                  updatedAt: new Date(syncedTs)
+                                              }
+                                          }
+                                        : {})
+                                }));
                             }
                         }
 

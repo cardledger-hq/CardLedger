@@ -21,8 +21,6 @@ import {
     FrontendUserProfile,
     useProfileStore
 } from '@/src/lib/store/profileStore';
-import { useBinderStore } from '@/src/lib/store/binderStore';
-import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useCardStore } from '@/src/lib/store/cardStore';
 import { clearLocalUserData } from '@/src/lib/logoutCleanup';
 import { trpcClient } from '@/src/utils/trpc';
@@ -150,16 +148,12 @@ export function SettingsClient() {
     const profile = useProfileStore((s) => s.profile);
     const status = useProfileStore((s) => s.status);
     const initializeProfile = useProfileStore((s) => s.initialize);
-    const initializeBinders = useBinderStore((s) => s.initialize);
-    const initializeCollection = useCollectionStore((s) => s.initialize);
 
     useEffect(() => {
         const userId = session?.user?.id;
         if (!userId) return;
         void initializeProfile(userId);
-        void initializeBinders(userId);
-        void initializeCollection(userId);
-    }, [session?.user?.id, initializeProfile, initializeBinders, initializeCollection]);
+    }, [session?.user?.id, initializeProfile]);
 
     if (!profile && (status === 'idle' || status === 'loading')) {
         return <SettingsSkeleton />;
@@ -454,7 +448,7 @@ function SettingsContent({
                 <div>
                     <h1 className='text-2xl font-bold tracking-tight text-foreground'>Settings</h1>
                     <p className='text-sm text-muted-foreground'>
-                        Manage your collector identity, avatar, showcase, and privacy controls.
+                        Manage your collector identity, avatar, bio, and privacy controls.
                     </p>
                 </div>
                 {profile.username && (
@@ -477,8 +471,8 @@ function SettingsContent({
                 <div className='flex items-center gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-700 dark:text-amber-300'>
                     <WifiOff className='h-4 w-4 shrink-0' />
                     <span>
-                        You&apos;re offline. Avatar, bio, social handles, and showcase edits save
-                        locally and sync later. Username and privacy changes require a connection.
+                        You&apos;re offline. Avatar, bio, and social handles save locally and sync
+                        later. Username and privacy changes require a connection.
                     </span>
                 </div>
             )}

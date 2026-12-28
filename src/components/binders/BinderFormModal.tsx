@@ -539,7 +539,7 @@ function BinderFormModalContent({
                                         variant='outline'
                                         size='sm'
                                         onClick={() => setConfirmDeleteOpen(true)}
-                                        className='border-destructive/50 text-destructive hover:bg-destructive hover:text-destructive-foreground'
+                                        className='border-red-500/40 text-red-600 hover:bg-destructive hover:text-destructive-foreground dark:border-red-400/40 dark:text-red-400'
                                     >
                                         <Trash2 className='mr-1.5 h-3.5 w-3.5' aria-hidden='true' />
                                         Delete binder

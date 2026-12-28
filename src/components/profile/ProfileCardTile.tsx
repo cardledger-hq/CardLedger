@@ -109,10 +109,14 @@ export function ProfileCardTile({
                         {WISHLIST_INTENT_SHORT_LABELS[wishlistIntent]}
                     </span>
                 )}
-                <div className='pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/55 to-transparent px-2 pb-2 pt-6 text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100'>
-                    <p className='truncate text-[11px] font-semibold leading-tight'>{cardName}</p>
+                <div className='pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/95 via-black/80 to-transparent px-2 pb-2 pt-10 text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100'>
+                    <p className='truncate text-[11px] font-semibold leading-tight [text-shadow:0_1px_2px_rgb(0_0_0_/_80%)]'>
+                        {cardName}
+                    </p>
                     {subtitle !== undefined && (
-                        <p className='truncate text-[10px] text-white/80'>{subtitle}</p>
+                        <p className='truncate text-[10px] text-white/90 [text-shadow:0_1px_2px_rgb(0_0_0_/_80%)]'>
+                            {subtitle}
+                        </p>
                     )}
                 </div>
             </Link>

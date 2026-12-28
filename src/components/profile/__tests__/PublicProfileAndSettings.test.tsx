@@ -353,6 +353,8 @@ describe('UserAvatar & Profile Subpage Components', () => {
         const showcaseLink = within(showcaseSection).getByRole('link', { name: /Charizard ex/i });
         expect(showcaseLink.className).toContain('aspect-[2.5/3.5]');
         expect(showcaseLink.innerHTML).toContain('group-hover:opacity-100');
+        expect(showcaseLink.innerHTML).toContain('z-10');
+        expect(showcaseLink.innerHTML).toContain('from-black/95');
 
         // Right-rail card renders real SVG sparkline + Browse / View Portfolio links
         const breakdown = screen.getByLabelText(/Collection breakdown/i);

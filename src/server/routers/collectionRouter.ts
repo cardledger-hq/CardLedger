@@ -611,11 +611,17 @@ export const collectionRouter = router({
                     },
                     data: { deletedAt }
                 });
-                await tx.showcaseCard.deleteMany({
+                const deletedShowcase = await tx.showcaseCard.deleteMany({
                     where: {
                         collectionEntryId: entryId
                     }
                 });
+                if ((deletedShowcase?.count ?? 0) > 0) {
+                    await tx.user.update({
+                        where: { id: ctx.user.id },
+                        data: { updatedAt: new Date() }
+                    });
+                }
             });
 
             // SSE:

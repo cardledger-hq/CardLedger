@@ -586,7 +586,8 @@ export const profileRouter = router({
                 return {
                     success: true,
                     ignored: true,
-                    showcaseCards: existingSlots
+                    showcaseCards: existingSlots,
+                    lastModified: maxUpdatedAt
                 };
             }
 
@@ -608,10 +609,17 @@ export const profileRouter = router({
                 }
             }
 
+            const user = await prisma.user.findUnique({
+                where: { id: userId },
+                select: { username: true, updatedAt: true }
+            });
             const updatedAt = new Date(input.clientTimestamp);
+            const nextUserUpdatedAt = new Date(
+                Math.max((user?.updatedAt?.getTime() ?? 0) + 1, input.clientTimestamp)
+            );
+
             const saved = await prisma.$transaction(async (tx) => {
                 await tx.showcaseCard.deleteMany({ where: { userId } });
-                if (input.slots.length === 0) return [];
 
                 const created = [];
                 for (const slot of input.slots) {
@@ -631,12 +639,14 @@ export const profileRouter = router({
                     });
                     created.push(row);
                 }
-                return created.sort((a, b) => a.slotIndex - b.slotIndex);
-            });
 
-            const user = await prisma.user.findUnique({
-                where: { id: userId },
-                select: { username: true }
+                // Bump user.updatedAt so multi-device pullChanges detects full clears (0 rows) too.
+                await tx.user.update({
+                    where: { id: userId },
+                    data: { updatedAt: nextUserUpdatedAt }
+                });
+
+                return created.sort((a, b) => a.slotIndex - b.slotIndex);
             });
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
@@ -645,7 +655,8 @@ export const profileRouter = router({
             return {
                 success: true,
                 ignored: false,
-                showcaseCards: saved
+                showcaseCards: saved,
+                lastModified: nextUserUpdatedAt.getTime()
             };
         }),
 

@@ -6,6 +6,9 @@ const mockTx = {
     showcaseCard: {
         deleteMany: vi.fn(),
         create: vi.fn()
+    },
+    user: {
+        update: vi.fn()
     }
 };
 
@@ -191,13 +194,16 @@ describe('profileRouter', () => {
         const ts = Date.now();
         mockPrisma.showcaseCard.findMany.mockResolvedValueOnce([]);
         mockPrisma.collectionEntry.findMany.mockResolvedValueOnce([{ id: 'ce_1' }]);
+        mockPrisma.user.findUnique.mockResolvedValueOnce({
+            username: 'misty',
+            updatedAt: new Date(ts - 5000)
+        });
         mockTx.showcaseCard.create.mockResolvedValueOnce({
             id: 'sc_1',
             slotIndex: 0,
             collectionEntryId: 'ce_1',
             updatedAt: new Date(ts)
         });
-        mockPrisma.user.findUnique.mockResolvedValueOnce({ username: 'misty' });
 
         const res = await caller.profile.setShowcaseSlots({
             slots: [{ slotIndex: 0, collectionEntryId: 'ce_1' }],
@@ -205,10 +211,38 @@ describe('profileRouter', () => {
         });
 
         expect(res.ignored).toBe(false);
+        expect(res.lastModified).toBeGreaterThanOrEqual(ts);
         expect(mockTx.showcaseCard.deleteMany).toHaveBeenCalledWith({
             where: { userId: 'user_1' }
         });
+        expect(mockTx.user.update).toHaveBeenCalledWith({
+            where: { id: 'user_1' },
+            data: { updatedAt: expect.any(Date) }
+        });
         expect(mockRevalidate).toHaveBeenCalledWith('user_1', ['misty']);
+
+        // Clearing all slots (0 rows) still bumps user.updatedAt so multi-device pullChanges sees the clear
+        mockTx.user.update.mockClear();
+        mockPrisma.showcaseCard.findMany.mockResolvedValueOnce([
+            {
+                id: 'sc_1',
+                slotIndex: 0,
+                collectionEntryId: 'ce_1',
+                updatedAt: new Date(ts)
+            }
+        ]);
+        mockPrisma.user.findUnique.mockResolvedValueOnce({
+            username: 'misty',
+            updatedAt: new Date(ts)
+        });
+        const clearRes = await caller.profile.setShowcaseSlots({
+            slots: [],
+            clientTimestamp: ts + 1000
+        });
+        expect(clearRes.ignored).toBe(false);
+        expect(clearRes.showcaseCards).toEqual([]);
+        expect(clearRes.lastModified).toBeGreaterThan(ts);
+        expect(mockTx.user.update).toHaveBeenCalledTimes(1);
     });
 
     it('delegates getPublicProfile to getPublicProfileForViewer', async () => {

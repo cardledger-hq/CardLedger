@@ -8,7 +8,6 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger
 } from '@/src/components/ui/dropdown-menu';
-import { Button } from '@/src/components/ui/button';
 import {
     Bookmark,
     BookOpen,
@@ -205,7 +204,7 @@ export function UserNav({ user: _serverUser }: UserNavProps) {
                     <DropdownMenuSeparator />
 
                     <DropdownMenuItem
-                        className='cursor-pointer text-red-600 focus:text-red-600'
+                        className='cursor-pointer text-red-600 focus:text-red-600 dark:text-red-400 dark:focus:text-red-400'
                         onSelect={async (e) => {
                             e.preventDefault();
                             await signOutAndClearLocalData();
