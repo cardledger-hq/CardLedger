@@ -78,7 +78,7 @@ export function UserNav({ user: _serverUser }: UserNavProps) {
                                 ? `Account menu (@${activeDisplayUsername})`
                                 : 'Account menu'
                         }
-                        className='inline-flex h-9 shrink-0 items-center gap-2 rounded-full p-0.5 text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:border lg:border-border lg:bg-background/80 lg:pl-0.5 lg:pr-2.5'
+                        className='inline-flex h-9 shrink-0 items-center gap-2 rounded-full p-0.5 text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:border lg:border-border lg:bg-background/80 lg:pl-1.5 lg:pr-3'
                     >
                         <UserAvatar
                             name={activeUser.name}

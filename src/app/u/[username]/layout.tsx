@@ -6,6 +6,7 @@ import { UserAvatar } from '@/src/components/profile/UserAvatar';
 import { getRequestPublicProfile } from './_lib/loadProfile';
 import { buildPublicProfileMetadata } from './_lib/profileMetadata';
 import { ProfileHeaderShell } from './_components/ProfileHeaderShell';
+import { ProfileDataProvider } from './_components/ProfileDataContext';
 import { ProfileLayoutSkeleton } from './_components/ProfileSkeletons';
 
 export async function generateMetadata({
@@ -65,10 +66,12 @@ async function ProfileLayoutShell({
     }
 
     return (
-        <main className='mx-auto max-w-6xl space-y-6 px-4 pb-16 pt-6 lg:px-8'>
-            <ProfileHeaderShell data={profile} />
-            {children}
-        </main>
+        <ProfileDataProvider data={profile}>
+            <main className='mx-auto max-w-6xl space-y-6 px-4 pb-16 pt-6 lg:px-8'>
+                <ProfileHeaderShell data={profile} />
+                {children}
+            </main>
+        </ProfileDataProvider>
     );
 }
 

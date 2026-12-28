@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
     ArrowRight,
@@ -24,16 +24,51 @@ export interface CollectionBreakdownCardProps {
     portfolioHref: string;
 }
 
-function formatHoverDate(dateStr: string): string {
-    const parsed = /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
+const PREVIEW_WINDOW_MONTHS = 6;
+
+function parseHistoryDate(dateStr: string): Date {
+    return /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
         ? new Date(`${dateStr}T12:00:00Z`)
         : new Date(dateStr);
+}
+
+function formatHoverDate(dateStr: string): string {
+    const parsed = parseHistoryDate(dateStr);
     if (Number.isNaN(parsed.getTime())) return dateStr;
     return format(parsed, 'MMM d, yyyy');
 }
 
+function sliceRecentMonths(
+    history: readonly PublicPortfolioChartPoint[],
+    months: number
+): { points: PublicPortfolioChartPoint[]; rangeLabel: '6M' | 'ALL' | null } {
+    if (history.length < 2) {
+        return { points: [...history], rangeLabel: null };
+    }
+
+    const latestDate = parseHistoryDate(history[history.length - 1].date);
+    if (Number.isNaN(latestDate.getTime())) {
+        return { points: [...history], rangeLabel: 'ALL' };
+    }
+
+    const cutoff = new Date(latestDate.getTime());
+    cutoff.setUTCMonth(cutoff.getUTCMonth() - months);
+
+    const filtered = history.filter((point) => {
+        const parsed = parseHistoryDate(point.date);
+        return !Number.isNaN(parsed.getTime()) && parsed >= cutoff;
+    });
+
+    if (filtered.length >= 2 && filtered.length < history.length) {
+        return { points: filtered, rangeLabel: '6M' };
+    }
+
+    return { points: [...history], rangeLabel: 'ALL' };
+}
+
 /**
  * Compact right-sidebar Portfolio Sparkline + Collection Breakdown card.
+ * Windows history deterministically to the trailing 6 months (or ALL if shorter).
  * Keeps interactive full Chart.js charts & holdings inside `/portfolio`.
  */
 export function CollectionBreakdownCard({
@@ -45,17 +80,22 @@ export function CollectionBreakdownCard({
     const formatPrice = useFormatPrice();
     const [hoveredPoint, setHoveredPoint] = useState<PublicPortfolioChartPoint | null>(null);
 
+    const { points: previewHistory, rangeLabel } = useMemo(
+        () => sliceRecentMonths(portfolio.history, PREVIEW_WINDOW_MONTHS),
+        [portfolio.history]
+    );
+
     const showProfit = portfolio.showCostBasis && typeof portfolio.totalProfit === 'number';
     const totalProfit = portfolio.totalProfit ?? 0;
     const profitPercent = portfolio.profitPercent ?? 0;
 
-    // In market-value-only mode, derive delta strictly from market value range
-    // so cost basis can never be inferred.
-    const firstPrice = portfolio.history[0]?.price ?? null;
-    const lastPrice = portfolio.history[portfolio.history.length - 1]?.price ?? null;
+    // In market-value-only mode, derive delta strictly from the displayed
+    // previewHistory market-value range so cost basis can never be inferred.
+    const firstPrice = previewHistory[0]?.price ?? null;
+    const lastPrice = previewHistory[previewHistory.length - 1]?.price ?? null;
     const showRangeDelta =
         !showProfit &&
-        portfolio.history.length >= 2 &&
+        previewHistory.length >= 2 &&
         firstPrice !== null &&
         lastPrice !== null &&
         firstPrice > 0;
@@ -86,7 +126,11 @@ export function CollectionBreakdownCard({
             <div className='space-y-2'>
                 <div className='min-w-0'>
                     <p className='text-[11px] text-muted-foreground'>
-                        {hoveredPoint ? formatHoverDate(hoveredPoint.date) : 'Market Value'}
+                        {hoveredPoint
+                            ? formatHoverDate(hoveredPoint.date)
+                            : rangeLabel
+                              ? `Market Value · ${rangeLabel}`
+                              : 'Market Value'}
                     </p>
                     <div className='flex flex-wrap items-baseline gap-x-2 gap-y-0.5'>
                         <p className='text-xl font-bold tabular-nums text-foreground'>
@@ -124,7 +168,7 @@ export function CollectionBreakdownCard({
                 </div>
 
                 <PortfolioSparkline
-                    history={portfolio.history}
+                    history={previewHistory}
                     showCostBasis={portfolio.showCostBasis}
                     height={84}
                     onHoverPoint={setHoveredPoint}

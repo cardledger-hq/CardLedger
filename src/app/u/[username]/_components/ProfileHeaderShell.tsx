@@ -12,6 +12,7 @@ import {
     LayoutGrid,
     LineChart,
     Lock,
+    Plus,
     Settings,
     Share2,
     Sparkles
@@ -197,7 +198,7 @@ export function ProfileHeaderShell({ data }: { data: PublicProfileFull }) {
                             )}
 
                             {/* Social handles (future #153 clickable Followers · Following links slot directly here) */}
-                            {activeSocials.length > 0 && (
+                            {activeSocials.length > 0 ? (
                                 <div className='flex flex-wrap items-center gap-2 pt-0.5'>
                                     {activeSocials.map((platform) => {
                                         const handle = data.socialHandles[platform.key]!;
@@ -240,7 +241,17 @@ export function ProfileHeaderShell({ data }: { data: PublicProfileFull }) {
                                         );
                                     })}
                                 </div>
-                            )}
+                            ) : data.isOwner ? (
+                                <div className='pt-0.5'>
+                                    <Link
+                                        href='/settings'
+                                        className='inline-flex items-center gap-1.5 rounded-full border border-dashed border-border bg-muted/20 px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:bg-muted/40 hover:text-foreground'
+                                    >
+                                        <Plus className='h-3 w-3' aria-hidden='true' />
+                                        <span>Add social links</span>
+                                    </Link>
+                                </div>
+                            ) : null}
                         </div>
                     </div>
 

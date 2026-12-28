@@ -18,6 +18,9 @@ import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useBinderStore } from '@/src/lib/store/binderStore';
 import { ProfileHeaderShell } from '@/src/app/u/[username]/_components/ProfileHeaderShell';
 import { ProfileOverviewView } from '@/src/app/u/[username]/_components/ProfileOverviewView';
+import { ProfileDataProvider } from '@/src/app/u/[username]/_components/ProfileDataContext';
+import { ProfileCollectionRoute } from '@/src/app/u/[username]/_components/ProfileCollectionRoute';
+import { CollectionBreakdownCard } from '@/src/app/u/[username]/_components/CollectionBreakdownCard';
 import { PublicCollectionTab } from '@/src/app/u/[username]/_components/PublicCollectionTab';
 import { PublicTradeListTab } from '@/src/app/u/[username]/_components/PublicTradeListTab';
 import { PublicPortfolioTab } from '@/src/app/u/[username]/_components/PublicPortfolioTab';
@@ -462,6 +465,63 @@ describe('UserAvatar & Profile Subpage Components', () => {
         expect(screen.getByRole('link', { name: /Change privacy/i }).getAttribute('href')).toBe(
             '/settings'
         );
+    });
+
+    it('renders + Add social links pill only for owners with no social handles', () => {
+        const emptySocialsOwner = makePublicProfile({ isOwner: true, socialHandles: {} });
+        const { rerender } = render(<ProfileHeaderShell data={emptySocialsOwner} />);
+        const cta = screen.getByRole('link', { name: /Add social links/i });
+        expect(cta.getAttribute('href')).toBe('/settings');
+
+        rerender(
+            <ProfileHeaderShell data={makePublicProfile({ isOwner: false, socialHandles: {} })} />
+        );
+        expect(screen.queryByRole('link', { name: /Add social links/i })).toBeNull();
+    });
+
+    it('slices CollectionBreakdownCard sparkline to 6M when history exceeds 6 months and shows ALL otherwise', () => {
+        const basePortfolio = makePublicProfile().portfolio!;
+        const longHistory = [
+            { date: '2025-01-01', price: 100 },
+            { date: '2025-06-01', price: 200 },
+            { date: '2025-12-01', price: 250 }
+        ];
+        const { rerender } = render(
+            <CollectionBreakdownCard
+                portfolio={{ ...basePortfolio, totalMarketValue: 250, history: longHistory }}
+                collectionHref='/u/misty/collection'
+                portfolioHref='/u/misty/portfolio'
+            />
+        );
+        expect(screen.getByText('Market Value · 6M')).toBeTruthy();
+        // Delta on 6M slice (200 -> 250 = +25.0%), NOT full history (100 -> 250 = +150.0%)
+        expect(screen.getByText('+25.0%')).toBeTruthy();
+
+        const shortHistory = [
+            { date: '2025-10-01', price: 200 },
+            { date: '2025-12-01', price: 220 }
+        ];
+        rerender(
+            <CollectionBreakdownCard
+                portfolio={{ ...basePortfolio, totalMarketValue: 220, history: shortHistory }}
+                collectionHref='/u/misty/collection'
+                portfolioHref='/u/misty/portfolio'
+            />
+        );
+        expect(screen.getByText('Market Value · ALL')).toBeTruthy();
+        expect(screen.getByText('+10.0%')).toBeTruthy();
+    });
+
+    it('reads shared profile payload from ProfileDataProvider across overview and sub-routes', () => {
+        const profile = makePublicProfile({ isOwner: false });
+        render(
+            <ProfileDataProvider data={profile}>
+                <ProfileOverviewView />
+                <ProfileCollectionRoute />
+            </ProfileDataProvider>
+        );
+        expect(screen.getByLabelText(/Collector showcase/i)).toBeTruthy();
+        expect(screen.getByLabelText(/Search public collection/i)).toBeTruthy();
     });
 });
 

@@ -1,15 +1,6 @@
-import { Suspense } from 'react';
-import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { ProfileSectionVisibility } from '@/prisma/generated/enums';
-import { getRequestPublicProfile } from '../_lib/loadProfile';
 import { buildPublicProfileMetadata } from '../_lib/profileMetadata';
-import { PublicPortfolioTab } from '../_components/PublicPortfolioTab';
-import {
-    OwnerPrivateSectionBanner,
-    VisitorPrivateSectionCard
-} from '../_components/ProfileSectionNotice';
-import { ProfileSectionSkeleton } from '../_components/ProfileSkeletons';
+import { ProfilePortfolioRoute } from '../_components/ProfilePortfolioRoute';
 
 const SECTION = { key: 'portfolio', label: 'Portfolio', path: 'portfolio' } as const;
 
@@ -22,43 +13,6 @@ export async function generateMetadata({
     return buildPublicProfileMetadata(username, SECTION);
 }
 
-async function ProfilePortfolioContent({ params }: { params: Promise<{ username: string }> }) {
-    const { username } = await params;
-    const profile = await getRequestPublicProfile(username);
-
-    if (!profile) {
-        notFound();
-    }
-
-    if (profile.status === 'private') {
-        return null;
-    }
-
-    if (!profile.visibility.portfolio || !profile.portfolio) {
-        return <VisitorPrivateSectionCard username={profile.username} sectionLabel='portfolio' />;
-    }
-
-    const isOwnerPrivate =
-        profile.isOwner &&
-        profile.isProfilePublic &&
-        profile.ownerPrivacy?.portfolioVisibility === ProfileSectionVisibility.PRIVATE;
-
-    return (
-        <div className='space-y-4'>
-            {isOwnerPrivate && <OwnerPrivateSectionBanner sectionLabel='Portfolio' />}
-            <PublicPortfolioTab portfolio={profile.portfolio} isOwner={profile.isOwner} />
-        </div>
-    );
-}
-
-export default function PublicProfilePortfolioPage({
-    params
-}: {
-    params: Promise<{ username: string }>;
-}) {
-    return (
-        <Suspense fallback={<ProfileSectionSkeleton />}>
-            <ProfilePortfolioContent params={params} />
-        </Suspense>
-    );
+export default function PublicProfilePortfolioPage() {
+    return <ProfilePortfolioRoute />;
 }

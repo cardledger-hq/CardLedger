@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import {
     DndContext,
@@ -358,6 +359,11 @@ export function ShowcaseEditor({
     const [gradedOnly, setGradedOnly] = useState(false);
     const [activeDragSlotIndex, setActiveDragSlotIndex] = useState<number | null>(null);
     const [liveAnnouncement, setLiveAnnouncement] = useState('');
+    const isClient = useSyncExternalStore(
+        () => () => {},
+        () => true,
+        () => false
+    );
 
     const sensors = useSensors(
         useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -684,25 +690,30 @@ export function ShowcaseEditor({
                         })}
                     </div>
 
-                    <DragOverlay dropAnimation={null}>
-                        {activeDragMeta && (
-                            <div className='w-32 rotate-[1.5deg] overflow-hidden rounded-lg border-2 border-primary bg-card shadow-xl'>
-                                <div className='relative aspect-[2.5/3.5] w-full bg-muted'>
-                                    <ResilientImage
-                                        loader={r2ImageLoader}
-                                        src={activeDragMeta.imageKey}
-                                        alt={activeDragMeta.cardName}
-                                        fill
-                                        sizes='128px'
-                                        className='object-cover'
-                                    />
-                                </div>
-                                <p className='truncate px-2 py-1 text-[11px] font-semibold text-foreground'>
-                                    {activeDragMeta.cardName}
-                                </p>
-                            </div>
-                        )}
-                    </DragOverlay>
+                    {isClient
+                        ? createPortal(
+                              <DragOverlay dropAnimation={null} zIndex={100}>
+                                  {activeDragMeta && (
+                                      <div className='w-32 rotate-[1.5deg] overflow-hidden rounded-lg border-2 border-primary bg-card shadow-xl'>
+                                          <div className='relative aspect-[2.5/3.5] w-full bg-muted'>
+                                              <ResilientImage
+                                                  loader={r2ImageLoader}
+                                                  src={activeDragMeta.imageKey}
+                                                  alt={activeDragMeta.cardName}
+                                                  fill
+                                                  sizes='128px'
+                                                  className='object-cover'
+                                              />
+                                          </div>
+                                          <p className='truncate px-2 py-1 text-[11px] font-semibold text-foreground'>
+                                              {activeDragMeta.cardName}
+                                          </p>
+                                      </div>
+                                  )}
+                              </DragOverlay>,
+                              document.body
+                          )
+                        : null}
                 </DndContext>
             </div>
 

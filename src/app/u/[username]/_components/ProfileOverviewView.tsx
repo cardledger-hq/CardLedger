@@ -24,12 +24,19 @@ import { useBinderStore } from '@/src/lib/store/binderStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { PublicBinderPreviewCard } from './PublicBinderPreviewCard';
 import { CollectionBreakdownCard } from './CollectionBreakdownCard';
+import { useOptionalPublicProfileData } from './ProfileDataContext';
 
-export function ProfileOverviewView({ data }: { data: PublicProfileFull }) {
+export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFull } = {}) {
+    const contextData = useOptionalPublicProfileData();
+    const data = propData ?? contextData;
     const router = useRouter();
     const formatPrice = useFormatPrice();
     const [showcaseModalOpen, setShowcaseModalOpen] = useState(false);
     const [showcaseInitialSlot, setShowcaseInitialSlot] = useState<number | null>(null);
+
+    if (!data) {
+        return null;
+    }
 
     const baseHref = `/u/${encodeURIComponent(data.username)}`;
 
