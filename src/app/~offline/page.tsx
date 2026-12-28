@@ -5,19 +5,24 @@ import { OfflineCardView } from './OfflineCardView';
 import CardPageView from '../cards/CardPageView';
 import { OfflineSetDetailView } from './OfflineSetDetailView';
 import { OfflineSetsView } from './OfflineSetsView';
+import { DashboardSubNav } from '../dashboard/_components/DashboardSubNav';
 import { DashboardClient } from '../dashboard/_components/DashboardClient';
+import { PortfolioPageClient } from '../dashboard/portfolio/_components/PortfolioPageClient';
+import { WishlistPageView } from '../dashboard/wishlist/_components/WishlistPageView';
 
 function getRouteInfo() {
     if (typeof window === 'undefined') {
         return { type: 'generic' as const, id: null };
     }
-    
+
     const path = window.location.pathname;
 
-    // /dashboard routing
+    // /dashboard sub-routes
+    if (path === '/dashboard/portfolio') return { type: 'dashboardPortfolio' as const, id: null };
+    if (path === '/dashboard/wishlist') return { type: 'dashboardWishlist' as const, id: null };
     if (path === '/dashboard') return { type: 'dashboard' as const, id: null };
 
-    // /cards routing 
+    // /cards routing
     if (path.startsWith('/cards/') && path.length > 7) {
         const id = path.split('/')[2];
         if (id) return { type: 'card' as const, id };
@@ -34,16 +39,40 @@ function getRouteInfo() {
     return { type: 'generic' as const, id: null };
 }
 
+function OfflineDashboardShell({ children }: { children: React.ReactNode }) {
+    return (
+        <div className='mx-auto mb-16 flex min-h-screen w-full flex-col p-4 text-foreground lg:p-8'>
+            <DashboardSubNav />
+            <div className='mt-6 flex-grow'>{children}</div>
+        </div>
+    );
+}
 
 export default function OfflineFallback() {
     const { type, id } = getRouteInfo();
 
-    // Dashboard page
+    // Dashboard routes
     if (type === 'dashboard') {
         return (
-            <div className="flex min-h-screen flex-col">
+            <OfflineDashboardShell>
                 <DashboardClient />
-            </div>
+            </OfflineDashboardShell>
+        );
+    }
+
+    if (type === 'dashboardPortfolio') {
+        return (
+            <OfflineDashboardShell>
+                <PortfolioPageClient />
+            </OfflineDashboardShell>
+        );
+    }
+
+    if (type === 'dashboardWishlist') {
+        return (
+            <OfflineDashboardShell>
+                <WishlistPageView />
+            </OfflineDashboardShell>
         );
     }
 
@@ -54,7 +83,7 @@ export default function OfflineFallback() {
 
     if (type === 'cardGrid') {
         return (
-            <div className="flex flex-col min-h-screen">
+            <div className='flex min-h-screen flex-col'>
                 <CardPageView />
             </div>
         );
@@ -69,12 +98,12 @@ export default function OfflineFallback() {
     }
 
     return (
-        <main className="flex min-h-[50vh] flex-col items-center justify-center p-4 text-center">
-            <WifiOff className="h-12 w-12 text-muted-foreground mb-4" />
-            <h1 className="text-4xl font-bold tracking-tight">You are offline.</h1>
-            <p className="mt-4 max-w-md text-muted-foreground">
-                CardLedger is running in local-first mode.
-                You can still browse your collection and view downloaded cards.
+        <main className='flex min-h-[50vh] flex-col items-center justify-center p-4 text-center'>
+            <WifiOff className='mb-4 h-12 w-12 text-muted-foreground' />
+            <h1 className='text-4xl font-bold tracking-tight'>You are offline.</h1>
+            <p className='mt-4 max-w-md text-muted-foreground'>
+                CardLedger is running in local-first mode. You can still browse your collection and
+                view downloaded cards.
             </p>
         </main>
     );

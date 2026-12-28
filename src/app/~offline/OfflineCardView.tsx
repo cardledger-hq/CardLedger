@@ -3,6 +3,7 @@
 import { useCardStore } from '@/src/lib/store/cardStore';
 import { useMarketStore } from '@/src/lib/store/marketStore'; 
 import { CardImageDisplay } from '../cards/[cardId]/CardImageDisplay';
+import { CardDetailActions } from '@/src/components/cards/CardDetailActions';
 import { PriceHistoryChart } from '@/src/components/cards/PriceHistoryChart';
 import { AlertTriangle, WifiOff, TrendingUp, ChevronRight } from 'lucide-react';
 import { FormattedText } from '@/src/components/cards/FormattedText';
@@ -94,10 +95,10 @@ export function OfflineCardView({ cardId }: { cardId: string }) {
     const mappedRules = card.ru.map(idx => rules[idx]);
 
     return (
-        <main className='container mx-auto max-w-6xl p-4 sm:p-6 lg:p-8'>
+        <main className='container mx-auto max-w-6xl px-4 pb-8 pt-4 sm:px-6 lg:px-8'>
             
             {/* Breadcrumbs Links */}
-            <nav className='mb-6 flex items-center space-x-2 text-sm text-muted-foreground'>
+            <nav className='mb-3 flex items-center space-x-2 text-sm text-muted-foreground'>
                 <Link href='/sets' className='hover:underline'>
                     Sets
                 </Link>
@@ -110,12 +111,24 @@ export function OfflineCardView({ cardId }: { cardId: string }) {
                 </Link>
             </nav>
 
-            <div className='grid grid-cols-1 gap-8 md:grid-cols-3 lg:gap-12'>
+            <div className='grid grid-cols-1 gap-6 md:grid-cols-3 lg:gap-10'>
                 {/* --- LEFT COLUMN --- */}
                 <div className='md:col-span-1'>
-                    <div className='md:sticky md:top-20 flex flex-col gap-4'>
+                    <div className='flex flex-col gap-3 md:sticky md:top-16 md:mx-auto md:max-w-[296px]'>
                         <CardImageDisplay img={`cards/${cardId}`} name={names[card.n]} id={cardId} />
-                        
+
+                        <CardDetailActions
+                            cardId={cardId}
+                            cardName={names[card.n]}
+                            initialPrice={cardMarketData ? offlinePrice : null}
+                            capabilities={{
+                                hasNormal: card.hasNormal,
+                                hasHolo: card.hasHolo,
+                                hasReverse: card.hasReverse,
+                                hasFirstEdition: card.hasFirstEdition
+                            }}
+                        />
+
                         {/* Desktop PriceHero Parity */}
                         <div className='hidden md:block px-2'> 
                             <div className="flex flex-col gap-1">

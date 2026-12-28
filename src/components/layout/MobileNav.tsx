@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { HeaderSearchBar } from '../search/HeaderSearchBar';
-import { Menu, X } from 'lucide-react';
+import { LogOut, Menu, X } from 'lucide-react';
 import { Button } from '../ui/button';
 import {
     Sheet,
@@ -20,43 +20,55 @@ import { navItems } from './Header';
 import { ThemeToggle } from './ThemeToggle';
 import { CurrencyToggle } from './CurrencyToggle';
 import { Avatar, AvatarFallback, AvatarImage } from '@/src/components/ui/avatar';
-import { LogOut } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { useAuthSession } from '@/src/providers/SessionProvider';
-import { authClient } from '@/src/lib/auth-client';
+import { useWishlistStore } from '@/src/lib/store/wishlistStore';
+import { signOutAndClearLocalData } from '@/src/lib/logoutCleanup';
 
 const NavLink = ({
     href,
     label,
-    onClick
+    onClick,
+    exact = false,
+    badge,
+    indented = false
 }: {
     href: string;
     label: string;
     onClick: () => void;
+    exact?: boolean;
+    badge?: number;
+    indented?: boolean;
 }) => {
     const pathname = usePathname();
     const basePath = href.split('?')[0];
-    const isActive = basePath === '/' 
-        ? pathname === '/' 
-        : pathname.startsWith(basePath);
+    const isActive =
+        exact || basePath === '/'
+            ? pathname === basePath
+            : pathname === basePath || pathname.startsWith(`${basePath}/`);
 
     return (
         <Link
             href={href}
-            className={`text-xl transition-colors hover:text-slate-300 ${
-                isActive ? 'font-semibold text-accent-foreground' : 'text-muted-foreground'
-            } hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground`}
+            className={`flex items-center justify-between rounded-md transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground ${
+                indented ? 'pl-4 text-base' : 'text-xl'
+            } ${isActive ? 'font-semibold text-accent-foreground' : 'text-muted-foreground'}`}
             onClick={onClick}
         >
-            {label}
+            <span>{label}</span>
+            {badge !== undefined && badge > 0 && (
+                <span className='rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground'>
+                    {badge}
+                </span>
+            )}
         </Link>
     );
 };
 
 export function MobileNav() {
-    const router = useRouter();
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const { data: session, isPending } = useAuthSession();
+    const wishlistCount = useWishlistStore((s) => s.items.length);
+    const isSignedIn = !isPending && Boolean(session?.user);
 
     return (
         <div className='md:hidden'>
@@ -94,14 +106,33 @@ export function MobileNav() {
                         />
                     </div>
 
-                    <div className='mt-4 flex flex-grow flex-col gap-6 p-8'>
+                    <div className='mt-2 flex flex-grow flex-col gap-5 overflow-y-auto px-8 py-4'>
                         {navItems.map((item) => (
-                            <NavLink
-                                key={item.href}
-                                href={item.href}
-                                label={item.label}
-                                onClick={() => setIsMenuOpen(false)}
-                            />
+                            <div key={item.href} className='flex flex-col gap-3'>
+                                <NavLink
+                                    href={item.href}
+                                    label={item.label}
+                                    exact={item.href === '/dashboard'}
+                                    onClick={() => setIsMenuOpen(false)}
+                                />
+                                {item.href === '/dashboard' && isSignedIn && (
+                                    <div className='flex flex-col gap-2.5 border-l border-border pl-2'>
+                                        <NavLink
+                                            href='/dashboard/portfolio'
+                                            label='Portfolio'
+                                            indented
+                                            onClick={() => setIsMenuOpen(false)}
+                                        />
+                                        <NavLink
+                                            href='/dashboard/wishlist'
+                                            label='Wishlist'
+                                            indented
+                                            badge={wishlistCount}
+                                            onClick={() => setIsMenuOpen(false)}
+                                        />
+                                    </div>
+                                )}
+                            </div>
                         ))}
                     </div>
                     <SheetFooter className='mt-auto flex flex-col gap-4 border-t border-border bg-muted/20 p-6 sm:justify-start'>
@@ -139,11 +170,9 @@ export function MobileNav() {
                                     size='sm'
                                     className='h-9 flex-grow'
                                     onClick={async () => {
-                                        const result = await authClient.signOut();
-                                        if (!result?.error) {
-                                            window.location.href = '/';
-                                        }
+                                        await signOutAndClearLocalData();
                                         setIsMenuOpen(false);
+                                        window.location.href = '/';
                                     }}
                                 >
                                     <LogOut className='h-4 w-4' />

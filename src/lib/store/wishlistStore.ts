@@ -512,7 +512,7 @@ export const useWishlistStore = create<WishlistStoreState>()(
                     });
                 }
 
-                if ((state.items?.length ?? 0) > 0) {
+                if (state.lastSynced !== null || (state.items?.length ?? 0) > 0) {
                     useWishlistStore.setState({ status: 'ready_from_cache' });
                 }
             }

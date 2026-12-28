@@ -389,6 +389,11 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     cleanUpdates.customMarketValue = null;
                 }
 
+                // Switching availability back to Personal Collection clears askingPrice atomically
+                if (cleanUpdates.tradeStatus === TradeStatus.NONE) {
+                    cleanUpdates.askingPrice = null;
+                }
+
                 // Switching tradeStatus back to NONE clears askingPrice atomically
                 if (cleanUpdates.tradeStatus === TradeStatus.NONE) {
                     cleanUpdates.askingPrice = null;
@@ -733,7 +738,10 @@ export const useCollectionStore = create<CollectionStoreState>()(
                         });
                     }
 
-                    if (state.entries && state.entries.length > 0) {
+                    if (
+                        state.lastSynced !== null ||
+                        (state.entries && state.entries.length > 0)
+                    ) {
                         useCollectionStore.setState({ status: 'ready_from_cache' });
                     }
 

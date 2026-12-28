@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { PortfolioChart } from '@/src/components/portfolio/PortfolioChart';
 import { CollectionManagerModal } from '@/src/components/portfolio/CollectionManagerModal';
 import { PortfolioChartPoint } from '@/src/services/portfolioService';
-import { CardCondition, CardVariant, GradingCompany } from '@/prisma/generated/enums';
+import { CardCondition, CardVariant, GradingCompany, TradeStatus } from '@/prisma/generated/enums';
 import { DataTable } from './DataTable';
 import { createPortfolioColumns, PortfolioRow } from './Columns';
 import { Wallet, TrendingUp, TrendingDown, CircleDollarSign, Info } from 'lucide-react';
@@ -23,6 +23,8 @@ interface PortfolioEntry {
     grade?: string | null;
     certNumber?: string | null;
     customMarketValue?: number | null;
+    tradeStatus?: TradeStatus;
+    askingPrice?: number | null;
     card: {
         name: string;
         number?: string;
@@ -56,7 +58,7 @@ function formatVariant(variant: string) {
     return variant;
 }
 
-function SummaryCard({
+function SummaryMetric({
     label,
     value,
     isCurrency,
@@ -83,20 +85,25 @@ function SummaryCard({
 
     return (
         <div
-            className='min-w-[240px] rounded-xl border border-border bg-card p-6 shadow-sm'
+            className='flex flex-col justify-center gap-1 p-4 sm:p-5'
             tabIndex={0}
             role='region'
-            aria-label={`${label}: ${formatted}`}
+            aria-label={`${label}: ${sign}${formatted}${suffix}`}
         >
-            <div className={`mb-2 flex items-center gap-2 text-sm font-medium ${iconClass}`}>
-                {Icon && <Icon className='h-4 w-4' />}
+            <div className={`flex items-center gap-1.5 text-xs font-medium ${iconClass}`}>
+                {Icon && <Icon className='h-3.5 w-3.5' />}
                 <span className='text-muted-foreground'>{label}</span>
             </div>
 
-            <div className={`text-2xl font-bold ${colorClass}`} aria-hidden='true'>
-                <span className='mr-1 text-lg'>{sign}</span>
-                {formatted}
-                {suffix}
+            <div
+                className={`flex items-baseline text-2xl font-bold tabular-nums ${colorClass}`}
+                aria-hidden='true'
+            >
+                {sign && <span className='mr-1 text-base'>{sign.trim()}</span>}
+                <span>
+                    {formatted}
+                    {suffix}
+                </span>
             </div>
         </div>
     );
@@ -163,6 +170,8 @@ export function PortfolioView({ history, entries }: PortfolioViewProps) {
                     grade,
                     certNumber,
                     conditionLabel,
+                    tradeStatus: entry.tradeStatus ?? TradeStatus.NONE,
+                    askingPrice: entry.askingPrice ?? null,
                     purchasedAt: createdDate.toLocaleDateString(),
                     purchasedAtMs: createdDate.getTime(),
                     purchasePrice: cost,
@@ -189,12 +198,15 @@ export function PortfolioView({ history, entries }: PortfolioViewProps) {
     const TrendIcon = profitPercent >= 0 ? TrendingUp : TrendingDown;
 
     return (
-        <div className='space-y-8'>
-            {/* Summary Cards */}
+        <div className='space-y-6'>
+            {/* Unified 3-column summary strip (matches Wishlist summary scale) */}
             <div className='space-y-2'>
-                <div className='flex gap-4 overflow-x-auto pb-2 md:grid md:grid-cols-3 md:pb-0'>
-                    <SummaryCard label='Total Value' value={totalValue} isCurrency icon={Wallet} />
-                    <SummaryCard
+                <section
+                    aria-label='Portfolio summary'
+                    className='grid grid-cols-1 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0'
+                >
+                    <SummaryMetric label='Total Value' value={totalValue} isCurrency icon={Wallet} />
+                    <SummaryMetric
                         label='Total Profit'
                         value={totalProfit}
                         isCurrency
@@ -202,7 +214,7 @@ export function PortfolioView({ history, entries }: PortfolioViewProps) {
                         showSign
                         icon={CircleDollarSign}
                     />
-                    <SummaryCard
+                    <SummaryMetric
                         label='All-Time Return'
                         value={profitPercent}
                         suffix='%'
@@ -210,7 +222,7 @@ export function PortfolioView({ history, entries }: PortfolioViewProps) {
                         showSign
                         icon={TrendIcon}
                     />
-                </div>
+                </section>
                 {unpricedCount > 0 && (
                     <p className='flex items-center gap-1.5 text-xs text-muted-foreground'>
                         <Info className='h-3.5 w-3.5 shrink-0' />

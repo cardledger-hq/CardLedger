@@ -9,14 +9,11 @@ import {
 } from '@/src/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/src/components/ui/avatar';
 import { Button } from '@/src/components/ui/button';
-import { LayoutDashboard, LogOut } from 'lucide-react';
-import { authClient } from '@/src/lib/auth-client';
+import { Bookmark, LayoutGrid, LineChart, LogOut } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useAuthSession } from '@/src/providers/SessionProvider';
-import { useCollectionStore } from '@/src/lib/store/collectionStore';
-import { useBinderStore } from '@/src/lib/store/binderStore';
 import { useWishlistStore } from '@/src/lib/store/wishlistStore';
+import { signOutAndClearLocalData } from '@/src/lib/logoutCleanup';
 
 interface UserNavProps {
     user: {
@@ -26,14 +23,13 @@ interface UserNavProps {
     };
 }
 
-export function UserNav({ user: serverUser }: UserNavProps) {
-    const router = useRouter();
-    
+export function UserNav({ user: _serverUser }: UserNavProps) {
     const { data: sessionData } = useAuthSession();
+    const wishlistCount = useWishlistStore((s) => s.items.length);
     const activeUser = sessionData?.user;
 
     if (!activeUser) {
-        return null; 
+        return null;
     }
 
     return (
@@ -50,15 +46,44 @@ export function UserNav({ user: serverUser }: UserNavProps) {
                 <DropdownMenuLabel className='font-normal'>
                     <div className='flex flex-col space-y-1'>
                         <p className='text-sm font-medium leading-none'>{activeUser.name}</p>
-                        <p className='text-xs leading-none text-muted-foreground'>{activeUser.email}</p>
+                        <p className='text-xs leading-none text-muted-foreground'>
+                            {activeUser.email}
+                        </p>
                     </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
 
                 <DropdownMenuItem asChild>
                     <Link href='/dashboard' className='flex w-full cursor-pointer items-center'>
-                        <LayoutDashboard className='mr-2 h-4 w-4' />
-                        <span>Dashboard</span>
+                        <LayoutGrid className='mr-2 h-4 w-4' />
+                        <span>Collection</span>
+                    </Link>
+                </DropdownMenuItem>
+
+                <DropdownMenuItem asChild>
+                    <Link
+                        href='/dashboard/portfolio'
+                        className='flex w-full cursor-pointer items-center'
+                    >
+                        <LineChart className='mr-2 h-4 w-4' />
+                        <span>Portfolio</span>
+                    </Link>
+                </DropdownMenuItem>
+
+                <DropdownMenuItem asChild>
+                    <Link
+                        href='/dashboard/wishlist'
+                        className='flex w-full cursor-pointer items-center justify-between'
+                    >
+                        <span className='flex items-center'>
+                            <Bookmark className='mr-2 h-4 w-4' />
+                            <span>Wishlist</span>
+                        </span>
+                        {wishlistCount > 0 && (
+                            <span className='rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground'>
+                                {wishlistCount}
+                            </span>
+                        )}
                     </Link>
                 </DropdownMenuItem>
 
@@ -67,24 +92,8 @@ export function UserNav({ user: serverUser }: UserNavProps) {
                 <DropdownMenuItem
                     className='cursor-pointer text-red-600 focus:text-red-600'
                     onSelect={async (e) => {
-                        e.preventDefault(); 
-                        
-                        await authClient.signOut();
-                        
-                        if (typeof window !== 'undefined' && 'caches' in window) {
-                            try {
-                                const cacheKeys = await caches.keys();
-                                await Promise.all(cacheKeys.map(key => caches.delete(key)));
-                                console.log('Cleared SW cache for logout');
-                            } catch (err) {
-                                console.error('Failed to clear cache', err);
-                            }
-                        }
-                        // Clear all user-scoped IndexedDB stores on logout
-                        useCollectionStore.getState().clearStore();
-                        useBinderStore.getState().clearStore();
-                        useWishlistStore.getState().clearStore();
-                        
+                        e.preventDefault();
+                        await signOutAndClearLocalData();
                         window.location.href = '/';
                     }}
                 >

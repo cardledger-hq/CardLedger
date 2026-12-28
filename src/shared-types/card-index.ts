@@ -26,6 +26,7 @@ export type FilterOptions = {
     weaknesses: FilterOptionObject[] | string[];
     resistances: FilterOptionObject[] | string[];
     conditions?: FilterOptionObject[];
+    availabilities?: FilterOptionObject[];
 };
 
 export type SetPageProps = {

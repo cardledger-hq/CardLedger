@@ -58,12 +58,12 @@ export function PriceHero({
     const { diff, percent } = trend;
 
     return (
-        <div className='flex flex-col gap-1'>
-            <span className='text-xs font-bold uppercase tracking-widest text-muted-foreground'>
+        <div className='flex flex-col gap-0.5'>
+            <span className='text-[11px] font-semibold uppercase tracking-wider text-muted-foreground'>
                 Current Market Price
             </span>
             <div className='flex items-baseline gap-2'>
-                <span className='text-3xl font-bold tracking-tight' suppressHydrationWarning>
+                <span className='text-2xl font-bold tracking-tight tabular-nums' suppressHydrationWarning>
                     {price > 0 ? formatPrice(price) : 'N/A'}
                 </span>
             {diff !== 0 && price > 0 && (
@@ -77,7 +77,7 @@ export function PriceHero({
             href={tcgPlayerUrl}
             target="_blank"
             rel="noopener noreferrer nofollow"
-            className="inline-flex items-center gap-1.5 mt-1 text-xs font-semibold text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline-offset-2 hover:underline transition-colors w-fit"
+            className="inline-flex items-center gap-1.5 mt-0.5 text-xs font-semibold text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline-offset-2 hover:underline transition-colors w-fit"
         >
             Buy on TCGplayer
             <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
