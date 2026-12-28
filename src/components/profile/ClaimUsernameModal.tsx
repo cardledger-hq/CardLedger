@@ -151,23 +151,23 @@ export function ClaimUsernameModal({
                                     <Check className='h-4 w-4 text-emerald-500' />
                                 )}
                                 {!checking && effectiveAvailable === false && (
-                                    <X className='h-4 w-4 text-destructive' />
+                                    <X className='h-4 w-4 text-red-600 dark:text-red-400' />
                                 )}
                             </div>
                         </div>
 
                         {validation && !validation.ok && (
-                            <p className='text-xs text-destructive'>{validation.error}</p>
+                            <p className='text-xs text-red-600 dark:text-red-400'>{validation.error}</p>
                         )}
                         {validation?.ok && !checking && checkError && (
-                            <p className='text-xs text-destructive'>{checkError}</p>
+                            <p className='text-xs text-red-600 dark:text-red-400'>{checkError}</p>
                         )}
                         {validation?.ok && !checking && effectiveAvailable === true && (
                             <p className='text-xs text-emerald-600 dark:text-emerald-400'>
                                 cardledger.io/u/{validation.normalized} is available
                             </p>
                         )}
-                        {submitError && <p className='text-xs text-destructive'>{submitError}</p>}
+                        {submitError && <p className='text-xs text-red-600 dark:text-red-400'>{submitError}</p>}
                         <p className='text-[11px] text-muted-foreground'>
                             3–20 characters: letters, numbers, underscores, and hyphens.
                         </p>

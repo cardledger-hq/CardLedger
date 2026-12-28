@@ -167,60 +167,7 @@ export function ProfileOverviewView({ data }: { data: PublicProfileFull }) {
                         </section>
                     )}
 
-                    {/* 2. Public Binders Shelf */}
-                    {(data.binders.length > 0 || data.isOwner) && (
-                        <section aria-label='Public binders preview' className='space-y-3'>
-                            <div className='flex items-center justify-between gap-2 border-b border-border/70 pb-2'>
-                                <h2 className='text-sm font-semibold uppercase tracking-wider text-muted-foreground'>
-                                    Public Binders{' '}
-                                    <span className='tabular-nums text-foreground'>
-                                        ({data.binders.length})
-                                    </span>
-                                </h2>
-                                <div className='flex items-center gap-3'>
-                                    {data.isOwner && (
-                                        <Link
-                                            href='/dashboard/binders'
-                                            className='text-xs font-medium text-muted-foreground hover:text-primary hover:underline'
-                                        >
-                                            Manage binders
-                                        </Link>
-                                    )}
-                                    {data.binders.length > 0 && (
-                                        <Link
-                                            href={`${baseHref}/binders`}
-                                            className='inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline'
-                                        >
-                                            See all
-                                            <ArrowRight className='h-3 w-3' aria-hidden='true' />
-                                        </Link>
-                                    )}
-                                </div>
-                            </div>
-                            {previewBinders.length === 0 ? (
-                                <div className='flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-card/40 px-4 py-8 text-center text-xs text-muted-foreground'>
-                                    <p>No public binders yet.</p>
-                                    {data.isOwner && (
-                                        <Button asChild variant='outline' size='sm'>
-                                            <Link href='/dashboard/binders'>Manage binders</Link>
-                                        </Button>
-                                    )}
-                                </div>
-                            ) : (
-                                <div className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
-                                    {previewBinders.map((binder) => (
-                                        <PublicBinderPreviewCard
-                                            key={binder.id}
-                                            binder={binder}
-                                            isOwner={data.isOwner}
-                                        />
-                                    ))}
-                                </div>
-                            )}
-                        </section>
-                    )}
-
-                    {/* 3. For Trade / Sale Thumbnail Shelf */}
+                    {/* 2. For Trade / Sale Thumbnail Shelf */}
                     {showTradeTab && (data.tradeItems.length > 0 || data.isOwner) && (
                         <section aria-label='For trade or sale preview' className='space-y-3'>
                             <div className='flex items-center justify-between gap-2 border-b border-border/70 pb-2'>
@@ -270,6 +217,49 @@ export function ProfileOverviewView({ data }: { data: PublicProfileFull }) {
                                             grade={item.grade}
                                             density='compact'
                                             sizes='180px'
+                                        />
+                                    ))}
+                                </div>
+                            )}
+                        </section>
+                    )}
+
+                    {/* 3. Public Binders Shelf */}
+                    {(data.binders.length > 0 || data.isOwner) && (
+                        <section aria-label='Public binders preview' className='space-y-3'>
+                            <div className='flex items-center justify-between gap-2 border-b border-border/70 pb-2'>
+                                <h2 className='text-sm font-semibold uppercase tracking-wider text-muted-foreground'>
+                                    Public Binders{' '}
+                                    <span className='tabular-nums text-foreground'>
+                                        ({data.binders.length})
+                                    </span>
+                                </h2>
+                                {data.binders.length > 0 && (
+                                    <Link
+                                        href={`${baseHref}/binders`}
+                                        className='inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline'
+                                    >
+                                        See all
+                                        <ArrowRight className='h-3 w-3' aria-hidden='true' />
+                                    </Link>
+                                )}
+                            </div>
+                            {previewBinders.length === 0 ? (
+                                <div className='flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-card/40 px-4 py-8 text-center text-xs text-muted-foreground'>
+                                    <p>No public binders yet.</p>
+                                    {data.isOwner && (
+                                        <Button asChild variant='outline' size='sm'>
+                                            <Link href='/dashboard/binders'>Manage binders</Link>
+                                        </Button>
+                                    )}
+                                </div>
+                            ) : (
+                                <div className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
+                                    {previewBinders.map((binder) => (
+                                        <PublicBinderPreviewCard
+                                            key={binder.id}
+                                            binder={binder}
+                                            isOwner={data.isOwner}
                                         />
                                     ))}
                                 </div>

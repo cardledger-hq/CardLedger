@@ -146,6 +146,7 @@ describe('binder slug helpers', () => {
         expect(slugifyBinderName('Wishlist')).toBe('wishlist-binder');
         expect(slugifyBinderName('Trade')).toBe('trade-binder');
         expect(slugifyBinderName('Following')).toBe('following-binder');
+        expect(slugifyBinderName('Activity')).toBe('activity-binder');
         expect(slugifyBinderName('   !!!   ')).toBe('binder');
     });
 
@@ -156,6 +157,7 @@ describe('binder slug helpers', () => {
         expect(isValidCustomSlug('portfolio')).toBe(false);
         expect(isValidCustomSlug('following')).toBe(false);
         expect(isValidCustomSlug('followers')).toBe(false);
+        expect(isValidCustomSlug('activity')).toBe(false);
         expect(isValidCustomSlug('Invalid_Slug')).toBe(false);
 
         expect(resolveUniqueBinderSlug('Trade Binder', [])).toBe('trade-binder');

@@ -1,8 +1,20 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Award, Layers, LayoutGrid, Lock, TrendingDown, TrendingUp } from 'lucide-react';
+import {
+    ArrowRight,
+    Award,
+    Layers,
+    LayoutGrid,
+    Lock,
+    TrendingDown,
+    TrendingUp
+} from 'lucide-react';
+import { format } from 'date-fns';
 import type { PublicPortfolioData } from '@/src/services/profileService';
+import type { PublicPortfolioChartPoint } from '@/src/services/portfolioService';
+import { PortfolioSparkline } from '@/src/components/portfolio/PortfolioSparkline';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 
 export interface CollectionBreakdownCardProps {
@@ -12,9 +24,17 @@ export interface CollectionBreakdownCardProps {
     portfolioHref: string;
 }
 
+function formatHoverDate(dateStr: string): string {
+    const parsed = /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
+        ? new Date(`${dateStr}T12:00:00Z`)
+        : new Date(dateStr);
+    if (Number.isNaN(parsed.getTime())) return dateStr;
+    return format(parsed, 'MMM d, yyyy');
+}
+
 /**
- * Compact right-sidebar Collection Breakdown card replacing the squeezed
- * sparkline chart. Keeps detailed charts & holdings inside the Portfolio tab.
+ * Compact right-sidebar Portfolio Sparkline + Collection Breakdown card.
+ * Keeps interactive full Chart.js charts & holdings inside `/portfolio`.
  */
 export function CollectionBreakdownCard({
     portfolio,
@@ -23,10 +43,24 @@ export function CollectionBreakdownCard({
     portfolioHref
 }: CollectionBreakdownCardProps) {
     const formatPrice = useFormatPrice();
+    const [hoveredPoint, setHoveredPoint] = useState<PublicPortfolioChartPoint | null>(null);
 
     const showProfit = portfolio.showCostBasis && typeof portfolio.totalProfit === 'number';
     const totalProfit = portfolio.totalProfit ?? 0;
     const profitPercent = portfolio.profitPercent ?? 0;
+
+    // In market-value-only mode, derive delta strictly from market value range
+    // so cost basis can never be inferred.
+    const firstPrice = portfolio.history[0]?.price ?? null;
+    const lastPrice = portfolio.history[portfolio.history.length - 1]?.price ?? null;
+    const showRangeDelta =
+        !showProfit &&
+        portfolio.history.length >= 2 &&
+        firstPrice !== null &&
+        lastPrice !== null &&
+        firstPrice > 0;
+    const rangeDelta = showRangeDelta ? lastPrice - firstPrice : 0;
+    const rangeDeltaPct = showRangeDelta ? (rangeDelta / firstPrice) * 100 : 0;
 
     return (
         <section
@@ -38,87 +72,111 @@ export function CollectionBreakdownCard({
                     {isPrivate && (
                         <Lock className='h-3.5 w-3.5 text-muted-foreground' aria-hidden='true' />
                     )}
-                    <h2 className='text-sm font-semibold text-foreground'>Collection</h2>
+                    <h2 className='text-sm font-semibold text-foreground'>Portfolio</h2>
                 </div>
                 <Link
-                    href={collectionHref}
+                    href={portfolioHref}
                     className='inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline'
                 >
-                    Browse
+                    View Portfolio
                     <ArrowRight className='h-3 w-3' aria-hidden='true' />
                 </Link>
             </div>
 
-            <div className='grid grid-cols-2 gap-2.5'>
-                <div className='rounded-lg border border-border/70 bg-muted/25 p-2.5'>
-                    <div className='flex items-center gap-1 text-[11px] text-muted-foreground'>
+            <div className='space-y-2'>
+                <div className='min-w-0'>
+                    <p className='text-[11px] text-muted-foreground'>
+                        {hoveredPoint ? formatHoverDate(hoveredPoint.date) : 'Market Value'}
+                    </p>
+                    <div className='flex flex-wrap items-baseline gap-x-2 gap-y-0.5'>
+                        <p className='text-xl font-bold tabular-nums text-foreground'>
+                            {formatPrice(hoveredPoint ? hoveredPoint.price : portfolio.totalMarketValue)}
+                        </p>
+                        {!hoveredPoint && showProfit && (
+                            <p
+                                className={`inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums ${
+                                    totalProfit >= 0 ? 'text-trend-up' : 'text-trend-down'
+                                }`}
+                            >
+                                {totalProfit >= 0 ? (
+                                    <TrendingUp className='h-3 w-3' aria-hidden='true' />
+                                ) : (
+                                    <TrendingDown className='h-3 w-3' aria-hidden='true' />
+                                )}
+                                <span>
+                                    {totalProfit >= 0 ? '+' : '−'}
+                                    {formatPrice(Math.abs(totalProfit))} (
+                                    {Math.abs(profitPercent).toFixed(1)}%)
+                                </span>
+                            </p>
+                        )}
+                        {!hoveredPoint && showRangeDelta && (
+                            <span
+                                className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                                    rangeDelta >= 0 ? 'badge-trend-up' : 'badge-trend-down'
+                                }`}
+                            >
+                                {rangeDelta >= 0 ? '+' : '−'}
+                                {Math.abs(rangeDeltaPct).toFixed(1)}%
+                            </span>
+                        )}
+                    </div>
+                </div>
+
+                <PortfolioSparkline
+                    history={portfolio.history}
+                    showCostBasis={portfolio.showCostBasis}
+                    height={84}
+                    onHoverPoint={setHoveredPoint}
+                />
+            </div>
+
+            <div className='grid grid-cols-2 gap-2 border-t border-border/70 pt-3'>
+                <div className='rounded-lg border border-border/70 bg-muted/25 p-2'>
+                    <div className='flex items-center gap-1 text-[10px] text-muted-foreground'>
                         <Layers className='h-3 w-3' aria-hidden='true' />
                         <span>Total Cards</span>
                     </div>
-                    <p className='mt-0.5 text-lg font-bold tabular-nums text-foreground'>
+                    <p className='mt-0.5 text-base font-bold tabular-nums text-foreground'>
                         {portfolio.totalCards.toLocaleString()}
                     </p>
                 </div>
 
-                <div className='rounded-lg border border-border/70 bg-muted/25 p-2.5'>
-                    <div className='flex items-center gap-1 text-[11px] text-muted-foreground'>
+                <div className='rounded-lg border border-border/70 bg-muted/25 p-2'>
+                    <div className='flex items-center gap-1 text-[10px] text-muted-foreground'>
                         <LayoutGrid className='h-3 w-3' aria-hidden='true' />
                         <span>Unique Sets</span>
                     </div>
-                    <p className='mt-0.5 text-lg font-bold tabular-nums text-foreground'>
+                    <p className='mt-0.5 text-base font-bold tabular-nums text-foreground'>
                         {portfolio.uniqueSetCount.toLocaleString()}
                     </p>
                 </div>
 
-                <div className='rounded-lg border border-border/70 bg-muted/25 p-2.5'>
-                    <p className='text-[11px] text-muted-foreground'>Raw NM</p>
-                    <p className='mt-0.5 text-lg font-bold tabular-nums text-foreground'>
+                <div className='rounded-lg border border-border/70 bg-muted/25 p-2'>
+                    <p className='text-[10px] text-muted-foreground'>Raw NM</p>
+                    <p className='mt-0.5 text-base font-bold tabular-nums text-foreground'>
                         {portfolio.rawCount.toLocaleString()}
                     </p>
                 </div>
 
-                <div className='rounded-lg border border-border/70 bg-muted/25 p-2.5'>
-                    <div className='flex items-center gap-1 text-[11px] text-muted-foreground'>
+                <div className='rounded-lg border border-border/70 bg-muted/25 p-2'>
+                    <div className='flex items-center gap-1 text-[10px] text-muted-foreground'>
                         <Award className='h-3 w-3' aria-hidden='true' />
                         <span>Graded Slabs</span>
                     </div>
-                    <p className='mt-0.5 text-lg font-bold tabular-nums text-foreground'>
+                    <p className='mt-0.5 text-base font-bold tabular-nums text-foreground'>
                         {portfolio.gradedCount.toLocaleString()}
                     </p>
                 </div>
             </div>
 
-            <div className='flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3'>
-                <div className='min-w-0'>
-                    <p className='text-[11px] text-muted-foreground'>Market Value</p>
-                    <p className='text-base font-bold tabular-nums text-foreground'>
-                        {formatPrice(portfolio.totalMarketValue)}
-                    </p>
-                    {showProfit && (
-                        <p
-                            className={`inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums ${
-                                totalProfit >= 0 ? 'text-trend-up' : 'text-trend-down'
-                            }`}
-                        >
-                            {totalProfit >= 0 ? (
-                                <TrendingUp className='h-3 w-3' aria-hidden='true' />
-                            ) : (
-                                <TrendingDown className='h-3 w-3' aria-hidden='true' />
-                            )}
-                            <span>
-                                {totalProfit >= 0 ? '+' : '−'}
-                                {formatPrice(Math.abs(totalProfit))} (
-                                {Math.abs(profitPercent).toFixed(1)}%)
-                            </span>
-                        </p>
-                    )}
-                </div>
-
+            <div className='flex items-center justify-between gap-2 border-t border-border/70 pt-2.5'>
+                <span className='text-xs font-semibold text-foreground'>Collection</span>
                 <Link
-                    href={portfolioHref}
-                    className='inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline'
+                    href={collectionHref}
+                    className='inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline'
                 >
-                    View Portfolio
+                    Browse
                     <ArrowRight className='h-3 w-3' aria-hidden='true' />
                 </Link>
             </div>

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, within, waitFor } from '@testing-library/react';
 import {
     BinderVisibility,
     CardCondition,
@@ -10,6 +10,12 @@ import {
     WishlistIntent
 } from '@/prisma/generated/enums';
 import { UserAvatar } from '../UserAvatar';
+import { ShowcaseEditor } from '../ShowcaseEditor';
+import { PortfolioSparkline } from '@/src/components/portfolio/PortfolioSparkline';
+import { TooltipProvider } from '@/src/components/ui/tooltip';
+import { useProfileStore } from '@/src/lib/store/profileStore';
+import { useCollectionStore } from '@/src/lib/store/collectionStore';
+import { useBinderStore } from '@/src/lib/store/binderStore';
 import { ProfileHeaderShell } from '@/src/app/u/[username]/_components/ProfileHeaderShell';
 import { ProfileOverviewView } from '@/src/app/u/[username]/_components/ProfileOverviewView';
 import { PublicCollectionTab } from '@/src/app/u/[username]/_components/PublicCollectionTab';
@@ -29,6 +35,10 @@ vi.mock('idb-keyval', () => ({
     get: vi.fn().mockResolvedValue(null),
     set: vi.fn().mockResolvedValue(undefined),
     del: vi.fn().mockResolvedValue(undefined)
+}));
+
+vi.mock('@/src/providers/OfflineProvider', () => ({
+    useIsOffline: () => false
 }));
 
 vi.mock('@/src/components/portfolio/PortfolioChart', () => ({
@@ -176,7 +186,10 @@ function makePublicProfile(overrides: Partial<PublicProfileFull> = {}): PublicPr
             rawCount: 1,
             gradedCount: 1,
             unpricedGradedCount: 0,
-            history: [{ date: '2026-01-01', price: 500 }],
+            history: [
+                { date: '2026-01-01', price: 420 },
+                { date: '2026-02-01', price: 500 }
+            ],
             holdings: [
                 {
                     id: 'ce_1',
@@ -225,7 +238,7 @@ describe('UserAvatar & Profile Subpage Components', () => {
         expect(img.style.transform).toContain('rotate(-10deg)');
     });
 
-    it('renders Twitter-style ProfileHeaderShell with integrated URL sub-nav inside the header card', () => {
+    it('renders compact Twitter-style ProfileHeaderShell without redundant middle stats bar', () => {
         const profile = makePublicProfile({
             isOwner: true,
             isProfilePublic: true,
@@ -254,17 +267,18 @@ describe('UserAvatar & Profile Subpage Components', () => {
         expect(within(nav).getByRole('link', { name: /Collection/i }).getAttribute('href')).toBe(
             '/u/misty/collection'
         );
+        expect(within(nav).getByRole('link', { name: /^Binders\s*1$/i }).getAttribute('href')).toBe(
+            '/u/misty/binders'
+        );
         expect(
-            within(nav).getByRole('link', { name: /Public Binders/i }).getAttribute('href')
-        ).toBe('/u/misty/binders');
-        expect(
-            within(nav).getByRole('link', { name: /For Trade \/ Sale/i }).getAttribute('href')
+            within(nav).getByRole('link', { name: /^Trade \/ Sale\s*2$/i }).getAttribute('href')
         ).toBe('/u/misty/trade');
 
         const wishlistLink = within(nav).getByRole('link', { name: /Wishlist/i });
         expect(wishlistLink.getAttribute('href')).toBe('/u/misty/wishlist');
         // Case-insensitive match on /u/Misty/wishlist highlights active link
         expect(wishlistLink.getAttribute('aria-current')).toBe('page');
+        expect(wishlistLink.className).toContain('text-xs');
         expect(wishlistLink.querySelector('svg')).toBeTruthy();
 
         expect(within(nav).getByRole('link', { name: /^Portfolio$/i }).getAttribute('href')).toBe(
@@ -273,10 +287,9 @@ describe('UserAvatar & Profile Subpage Components', () => {
 
         expect(screen.getByText(/Joined (Dec 2025|Jan 2026)/i)).toBeTruthy();
         expect(screen.getByText(/Manage:/i)).toBeTruthy();
-        // Stats row does not duplicate trade/wishlist counts inside the header stats block
-        const statsRow = screen.getByText(/graded slab/i).closest('div');
-        expect(statsRow?.textContent).not.toMatch(/for trade\/sale/i);
-        expect(statsRow?.textContent).not.toMatch(/\d+\s*wishlist/i);
+        // Redundant middle stats row removed from header card
+        expect(headerSection!.textContent).not.toMatch(/graded slab/i);
+        expect(headerSection!.textContent).not.toMatch(/public binder/i);
     });
 
     it('renders non-navigable binder previews for visitors and owner links for the owner', () => {
@@ -291,7 +304,7 @@ describe('UserAvatar & Profile Subpage Components', () => {
         expect(ownerLink.getAttribute('href')).toBe('/dashboard/binders/b_1');
     });
 
-    it('renders Letterboxd-style 2-column Overview with real Link navigation and larger clean Featured Binder', () => {
+    it('renders FT/FS above Public Binders, drops redundant Manage binders beside See all, and includes SVG sparkline', () => {
         const base = makePublicProfile({ isOwner: true });
         const profile = makePublicProfile({
             isOwner: true,
@@ -309,27 +322,31 @@ describe('UserAvatar & Profile Subpage Components', () => {
 
         render(<ProfileOverviewView data={profile} />);
 
-        expect(screen.getByLabelText(/Collector showcase/i)).toBeTruthy();
-        expect(screen.getByRole('button', { name: /Edit showcase/i })).toBeTruthy();
-
+        const tradeSection = screen.getByLabelText(/For trade or sale preview/i);
         const bindersSection = screen.getByLabelText(/Public binders preview/i);
+        const wishlistSection = screen.getByLabelText(/Wishlist preview/i);
+
+        // For Trade / Sale appears before Public Binders in DOM order
         expect(
-            within(bindersSection).getByRole('link', { name: /Manage binders/i }).getAttribute('href')
-        ).toBe('/dashboard/binders');
+            tradeSection.compareDocumentPosition(bindersSection) &
+                Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy();
+
+        // Public Binders shelf header omits redundant "Manage binders" link when binders exist
+        expect(
+            within(bindersSection).queryByRole('link', { name: /Manage binders/i })
+        ).toBeNull();
         expect(
             within(bindersSection).getByRole('link', { name: /See all/i }).getAttribute('href')
         ).toBe('/u/misty/binders');
-
-        const tradeSection = screen.getByLabelText(/For trade or sale preview/i);
         expect(
             within(tradeSection).getByRole('link', { name: /See all/i }).getAttribute('href')
         ).toBe('/u/misty/trade');
-
-        const wishlistSection = screen.getByLabelText(/Wishlist preview/i);
         expect(
             within(wishlistSection).getByRole('link', { name: /See all/i }).getAttribute('href')
         ).toBe('/u/misty/wishlist');
 
+        // Right-rail card renders real SVG sparkline + Browse / View Portfolio links
         const breakdown = screen.getByLabelText(/Collection breakdown/i);
         expect(
             within(breakdown).getByRole('link', { name: /^Browse$/i }).getAttribute('href')
@@ -337,12 +354,26 @@ describe('UserAvatar & Profile Subpage Components', () => {
         expect(
             within(breakdown).getByRole('link', { name: /View Portfolio/i }).getAttribute('href')
         ).toBe('/u/misty/portfolio');
+        const sparkline = within(breakdown).getByRole('img', { name: /Portfolio market value/i });
+        expect(sparkline.querySelector('svg path')).toBeTruthy();
 
         // Featured Binder uses wider cover container and omits redundant "Featured" overlay badge
         const featuredHeading = screen.getByRole('heading', { name: /^Featured Binder$/i });
         const featuredWrapper = featuredHeading.parentElement!;
         expect(within(featuredWrapper).queryByText(/^Featured$/)).toBeNull();
         expect(featuredWrapper.innerHTML).toContain('w-[46%]');
+    });
+
+    it('keeps empty-state Manage binders CTA on owner profile with no public binders', () => {
+        render(
+            <ProfileOverviewView
+                data={makePublicProfile({ isOwner: true, binders: [] })}
+            />
+        );
+        const bindersSection = screen.getByLabelText(/Public binders preview/i);
+        expect(
+            within(bindersSection).getByRole('link', { name: /Manage binders/i }).getAttribute('href')
+        ).toBe('/dashboard/binders');
     });
 
     it('filters PublicTradeListTab and PublicCollectionTab using shared ProfileCardTile', () => {
@@ -431,5 +462,142 @@ describe('UserAvatar & Profile Subpage Components', () => {
         expect(screen.getByRole('link', { name: /Change privacy/i }).getAttribute('href')).toBe(
             '/settings'
         );
+    });
+});
+
+describe('PortfolioSparkline', () => {
+    afterEach(() => {
+        cleanup();
+    });
+
+    it('renders empty placeholder when history has no points', () => {
+        render(<PortfolioSparkline history={[]} />);
+        expect(screen.getByText(/Not enough price history yet/i)).toBeTruthy();
+    });
+
+    it('omits dashed cost basis line when showCostBasis is false and renders it when true', () => {
+        const history = [
+            { date: '2026-01-01', price: 100, costBasis: 90 },
+            { date: '2026-01-15', price: 140, costBasis: 90 }
+        ];
+        const { rerender, container } = render(
+            <PortfolioSparkline history={history} showCostBasis={false} />
+        );
+        expect(container.querySelector('path[stroke-dasharray="4 3"]')).toBeNull();
+        expect(screen.getByText('Jan 1')).toBeTruthy();
+        expect(screen.getByText('Jan 15')).toBeTruthy();
+
+        rerender(<PortfolioSparkline history={history} showCostBasis={true} />);
+        expect(container.querySelector('path[stroke-dasharray="4 3"]')).toBeTruthy();
+    });
+});
+
+describe('ShowcaseEditor (DnD, Tooltips, A11y & Dark-Mode Contrast)', () => {
+    afterEach(() => {
+        cleanup();
+        vi.restoreAllMocks();
+    });
+
+    it('renders accessible draggable card button, high-contrast dark-mode remove button, and supports arrow reorder & unpin', async () => {
+        const setShowcaseSlotsMock = vi.fn().mockResolvedValue(true);
+
+        useProfileStore.setState({
+            profile: null,
+            showcaseCards: [
+                {
+                    id: 'sc_1',
+                    slotIndex: 0,
+                    collectionEntryId: 'ce_1',
+                    updatedAt: new Date('2026-01-01T00:00:00Z')
+                },
+                {
+                    id: 'sc_2',
+                    slotIndex: 1,
+                    collectionEntryId: 'ce_2',
+                    updatedAt: new Date('2026-01-01T00:00:00Z')
+                }
+            ],
+            setShowcaseSlots: setShowcaseSlotsMock
+        });
+
+        useBinderStore.setState({ binders: [] });
+
+        useCollectionStore.setState({
+            entries: [
+                {
+                    id: 'ce_1',
+                    userId: 'user_1',
+                    cardId: 'sv3-223',
+                    variant: CardVariant.Holo,
+                    condition: CardCondition.nearMint,
+                    gradingCompany: null,
+                    grade: null,
+                    certNumber: null,
+                    purchasePrice: 100,
+                    customMarketValue: null,
+                    tradeStatus: TradeStatus.NONE,
+                    askingPrice: null,
+                    tradeNote: null,
+                    createdAt: new Date('2026-01-01T00:00:00Z'),
+                    updatedAt: new Date('2026-01-01T00:00:00Z'),
+                    deletedAt: null
+                },
+                {
+                    id: 'ce_2',
+                    userId: 'user_1',
+                    cardId: 'base1-2',
+                    variant: CardVariant.Holo,
+                    condition: CardCondition.nearMint,
+                    gradingCompany: null,
+                    grade: null,
+                    certNumber: null,
+                    purchasePrice: 80,
+                    customMarketValue: null,
+                    tradeStatus: TradeStatus.NONE,
+                    askingPrice: null,
+                    tradeNote: null,
+                    createdAt: new Date('2026-01-01T00:00:00Z'),
+                    updatedAt: new Date('2026-01-01T00:00:00Z'),
+                    deletedAt: null
+                }
+            ]
+        });
+
+        render(
+            <TooltipProvider>
+                <ShowcaseEditor />
+            </TooltipProvider>
+        );
+
+        // Accessible draggable card trigger mentions both replace and drag/reorder
+        const slot1Trigger = screen.getByRole('button', {
+            name: /Slot 1:.*Press Enter to replace or Space to drag and reorder/i
+        });
+        expect(slot1Trigger).toBeTruthy();
+
+        // High-contrast dark-mode remove button
+        const removeBtn = screen.getByRole('button', { name: /Remove .* from slot 1/i });
+        expect(removeBtn.className).toContain('dark:hover:text-red-400');
+
+        // Arrow reorder swaps slots 0 and 1 and updates aria-live announcement
+        fireEvent.click(screen.getByRole('button', { name: /Move slot 1 right/i }));
+        await waitFor(() => {
+            expect(setShowcaseSlotsMock).toHaveBeenCalledWith([
+                { slotIndex: 0, collectionEntryId: 'ce_2' },
+                { slotIndex: 1, collectionEntryId: 'ce_1' }
+            ]);
+        });
+        expect(
+            screen.getAllByRole('status').some((el) => /Swapped/i.test(el.textContent ?? ''))
+        ).toBe(true);
+
+        // Unpin clears slot 1
+        setShowcaseSlotsMock.mockClear();
+        fireEvent.click(removeBtn);
+        await waitFor(() => {
+            expect(setShowcaseSlotsMock).toHaveBeenCalledWith([
+                { slotIndex: 1, collectionEntryId: 'ce_2' }
+            ]);
+        });
     });
 });

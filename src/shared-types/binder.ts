@@ -79,7 +79,8 @@ export const RESERVED_BINDER_SLUGS = new Set([
     'trade',
     'portfolio',
     'following',
-    'followers'
+    'followers',
+    'activity'
 ]);
 
 export const TRADE_STATUSES: readonly TradeStatus[] = [

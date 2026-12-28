@@ -100,7 +100,7 @@ export function ProfileHeaderShell({ data }: { data: PublicProfileFull }) {
     navItems.push({
         id: 'binders',
         href: `${baseHref}/binders`,
-        label: 'Public Binders',
+        label: 'Binders',
         icon: BookOpen,
         count: data.binders.length
     });
@@ -109,7 +109,7 @@ export function ProfileHeaderShell({ data }: { data: PublicProfileFull }) {
         navItems.push({
             id: 'trade',
             href: `${baseHref}/trade`,
-            label: 'For Trade / Sale',
+            label: 'Trade / Sale',
             icon: ArrowLeftRight,
             count: data.tradeItems.length,
             locked: isTradePrivate
@@ -154,169 +154,140 @@ export function ProfileHeaderShell({ data }: { data: PublicProfileFull }) {
                 </div>
             )}
 
-            {/* Twitter-style unified profile header with integrated underline sub-nav */}
+            {/* Twitter-style unified profile header with integrated compact underline sub-nav */}
             <section className='overflow-hidden rounded-2xl border border-border bg-card shadow-sm'>
-                <div className='flex flex-col gap-5 p-5 sm:p-6'>
-                    <div className='flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between'>
-                        <div className='flex flex-col gap-4 sm:flex-row sm:items-start'>
-                            <UserAvatar
-                                name={data.name}
-                                username={data.displayUsername}
-                                image={data.avatar.oauthImage}
-                                avatarCardId={data.avatar.avatarCardId}
-                                avatarImageKey={data.avatar.avatarImageKey}
-                                avatarCrop={data.avatar.avatarCrop}
-                                sizeClass='h-24 w-24'
-                                sizes='192px'
-                            />
-                            <div className='space-y-2'>
-                                <div className='space-y-0.5'>
-                                    <h1 className='text-2xl font-bold tracking-tight text-foreground'>
-                                        {data.name || `@${data.displayUsername}`}
-                                    </h1>
-                                    <div className='flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-muted-foreground'>
-                                        <span className='font-medium'>@{data.displayUsername}</span>
-                                        {joinedLabel && (
-                                            <>
-                                                <span aria-hidden='true'>·</span>
-                                                <span className='inline-flex items-center gap-1 text-xs'>
-                                                    <Calendar
-                                                        className='h-3.5 w-3.5'
-                                                        aria-hidden='true'
-                                                    />
-                                                    Joined {joinedLabel}
-                                                </span>
-                                            </>
-                                        )}
-                                    </div>
+                <div className='flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:justify-between sm:p-5'>
+                    <div className='flex flex-col gap-4 sm:flex-row sm:items-start'>
+                        <UserAvatar
+                            name={data.name}
+                            username={data.displayUsername}
+                            image={data.avatar.oauthImage}
+                            avatarCardId={data.avatar.avatarCardId}
+                            avatarImageKey={data.avatar.avatarImageKey}
+                            avatarCrop={data.avatar.avatarCrop}
+                            sizeClass='h-20 w-20'
+                            sizes='160px'
+                        />
+                        <div className='space-y-2'>
+                            <div className='space-y-0.5'>
+                                <h1 className='text-2xl font-bold tracking-tight text-foreground'>
+                                    {data.name || `@${data.displayUsername}`}
+                                </h1>
+                                <div className='flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-muted-foreground'>
+                                    <span className='font-medium'>@{data.displayUsername}</span>
+                                    {joinedLabel && (
+                                        <>
+                                            <span aria-hidden='true'>·</span>
+                                            <span className='inline-flex items-center gap-1 text-xs'>
+                                                <Calendar
+                                                    className='h-3.5 w-3.5'
+                                                    aria-hidden='true'
+                                                />
+                                                Joined {joinedLabel}
+                                            </span>
+                                        </>
+                                    )}
                                 </div>
+                            </div>
 
-                                {data.bio && (
-                                    <p className='max-w-xl text-sm leading-relaxed text-foreground/90'>
-                                        {data.bio}
-                                    </p>
-                                )}
+                            {data.bio && (
+                                <p className='max-w-xl text-sm leading-relaxed text-foreground/90'>
+                                    {data.bio}
+                                </p>
+                            )}
 
-                                {activeSocials.length > 0 && (
-                                    <div className='flex flex-wrap items-center gap-2 pt-0.5'>
-                                        {activeSocials.map((platform) => {
-                                            const handle = data.socialHandles[platform.key]!;
-                                            const href = platform.buildUrl?.(handle) ?? null;
+                            {/* Social handles (future #153 clickable Followers · Following links slot directly here) */}
+                            {activeSocials.length > 0 && (
+                                <div className='flex flex-wrap items-center gap-2 pt-0.5'>
+                                    {activeSocials.map((platform) => {
+                                        const handle = data.socialHandles[platform.key]!;
+                                        const href = platform.buildUrl?.(handle) ?? null;
 
-                                            if (!href) {
-                                                return (
-                                                    <button
-                                                        key={platform.key}
-                                                        type='button'
-                                                        onClick={() =>
-                                                            void handleCopyDiscord(handle)
-                                                        }
-                                                        className='inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted'
-                                                    >
-                                                        <span className='text-muted-foreground'>
-                                                            {platform.label}:
-                                                        </span>
-                                                        <span>{handle}</span>
-                                                        <Copy className='h-3 w-3 text-muted-foreground' />
-                                                    </button>
-                                                );
-                                            }
-
+                                        if (!href) {
                                             return (
-                                                <a
+                                                <button
                                                     key={platform.key}
-                                                    href={href}
-                                                    target='_blank'
-                                                    rel='noopener noreferrer nofollow'
+                                                    type='button'
+                                                    onClick={() => void handleCopyDiscord(handle)}
                                                     className='inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted'
                                                 >
                                                     <span className='text-muted-foreground'>
                                                         {platform.label}:
                                                     </span>
-                                                    <span>
-                                                        {platform.prefix}
-                                                        {handle}
-                                                    </span>
-                                                    <ExternalLink className='h-3 w-3 text-muted-foreground' />
-                                                </a>
+                                                    <span>{handle}</span>
+                                                    <Copy className='h-3 w-3 text-muted-foreground' />
+                                                </button>
                                             );
-                                        })}
-                                    </div>
-                                )}
-                            </div>
-                        </div>
+                                        }
 
-                        <div className='flex flex-col items-start gap-2.5 sm:items-end'>
-                            <div className='flex flex-wrap items-center gap-2'>
-                                <Button
-                                    type='button'
-                                    variant='outline'
-                                    size='sm'
-                                    onClick={() => void handleShare()}
-                                >
-                                    <Share2 className='mr-1.5 h-3.5 w-3.5' />
-                                    Share profile
-                                </Button>
-                                {data.isOwner && (
-                                    <Button asChild size='sm'>
-                                        <Link href='/settings'>
-                                            <Settings className='mr-1.5 h-3.5 w-3.5' />
-                                            Edit profile
-                                        </Link>
-                                    </Button>
-                                )}
-                            </div>
-
-                            {data.isOwner && (
-                                <div className='flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground'>
-                                    <span>Manage:</span>
-                                    <Link
-                                        href='/dashboard/binders'
-                                        className='font-medium text-primary hover:underline'
-                                    >
-                                        Binders
-                                    </Link>
-                                    <Link
-                                        href='/dashboard/wishlist'
-                                        className='font-medium text-primary hover:underline'
-                                    >
-                                        Wishlist
-                                    </Link>
-                                    <Link
-                                        href='/dashboard/portfolio'
-                                        className='font-medium text-primary hover:underline'
-                                    >
-                                        Portfolio
-                                    </Link>
+                                        return (
+                                            <a
+                                                key={platform.key}
+                                                href={href}
+                                                target='_blank'
+                                                rel='noopener noreferrer nofollow'
+                                                className='inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted'
+                                            >
+                                                <span className='text-muted-foreground'>
+                                                    {platform.label}:
+                                                </span>
+                                                <span>
+                                                    {platform.prefix}
+                                                    {handle}
+                                                </span>
+                                                <ExternalLink className='h-3 w-3 text-muted-foreground' />
+                                            </a>
+                                        );
+                                    })}
                                 </div>
                             )}
                         </div>
                     </div>
 
-                    {/* Non-redundant high-level stats row (future #153 Followers · Following links slot here) */}
-                    <div className='flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border/70 pt-4 text-xs text-muted-foreground'>
-                        {data.portfolio !== null && (
-                            <>
-                                <span>
-                                    <strong className='tabular-nums text-foreground'>
-                                        {data.portfolio.totalCards}
-                                    </strong>{' '}
-                                    {data.portfolio.totalCards === 1 ? 'card' : 'cards'}
-                                </span>
-                                <span>
-                                    <strong className='tabular-nums text-foreground'>
-                                        {data.portfolio.gradedCount}
-                                    </strong>{' '}
-                                    graded {data.portfolio.gradedCount === 1 ? 'slab' : 'slabs'}
-                                </span>
-                            </>
+                    <div className='flex flex-col items-start gap-2.5 sm:items-end'>
+                        <div className='flex flex-wrap items-center gap-2'>
+                            <Button
+                                type='button'
+                                variant='outline'
+                                size='sm'
+                                onClick={() => void handleShare()}
+                            >
+                                <Share2 className='mr-1.5 h-3.5 w-3.5' />
+                                Share profile
+                            </Button>
+                            {data.isOwner && (
+                                <Button asChild size='sm'>
+                                    <Link href='/settings'>
+                                        <Settings className='mr-1.5 h-3.5 w-3.5' />
+                                        Edit profile
+                                    </Link>
+                                </Button>
+                            )}
+                        </div>
+
+                        {data.isOwner && (
+                            <div className='flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground'>
+                                <span>Manage:</span>
+                                <Link
+                                    href='/dashboard/binders'
+                                    className='font-medium text-primary hover:underline'
+                                >
+                                    Binders
+                                </Link>
+                                <Link
+                                    href='/dashboard/wishlist'
+                                    className='font-medium text-primary hover:underline'
+                                >
+                                    Wishlist
+                                </Link>
+                                <Link
+                                    href='/dashboard/portfolio'
+                                    className='font-medium text-primary hover:underline'
+                                >
+                                    Portfolio
+                                </Link>
+                            </div>
                         )}
-                        <span>
-                            <strong className='tabular-nums text-foreground'>
-                                {data.stats.publicBinderCount}
-                            </strong>{' '}
-                            public {data.stats.publicBinderCount === 1 ? 'binder' : 'binders'}
-                        </span>
                     </div>
                 </div>
 

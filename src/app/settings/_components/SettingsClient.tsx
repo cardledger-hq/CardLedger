@@ -546,7 +546,7 @@ function SettingsContent({
                                         <Check className='h-4 w-4 text-emerald-500' />
                                     )}
                                     {!checkingUsername && effectiveUsernameAvailable === false && (
-                                        <X className='h-4 w-4 text-destructive' />
+                                        <X className='h-4 w-4 text-red-600 dark:text-red-400' />
                                     )}
                                 </div>
                             </div>
@@ -570,10 +570,10 @@ function SettingsContent({
                         </div>
 
                         {usernameValidation && !usernameValidation.ok && (
-                            <p className='text-xs text-destructive'>{usernameValidation.error}</p>
+                            <p className='text-xs text-red-600 dark:text-red-400'>{usernameValidation.error}</p>
                         )}
                         {usernameValidation?.ok && !isUnchangedUsername && !checkingUsername && usernameCheckError && (
-                            <p className='text-xs text-destructive'>{usernameCheckError}</p>
+                            <p className='text-xs text-red-600 dark:text-red-400'>{usernameCheckError}</p>
                         )}
                         {profile.username &&
                             !isUnchangedUsername &&
@@ -864,7 +864,7 @@ function SettingsContent({
                 <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
                     <div className='space-y-0.5'>
                         <div className='flex flex-wrap items-center gap-2'>
-                            <h2 className='text-base font-semibold text-destructive'>Danger Zone</h2>
+                            <h2 className='text-base font-semibold text-red-600 dark:text-red-400'>Danger Zone</h2>
                             <SectionConnectivityBadge mode='online-only' isOffline={isOffline} />
                         </div>
                         <p className='text-xs text-muted-foreground'>
@@ -881,7 +881,7 @@ function SettingsContent({
                             setDeleteConfirmText('');
                             setDeleteDialogOpen(true);
                         }}
-                        className='shrink-0 border-destructive/50 text-destructive hover:bg-destructive hover:text-destructive-foreground'
+                        className='shrink-0 border-red-500/40 text-red-600 hover:bg-destructive hover:text-destructive-foreground dark:border-red-400/40 dark:text-red-400'
                     >
                         <Trash2 className='mr-1.5 h-3.5 w-3.5' aria-hidden='true' />
                         Delete account

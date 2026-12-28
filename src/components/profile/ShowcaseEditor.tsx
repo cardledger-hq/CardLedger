@@ -1,7 +1,21 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import {
+    DndContext,
+    DragOverlay,
+    KeyboardSensor,
+    PointerSensor,
+    TouchSensor,
+    closestCenter,
+    useDraggable,
+    useDroppable,
+    useSensor,
+    useSensors,
+    type DragEndEvent,
+    type DragStartEvent
+} from '@dnd-kit/core';
 import {
     Dialog,
     DialogContent,
@@ -19,9 +33,10 @@ import {
 import { Button } from '@/src/components/ui/button';
 import { Input } from '@/src/components/ui/input';
 import { Label } from '@/src/components/ui/label';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 import { BinderVisibility, CardCondition } from '@/prisma/generated/enums';
 import { useBinderStore } from '@/src/lib/store/binderStore';
-import { useCollectionStore } from '@/src/lib/store/collectionStore';
+import { FrontendCollectionEntry, useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useCardStore } from '@/src/lib/store/cardStore';
 import { ShowcaseSlotInput, useProfileStore } from '@/src/lib/store/profileStore';
 import { useIsOffline } from '@/src/providers/OfflineProvider';
@@ -35,6 +50,7 @@ import {
     ArrowLeft,
     ArrowRight,
     Globe,
+    GripVertical,
     Lock,
     Plus,
     Search,
@@ -50,6 +66,275 @@ export interface ShowcaseEditorProps {
     onChanged?: () => void;
     /** Optional initial slot index to open the collection picker for immediately. */
     initialPickerSlotIndex?: number | null;
+}
+
+interface ResolvedShowcaseMeta {
+    entry: FrontendCollectionEntry;
+    cardName: string;
+    setName: string;
+    imageKey: string;
+}
+
+type ShowcaseDragData = {
+    type: 'showcase-slot';
+    slotIndex: number;
+    cardName: string;
+};
+
+function ShowcaseTooltip({
+    suppressed,
+    side = 'top',
+    label,
+    children
+}: {
+    suppressed: boolean;
+    side?: 'top' | 'right' | 'bottom' | 'left';
+    label: string;
+    children: React.ReactNode;
+}) {
+    const [open, setOpen] = useState(false);
+    const effectiveOpen = suppressed ? false : open;
+
+    return (
+        <Tooltip
+            open={effectiveOpen}
+            onOpenChange={(next) => setOpen(suppressed ? false : next)}
+        >
+            <TooltipTrigger asChild>{children}</TooltipTrigger>
+            <TooltipContent side={side} className='px-2 py-1 text-xs'>
+                {label}
+            </TooltipContent>
+        </Tooltip>
+    );
+}
+
+function parseSlotIndex(id: string | number | undefined | null): number | null {
+    if (typeof id !== 'string') return null;
+    const match = /^showcase-(?:slot|card)-(\d+)$/.exec(id);
+    if (!match) return null;
+    const idx = Number(match[1]);
+    return Number.isInteger(idx) && idx >= 0 && idx < MAX_SHOWCASE_SLOTS ? idx : null;
+}
+
+function ShowcaseSlotCell({
+    slotIndex,
+    meta,
+    activeDragSlotIndex,
+    onOpenPicker,
+    onSwap,
+    onRemove
+}: {
+    slotIndex: number;
+    meta: ResolvedShowcaseMeta | null;
+    activeDragSlotIndex: number | null;
+    onOpenPicker: (slotIndex: number) => void;
+    onSwap: (from: number, to: number) => void;
+    onRemove: (slotIndex: number) => void;
+}) {
+    const isDraggingAny = activeDragSlotIndex !== null;
+    const isSelfDragging = activeDragSlotIndex === slotIndex;
+
+    const { setNodeRef: setDropRef, isOver } = useDroppable({
+        id: `showcase-slot-${slotIndex}`,
+        data: { slotIndex }
+    });
+
+    const {
+        setNodeRef: setDragRef,
+        listeners,
+        attributes,
+        isDragging
+    } = useDraggable({
+        id: `showcase-card-${slotIndex}`,
+        data: meta
+            ? ({
+                  type: 'showcase-slot',
+                  slotIndex,
+                  cardName: meta.cardName
+              } satisfies ShowcaseDragData)
+            : undefined,
+        disabled: !meta
+    });
+
+    const enterPressedHereRef = useRef(false);
+    const dndKeyDown = listeners?.onKeyDown as
+        | ((event: React.KeyboardEvent<HTMLButtonElement>) => void)
+        | undefined;
+
+    if (!meta) {
+        const showDropHighlight = isOver && isDraggingAny;
+        return (
+            <div ref={setDropRef} data-testid={`showcase-slot-${slotIndex}`}>
+                <ShowcaseTooltip
+                    suppressed={isDraggingAny}
+                    label={`Pin a card to slot ${slotIndex + 1}`}
+                >
+                    <button
+                        type='button'
+                        onClick={() => onOpenPicker(slotIndex)}
+                        className={`flex aspect-[2.5/3.5] w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-3 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                            showDropHighlight
+                                ? 'border-primary bg-primary/10 text-primary ring-2 ring-primary ring-offset-2 ring-offset-card'
+                                : 'border-border bg-muted/20 text-muted-foreground hover:border-primary hover:text-foreground'
+                        }`}
+                    >
+                        <Plus className='h-5 w-5' aria-hidden='true' />
+                        <span className='text-xs font-medium'>Slot {slotIndex + 1}</span>
+                        <span className='text-[11px]'>
+                            {showDropHighlight ? 'Drop to move here' : 'Pin card'}
+                        </span>
+                    </button>
+                </ShowcaseTooltip>
+            </div>
+        );
+    }
+
+    const { entry, cardName, setName, imageKey } = meta;
+    const isGraded =
+        entry.condition === CardCondition.graded && Boolean(entry.gradingCompany) && Boolean(entry.grade);
+    const willSwap = isOver && isDraggingAny && !isSelfDragging;
+
+    return (
+        <div
+            ref={setDropRef}
+            data-testid={`showcase-slot-${slotIndex}`}
+            className={`group flex flex-col overflow-hidden rounded-lg border bg-card transition-all ${
+                willSwap
+                    ? 'border-primary ring-2 ring-primary ring-offset-2 ring-offset-card'
+                    : 'border-border'
+            } ${isDragging ? 'opacity-40' : ''}`}
+        >
+            <ShowcaseTooltip
+                suppressed={isDraggingAny}
+                label='Drag to reorder or click to replace'
+            >
+                <button
+                    ref={setDragRef}
+                    {...listeners}
+                    {...attributes}
+                    type='button'
+                    onClick={() => {
+                        if (!isDragging) onOpenPicker(slotIndex);
+                    }}
+                    onBlur={() => {
+                        enterPressedHereRef.current = false;
+                    }}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !isDragging) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            enterPressedHereRef.current = true;
+                            return;
+                        }
+                        dndKeyDown?.(e);
+                    }}
+                    onKeyUp={(e) => {
+                        if (e.key === 'Enter' && !isDragging) {
+                            const startedHere = enterPressedHereRef.current;
+                            enterPressedHereRef.current = false;
+                            if (!startedHere) return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onOpenPicker(slotIndex);
+                        }
+                    }}
+                    aria-label={`Slot ${slotIndex + 1}: ${cardName}. Press Enter to replace or Space to drag and reorder.`}
+                    className='relative aspect-[2.5/3.5] w-full cursor-grab touch-none overflow-hidden bg-muted text-left active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+                >
+                    <ResilientImage
+                        loader={r2ImageLoader}
+                        src={imageKey}
+                        alt={cardName}
+                        fill
+                        sizes='200px'
+                        className='object-cover'
+                    />
+                    <span className='absolute left-1.5 top-1.5 rounded bg-background/85 px-1.5 py-0.5 text-[10px] font-semibold text-foreground backdrop-blur-sm'>
+                        #{slotIndex + 1}
+                    </span>
+                    <span
+                        aria-hidden='true'
+                        className='absolute right-1.5 top-1.5 rounded bg-background/80 p-0.5 text-muted-foreground opacity-80 backdrop-blur-sm transition-opacity group-hover:opacity-100'
+                    >
+                        <GripVertical className='h-3.5 w-3.5' />
+                    </span>
+                    {isGraded && (
+                        <span
+                            className={`absolute bottom-1.5 left-1.5 rounded border px-1.5 py-0.5 text-[10px] font-bold ${getGradePillClassName(entry.gradingCompany!, entry.grade!)}`}
+                        >
+                            {formatGradeBadge(entry.gradingCompany!, entry.grade!)}
+                        </span>
+                    )}
+                    {willSwap && (
+                        <div className='pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-primary/20 backdrop-blur-[1px]'>
+                            <span className='rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground shadow'>
+                                Swap
+                            </span>
+                        </div>
+                    )}
+                </button>
+            </ShowcaseTooltip>
+
+            <div className='flex flex-1 flex-col gap-1.5 p-2'>
+                <div className='min-w-0'>
+                    <p className='truncate text-xs font-semibold text-foreground'>{cardName}</p>
+                    <p className='truncate text-[10px] text-muted-foreground'>
+                        {setName} · {VARIANT_SHORT_LABELS[entry.variant]}
+                    </p>
+                </div>
+
+                <div className='mt-auto flex items-center justify-between gap-1 pt-1'>
+                    <div className='flex items-center gap-0.5'>
+                        <ShowcaseTooltip
+                            suppressed={isDraggingAny || slotIndex === 0}
+                            label='Move left'
+                        >
+                            <Button
+                                type='button'
+                                variant='ghost'
+                                size='icon'
+                                disabled={slotIndex === 0}
+                                onClick={() => onSwap(slotIndex, slotIndex - 1)}
+                                aria-label={`Move slot ${slotIndex + 1} left`}
+                                className='h-6 w-6 text-muted-foreground'
+                            >
+                                <ArrowLeft className='h-3 w-3' aria-hidden='true' />
+                            </Button>
+                        </ShowcaseTooltip>
+                        <ShowcaseTooltip
+                            suppressed={isDraggingAny || slotIndex === MAX_SHOWCASE_SLOTS - 1}
+                            label='Move right'
+                        >
+                            <Button
+                                type='button'
+                                variant='ghost'
+                                size='icon'
+                                disabled={slotIndex === MAX_SHOWCASE_SLOTS - 1}
+                                onClick={() => onSwap(slotIndex, slotIndex + 1)}
+                                aria-label={`Move slot ${slotIndex + 1} right`}
+                                className='h-6 w-6 text-muted-foreground'
+                            >
+                                <ArrowRight className='h-3 w-3' aria-hidden='true' />
+                            </Button>
+                        </ShowcaseTooltip>
+                    </div>
+
+                    <ShowcaseTooltip suppressed={isDraggingAny} label='Remove from showcase'>
+                        <Button
+                            type='button'
+                            variant='ghost'
+                            size='icon'
+                            onClick={() => onRemove(slotIndex)}
+                            aria-label={`Remove ${cardName} from slot ${slotIndex + 1}`}
+                            className='h-6 w-6 text-muted-foreground hover:bg-red-500/15 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-red-500/20 dark:hover:text-red-400'
+                        >
+                            <X className='h-3.5 w-3.5' aria-hidden='true' />
+                        </Button>
+                    </ShowcaseTooltip>
+                </div>
+            </div>
+        </div>
+    );
 }
 
 export function ShowcaseEditor({
@@ -71,6 +356,14 @@ export function ShowcaseEditor({
     const [pickerSlotIndex, setPickerSlotIndex] = useState<number | null>(initialPickerSlotIndex);
     const [pickerSearch, setPickerSearch] = useState('');
     const [gradedOnly, setGradedOnly] = useState(false);
+    const [activeDragSlotIndex, setActiveDragSlotIndex] = useState<number | null>(null);
+    const [liveAnnouncement, setLiveAnnouncement] = useState('');
+
+    const sensors = useSensors(
+        useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+        useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
+        useSensor(KeyboardSensor)
+    );
 
     const collectionById = useMemo(
         () => new Map(collectionEntries.map((entry) => [entry.id, entry])),
@@ -101,7 +394,7 @@ export function ShowcaseEditor({
         [slotAssignments]
     );
 
-    const resolveCollectionMeta = (entryId: string) => {
+    const resolveCollectionMeta = (entryId: string): ResolvedShowcaseMeta | null => {
         const entry = collectionById.get(entryId);
         if (!entry) return null;
         const idx = cardMap.get(entry.cardId);
@@ -130,7 +423,11 @@ export function ShowcaseEditor({
         });
     }, [collectionEntries, gradedOnly, pickerSearch, cardMap, names, sets]);
 
-    const persistSlots = async (nextMap: Map<number, string>, successMessage: string) => {
+    const persistSlots = async (
+        nextMap: Map<number, string>,
+        successMessage: string,
+        announcement?: string
+    ) => {
         const payload: ShowcaseSlotInput[] = [];
         for (let i = 0; i < MAX_SHOWCASE_SLOTS; i += 1) {
             const entryId = nextMap.get(i);
@@ -140,10 +437,9 @@ export function ShowcaseEditor({
         }
         const ok = await setShowcaseSlots(payload);
         if (ok) {
+            setLiveAnnouncement(announcement ?? successMessage);
             toast.success(
-                isOffline
-                    ? `${successMessage} (saved locally — reconnect to sync)`
-                    : successMessage
+                isOffline ? `${successMessage} (saved locally — reconnect to sync)` : successMessage
             );
             onChanged?.();
         }
@@ -154,45 +450,115 @@ export function ShowcaseEditor({
         const ok = await updateDisplay({ showcaseBinderId: nextId });
         if (ok) {
             const base = nextId ? 'Featured binder updated' : 'Featured binder cleared';
+            setLiveAnnouncement(base);
             toast.success(isOffline ? `${base} (saved locally — reconnect to sync)` : base);
             onChanged?.();
         }
     };
 
+    const openPickerForSlot = (slotIndex: number) => {
+        setPickerSlotIndex(slotIndex);
+        setPickerSearch('');
+        setGradedOnly(false);
+    };
+
     const handlePickCard = async (entryId: string) => {
         if (pickerSlotIndex === null) return;
+        const slot = pickerSlotIndex;
+        const meta = resolveCollectionMeta(entryId);
         const nextMap = new Map(slotAssignments);
-        nextMap.set(pickerSlotIndex, entryId);
+        nextMap.set(slot, entryId);
         setPickerSlotIndex(null);
         setPickerSearch('');
-        await persistSlots(nextMap, 'Spotlight card updated');
+        await persistSlots(
+            nextMap,
+            'Spotlight card updated',
+            meta ? `Pinned ${meta.cardName} to slot ${slot + 1}.` : `Updated slot ${slot + 1}.`
+        );
     };
 
     const handleRemoveSlot = async (slotIndex: number) => {
+        const entryId = slotAssignments.get(slotIndex);
+        const meta = entryId ? resolveCollectionMeta(entryId) : null;
         const nextMap = new Map(slotAssignments);
         nextMap.delete(slotIndex);
-        await persistSlots(nextMap, 'Spotlight slot cleared');
+        await persistSlots(
+            nextMap,
+            'Spotlight slot cleared',
+            meta
+                ? `Removed ${meta.cardName} from slot ${slotIndex + 1}.`
+                : `Cleared slot ${slotIndex + 1}.`
+        );
     };
 
     const handleSwapSlots = async (a: number, b: number) => {
-        if (b < 0 || b >= MAX_SHOWCASE_SLOTS) return;
+        if (a === b || b < 0 || b >= MAX_SHOWCASE_SLOTS) return;
+        const valA = slotAssignments.get(a);
+        const valB = slotAssignments.get(b);
+        const metaA = valA ? resolveCollectionMeta(valA) : null;
+        const metaB = valB ? resolveCollectionMeta(valB) : null;
         const nextMap = new Map(slotAssignments);
-        const valA = nextMap.get(a);
-        const valB = nextMap.get(b);
         if (valB) nextMap.set(a, valB);
         else nextMap.delete(a);
         if (valA) nextMap.set(b, valA);
         else nextMap.delete(b);
-        await persistSlots(nextMap, 'Showcase order updated');
+
+        const message =
+            metaA && metaB
+                ? `Swapped ${metaA.cardName} (slot ${a + 1}) with ${metaB.cardName} (slot ${b + 1}).`
+                : metaA
+                  ? `Moved ${metaA.cardName} to slot ${b + 1}.`
+                  : 'Showcase order updated.';
+
+        await persistSlots(nextMap, 'Showcase order updated', message);
+    };
+
+    const handleDragStart = (event: DragStartEvent) => {
+        const slotIdx = parseSlotIndex(event.active.id);
+        setActiveDragSlotIndex(slotIdx);
+    };
+
+    const handleDragEnd = (event: DragEndEvent) => {
+        setActiveDragSlotIndex(null);
+        const fromIdx = parseSlotIndex(event.active.id);
+        const toIdx = parseSlotIndex(event.over?.id);
+        if (fromIdx === null || toIdx === null || fromIdx === toIdx) return;
+        void handleSwapSlots(fromIdx, toIdx);
+    };
+
+    const handleDragCancel = () => {
+        setActiveDragSlotIndex(null);
+    };
+
+    const activeDragMeta =
+        activeDragSlotIndex !== null
+            ? (() => {
+                  const id = slotAssignments.get(activeDragSlotIndex);
+                  return id ? resolveCollectionMeta(id) : null;
+              })()
+            : null;
+
+    const getCardNameFromActive = (id: string | number | undefined): string => {
+        const idx = parseSlotIndex(id);
+        if (idx === null) return 'card';
+        const entryId = slotAssignments.get(idx);
+        return (entryId ? resolveCollectionMeta(entryId)?.cardName : null) ?? `slot ${idx + 1}`;
     };
 
     return (
         <div className='space-y-6'>
+            <div role='status' aria-live='polite' className='sr-only'>
+                {liveAnnouncement}
+            </div>
+
             {/* Featured Binder picker */}
             <div className='space-y-2'>
                 <Label htmlFor='featured-binder-select'>Featured binder</Label>
                 <div className='flex flex-col gap-2 sm:flex-row sm:items-center'>
-                    <Select value={selectedBinderId} onValueChange={(v) => void handleBinderChange(v)}>
+                    <Select
+                        value={selectedBinderId}
+                        onValueChange={(v) => void handleBinderChange(v)}
+                    >
                         <SelectTrigger id='featured-binder-select' className='sm:max-w-sm'>
                             <SelectValue placeholder='Choose a featured binder' />
                         </SelectTrigger>
@@ -247,140 +613,97 @@ export function ShowcaseEditor({
                 )}
             </div>
 
-            {/* 4 Owned Spotlight Cards */}
+            {/* 4 Owned Spotlight Cards with Drag-and-Drop + Arrows + Tooltips */}
             <div className='space-y-2'>
-                <div className='flex items-center justify-between gap-2'>
-                    <div className='flex items-center gap-1.5'>
-                        <Sparkles className='h-4 w-4 text-primary' aria-hidden='true' />
-                        <span className='text-sm font-medium'>Spotlight cards (up to 4)</span>
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                    <div className='space-y-0.5'>
+                        <div className='flex items-center gap-1.5'>
+                            <Sparkles className='h-4 w-4 text-primary' aria-hidden='true' />
+                            <span className='text-sm font-medium'>Spotlight cards (up to 4)</span>
+                        </div>
+                        <p className='text-[11px] text-muted-foreground'>
+                            Drag cards or use arrows to reorder · Click a card to replace
+                        </p>
                     </div>
                     <span className='text-xs tabular-nums text-muted-foreground'>
                         {slotAssignments.size} / {MAX_SHOWCASE_SLOTS} pinned
                     </span>
                 </div>
 
-                <div className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
-                    {Array.from({ length: MAX_SHOWCASE_SLOTS }).map((_, slotIndex) => {
-                        const entryId = slotAssignments.get(slotIndex);
-                        const meta = entryId ? resolveCollectionMeta(entryId) : null;
-
-                        if (!meta) {
-                            return (
-                                <button
-                                    key={slotIndex}
-                                    type='button'
-                                    onClick={() => {
-                                        setPickerSlotIndex(slotIndex);
-                                        setPickerSearch('');
-                                        setGradedOnly(false);
-                                    }}
-                                    className='flex aspect-[2.5/3.5] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/20 p-3 text-center text-muted-foreground transition-colors hover:border-primary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                                >
-                                    <Plus className='h-5 w-5' />
-                                    <span className='text-xs font-medium'>
-                                        Slot {slotIndex + 1}
-                                    </span>
-                                    <span className='text-[11px]'>Pin card</span>
-                                </button>
-                            );
+                <DndContext
+                    sensors={sensors}
+                    collisionDetection={closestCenter}
+                    onDragStart={handleDragStart}
+                    onDragEnd={handleDragEnd}
+                    onDragCancel={handleDragCancel}
+                    accessibility={{
+                        screenReaderInstructions: {
+                            draggable:
+                                'Press Space to pick up this spotlight card, use Left and Right arrow keys to pick a target slot, Space again to drop, or Escape to cancel. Press Enter to replace the card.'
+                        },
+                        announcements: {
+                            onDragStart({ active }) {
+                                const fromIdx = parseSlotIndex(active.id);
+                                const name = getCardNameFromActive(active.id);
+                                return `Picked up ${name} from slot ${(fromIdx ?? 0) + 1}.`;
+                            },
+                            onDragOver({ active, over }) {
+                                const name = getCardNameFromActive(active.id);
+                                const toIdx = parseSlotIndex(over?.id);
+                                if (toIdx === null) return `${name} is not over a showcase slot.`;
+                                return `${name} is over slot ${toIdx + 1}.`;
+                            },
+                            onDragEnd({ active, over }) {
+                                const name = getCardNameFromActive(active.id);
+                                const toIdx = parseSlotIndex(over?.id);
+                                if (toIdx === null) return `Stopped dragging ${name}.`;
+                                return `Moved ${name} to slot ${toIdx + 1}.`;
+                            },
+                            onDragCancel({ active }) {
+                                const name = getCardNameFromActive(active.id);
+                                return `Cancelled moving ${name}.`;
+                            }
                         }
+                    }}
+                >
+                    <div className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
+                        {Array.from({ length: MAX_SHOWCASE_SLOTS }).map((_, slotIndex) => {
+                            const entryId = slotAssignments.get(slotIndex);
+                            const meta = entryId ? resolveCollectionMeta(entryId) : null;
+                            return (
+                                <ShowcaseSlotCell
+                                    key={slotIndex}
+                                    slotIndex={slotIndex}
+                                    meta={meta}
+                                    activeDragSlotIndex={activeDragSlotIndex}
+                                    onOpenPicker={openPickerForSlot}
+                                    onSwap={(from, to) => void handleSwapSlots(from, to)}
+                                    onRemove={(slot) => void handleRemoveSlot(slot)}
+                                />
+                            );
+                        })}
+                    </div>
 
-                        const { entry, cardName, setName, imageKey } = meta;
-                        const isGraded =
-                            entry.condition === CardCondition.graded &&
-                            entry.gradingCompany &&
-                            entry.grade;
-
-                        return (
-                            <div
-                                key={slotIndex}
-                                className='group flex flex-col overflow-hidden rounded-lg border border-border bg-card'
-                            >
-                                <button
-                                    type='button'
-                                    onClick={() => {
-                                        setPickerSlotIndex(slotIndex);
-                                        setPickerSearch('');
-                                        setGradedOnly(false);
-                                    }}
-                                    className='relative aspect-[2.5/3.5] w-full overflow-hidden bg-muted text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
-                                    aria-label={`Replace slot ${slotIndex + 1}: ${cardName}`}
-                                >
+                    <DragOverlay dropAnimation={null}>
+                        {activeDragMeta && (
+                            <div className='w-32 rotate-[1.5deg] overflow-hidden rounded-lg border-2 border-primary bg-card shadow-xl'>
+                                <div className='relative aspect-[2.5/3.5] w-full bg-muted'>
                                     <ResilientImage
                                         loader={r2ImageLoader}
-                                        src={imageKey}
-                                        alt={cardName}
+                                        src={activeDragMeta.imageKey}
+                                        alt={activeDragMeta.cardName}
                                         fill
-                                        sizes='200px'
+                                        sizes='128px'
                                         className='object-cover'
                                     />
-                                    <span className='absolute left-1.5 top-1.5 rounded bg-background/85 px-1.5 py-0.5 text-[10px] font-semibold text-foreground backdrop-blur-sm'>
-                                        #{slotIndex + 1}
-                                    </span>
-                                    {isGraded && (
-                                        <span
-                                            className={`absolute bottom-1.5 left-1.5 rounded border px-1.5 py-0.5 text-[10px] font-bold ${getGradePillClassName(entry.gradingCompany!, entry.grade!)}`}
-                                        >
-                                            {formatGradeBadge(entry.gradingCompany!, entry.grade!)}
-                                        </span>
-                                    )}
-                                </button>
-
-                                <div className='flex flex-1 flex-col gap-1.5 p-2'>
-                                    <div className='min-w-0'>
-                                        <p className='truncate text-xs font-semibold text-foreground'>
-                                            {cardName}
-                                        </p>
-                                        <p className='truncate text-[10px] text-muted-foreground'>
-                                            {setName} · {VARIANT_SHORT_LABELS[entry.variant]}
-                                        </p>
-                                    </div>
-
-                                    <div className='mt-auto flex items-center justify-between gap-1 pt-1'>
-                                        <div className='flex items-center gap-0.5'>
-                                            <Button
-                                                type='button'
-                                                variant='ghost'
-                                                size='icon'
-                                                disabled={slotIndex === 0}
-                                                onClick={() =>
-                                                    void handleSwapSlots(slotIndex, slotIndex - 1)
-                                                }
-                                                aria-label={`Move slot ${slotIndex + 1} left`}
-                                                className='h-6 w-6 text-muted-foreground'
-                                            >
-                                                <ArrowLeft className='h-3 w-3' />
-                                            </Button>
-                                            <Button
-                                                type='button'
-                                                variant='ghost'
-                                                size='icon'
-                                                disabled={slotIndex === MAX_SHOWCASE_SLOTS - 1}
-                                                onClick={() =>
-                                                    void handleSwapSlots(slotIndex, slotIndex + 1)
-                                                }
-                                                aria-label={`Move slot ${slotIndex + 1} right`}
-                                                className='h-6 w-6 text-muted-foreground'
-                                            >
-                                                <ArrowRight className='h-3 w-3' />
-                                            </Button>
-                                        </div>
-                                        <Button
-                                            type='button'
-                                            variant='ghost'
-                                            size='icon'
-                                            onClick={() => void handleRemoveSlot(slotIndex)}
-                                            aria-label={`Unpin slot ${slotIndex + 1}`}
-                                            className='h-6 w-6 text-muted-foreground hover:text-destructive'
-                                        >
-                                            <X className='h-3.5 w-3.5' />
-                                        </Button>
-                                    </div>
                                 </div>
+                                <p className='truncate px-2 py-1 text-[11px] font-semibold text-foreground'>
+                                    {activeDragMeta.cardName}
+                                </p>
                             </div>
-                        );
-                    })}
-                </div>
+                        )}
+                    </DragOverlay>
+                </DndContext>
             </div>
 
             {/* Collection Copy Picker Modal */}
@@ -436,7 +759,8 @@ export function ShowcaseEditor({
                                 {pickerEntries.slice(0, 120).map((entry) => {
                                     const idx = cardMap.get(entry.cardId);
                                     const setMeta = idx ? sets[idx.s] : null;
-                                    const cardName = (idx ? names[idx.n] : undefined) ?? entry.cardId;
+                                    const cardName =
+                                        (idx ? names[idx.n] : undefined) ?? entry.cardId;
                                     const setName = setMeta?.name ?? 'Unknown Set';
                                     const imageKey = idx?.img ?? `cards/${entry.cardId}`;
                                     const isCurrentSlot =
