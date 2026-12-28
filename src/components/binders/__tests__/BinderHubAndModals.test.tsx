@@ -10,6 +10,14 @@ import {
 } from '@/prisma/generated/enums';
 import { BindersHubView } from '@/src/app/dashboard/binders/_components/BindersHubView';
 import { BinderResizeModal } from '../BinderResizeModal';
+import { BinderFormModal } from '../BinderFormModal';
+import { useProfileStore } from '@/src/lib/store/profileStore';
+
+vi.mock('idb-keyval', () => ({
+    get: vi.fn().mockResolvedValue(null),
+    set: vi.fn().mockResolvedValue(undefined),
+    del: vi.fn().mockResolvedValue(undefined)
+}));
 
 const mockInitializeBinders = vi.fn();
 const mockCreateBinder = vi.fn();
@@ -677,5 +685,40 @@ describe('BinderResizeModal (BDD)', () => {
         fireEvent.keyDown(reflowRadio, { key: 'ArrowUp' });
         expect(keepRadio.getAttribute('aria-checked')).toBe('true');
         expect(document.activeElement).toBe(keepRadio);
+    });
+
+    it('opens ClaimUsernameModal when an OAuth user without @username toggles a binder to Public', async () => {
+        useProfileStore.setState({
+            profile: {
+                id: 'user_1',
+                name: 'OAuth User',
+                image: null,
+                username: null,
+                displayUsername: null,
+                usernameUpdatedAt: null,
+                bio: null,
+                socialHandles: {},
+                isProfilePublic: true,
+                wishlistVisibility: 'INHERIT_PROFILE' as never,
+                tradeListVisibility: 'INHERIT_PROFILE' as never,
+                portfolioVisibility: 'INHERIT_PROFILE' as never,
+                showPortfolioCostBasis: false,
+                avatarCardId: null,
+                avatarCrop: null,
+                showcaseBinderId: null,
+                updatedAt: new Date(),
+                createdAt: new Date()
+            }
+        });
+
+        try {
+            render(<BinderFormModal isOpen onClose={vi.fn()} />);
+            fireEvent.click(screen.getByRole('button', { name: /^Public$/i }));
+            await waitFor(() => {
+                expect(screen.getByText(/Claim a @username to publish/i)).toBeTruthy();
+            });
+        } finally {
+            useProfileStore.setState({ profile: null });
+        }
     });
 });

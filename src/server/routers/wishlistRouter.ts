@@ -1,6 +1,7 @@
 import { router, protectedProcedure } from '../trpc';
 import { z } from 'zod';
 import { prisma } from '@/src/lib/prisma';
+import { revalidateUserProfileCache } from '@/src/services/profileService';
 import { TRPCError } from '@trpc/server';
 import {
     CardCondition,
@@ -164,6 +165,7 @@ export const wishlistRouter = router({
             });
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
+            revalidateUserProfileCache(userId);
 
             return serializeWishlistItem(created);
         }),
@@ -263,6 +265,7 @@ export const wishlistRouter = router({
             });
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
+            revalidateUserProfileCache(userId);
 
             return { success: true, ignored: false, item: serializeWishlistItem(updated) };
         }),
@@ -296,6 +299,7 @@ export const wishlistRouter = router({
             });
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
+            revalidateUserProfileCache(userId);
 
             return { success: true, ignored: false };
         })

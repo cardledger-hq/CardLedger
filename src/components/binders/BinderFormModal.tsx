@@ -1,7 +1,6 @@
 'use client';
 
-import { forwardRef, HTMLAttributes, useEffect, useMemo, useRef, useState } from 'react';
-import { VirtuosoGrid, VirtuosoGridHandle, VirtuosoGridProps } from 'react-virtuoso';
+import { useMemo, useState } from 'react';
 import {
     Dialog,
     DialogContent,
@@ -37,34 +36,13 @@ import {
     DEFAULT_NEW_BINDER_COLS,
     DEFAULT_NEW_BINDER_ROWS
 } from '@/src/shared-types/binderView';
-import { FrontendBinder, useBinderStore } from '@/src/lib/store/binderStore';
-import { useCardStore } from '@/src/lib/store/cardStore';
-import { searchCatalogCards } from '@/src/lib/catalogSearch';
-import { ResilientImage } from '@/src/components/cards/ResilientImage';
-import r2ImageLoader from '@/src/lib/loader';
-import { Loader2, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { useBinderStore, FrontendBinder } from '@/src/lib/store/binderStore';
+import { useProfileStore } from '@/src/lib/store/profileStore';
+import { CardArtCropEditor } from '@/src/components/cards/CardArtCropEditor';
+import { ClaimUsernameModal } from '@/src/components/profile/ClaimUsernameModal';
+import { Loader2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { BinderResizeModal } from './BinderResizeModal';
-import { BinderSetFilter } from './BinderSetFilter';
-
-const CoverGridList = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
-    ({ children, ...props }, ref) => (
-        <div ref={ref} {...props} className='grid grid-cols-4 gap-1.5 py-0.5 pr-1'>
-            {children}
-        </div>
-    )
-);
-CoverGridList.displayName = 'CoverGridList';
-
-const CoverGridItem = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>((props, ref) => (
-    <div ref={ref} {...props} className='w-full min-w-0' />
-));
-CoverGridItem.displayName = 'CoverGridItem';
-
-const coverGridComponents: VirtuosoGridProps<unknown, undefined>['components'] = {
-    List: CoverGridList,
-    Item: CoverGridItem
-};
 
 export interface BinderFormModalProps {
     isOpen: boolean;
@@ -162,14 +140,7 @@ function BinderFormModalContent({
     const deleteBinder = useBinderStore((s) => s.deleteBinder);
     const resizeBinder = useBinderStore((s) => s.resizeBinder);
     const allBinderEntries = useBinderStore((s) => s.entries);
-
-    const cardMap = useCardStore((s) => s.cardMap);
-    const cards = useCardStore((s) => s.cards);
-    const names = useCardStore((s) => s.names);
-    const sets = useCardStore((s) => s.sets);
-    const setIndex = useCardStore((s) => s.setIndex);
-    const ufInstance = useCardStore((s) => s.ufInstance);
-    const searchHaystack = useCardStore((s) => s.searchHaystack);
+    const userProfile = useProfileStore((s) => s.profile);
 
     const [name, setName] = useState(editingBinder?.name ?? '');
     const [description, setDescription] = useState(editingBinder?.description ?? '');
@@ -193,85 +164,9 @@ function BinderFormModalContent({
         zoom: editingBinder?.coverCrop?.zoom ?? 1,
         rotate: editingBinder?.coverCrop?.rotate ?? 0
     });
-    const [coverCropDraft, setCoverCropDraft] = useState({
-        x: String(editingBinder?.coverCrop?.x ?? 50),
-        y: String(editingBinder?.coverCrop?.y ?? 50),
-        zoom: String(editingBinder?.coverCrop?.zoom ?? 1),
-        rotate: String(editingBinder?.coverCrop?.rotate ?? 0)
-    });
-
-    const updateCropField = (
-        field: 'x' | 'y' | 'zoom' | 'rotate',
-        rawValue: string,
-        min: number,
-        max: number
-    ) => {
-        setCoverCropDraft((prev) => ({ ...prev, [field]: rawValue }));
-        const parsed = Number(rawValue);
-        if (rawValue.trim() !== '' && Number.isFinite(parsed)) {
-            const clamped = Math.min(max, Math.max(min, parsed));
-            setCoverCrop((prev) => ({ ...prev, [field]: clamped }));
-        }
-    };
-
-    const commitCropFieldBlur = (
-        field: 'x' | 'y' | 'zoom' | 'rotate',
-        min: number,
-        max: number,
-        fallback: number
-    ) => {
-        const parsed = Number(coverCropDraft[field]);
-        const clamped =
-            coverCropDraft[field].trim() !== '' && Number.isFinite(parsed)
-                ? Math.min(max, Math.max(min, parsed))
-                : fallback;
-        setCoverCrop((prev) => ({ ...prev, [field]: clamped }));
-        setCoverCropDraft((prev) => ({ ...prev, [field]: String(clamped) }));
-    };
-
-    const resetCoverCrop = () => {
-        setCoverCrop({ x: 50, y: 50, zoom: 1, rotate: 0 });
-        setCoverCropDraft({ x: '50', y: '50', zoom: '1', rotate: '0' });
-    };
-    const [coverSearch, setCoverSearch] = useState('');
-    const [coverSetId, setCoverSetId] = useState('ALL');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
-
-    const coverGridRef = useRef<VirtuosoGridHandle | null>(null);
-
-    const coverMatches = useMemo(
-        () =>
-            searchCatalogCards({
-                query: coverSearch,
-                setId: coverSetId,
-                allowEmpty: false,
-                cardMap,
-                cards,
-                names,
-                sets,
-                setIndex,
-                ufInstance,
-                searchHaystack
-            }),
-        [coverSearch, coverSetId, cardMap, cards, names, sets, setIndex, ufInstance, searchHaystack]
-    );
-
-    useEffect(() => {
-        coverGridRef.current?.scrollTo({ top: 0 });
-    }, [coverSearch, coverSetId]);
-
-    const selectedCoverImg = useMemo(() => {
-        if (!coverCardId) return null;
-        const card = cardMap.get(coverCardId);
-        return card?.img ?? `cards/${coverCardId}`;
-    }, [coverCardId, cardMap]);
-
-    const selectedCoverName = useMemo(() => {
-        if (!coverCardId) return null;
-        const card = cardMap.get(coverCardId);
-        return card ? (names[card.n] ?? coverCardId) : coverCardId;
-    }, [coverCardId, cardMap, names]);
+    const [claimUsernameOpen, setClaimUsernameOpen] = useState(false);
 
     const binderEntries = useMemo(
         () =>
@@ -540,7 +435,16 @@ function BinderFormModalContent({
                                     <button
                                         type='button'
                                         aria-pressed={visibility === BinderVisibility.PUBLIC}
-                                        onClick={() => setVisibility(BinderVisibility.PUBLIC)}
+                                        onClick={() => {
+                                            if (
+                                                userProfile !== null &&
+                                                userProfile.username === null
+                                            ) {
+                                                setClaimUsernameOpen(true);
+                                                return;
+                                            }
+                                            setVisibility(BinderVisibility.PUBLIC);
+                                        }}
                                         className={`rounded-sm px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                                             visibility === BinderVisibility.PUBLIC
                                                 ? 'bg-card text-foreground shadow-sm'
@@ -565,254 +469,24 @@ function BinderFormModalContent({
                             </div>
                         </div>
 
-                        {/* Optional custom cover card + pan/zoom */}
-                        <div
-                            role='group'
-                            aria-labelledby='binder-cover-group-label'
-                            className='min-w-0 space-y-2 rounded-lg border border-border bg-muted/20 p-3'
-                        >
-                            <div className='flex flex-wrap items-center justify-between gap-2'>
-                                <span
-                                    id='binder-cover-group-label'
-                                    className='text-xs font-medium leading-none'
-                                >
-                                    Custom cover card (optional)
-                                </span>
-                                {coverCardId && (
-                                    <div className='flex flex-wrap items-center gap-x-3 gap-y-1'>
-                                        {(coverCrop.x !== 50 ||
-                                            coverCrop.y !== 50 ||
-                                            coverCrop.zoom !== 1 ||
-                                            (coverCrop.rotate ?? 0) !== 0) && (
-                                            <button
-                                                type='button'
-                                                onClick={resetCoverCrop}
-                                                className='inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                                            >
-                                                <RotateCcw className='h-3 w-3' aria-hidden='true' />
-                                                Reset
-                                            </button>
-                                        )}
-                                        <button
-                                            type='button'
-                                            onClick={() => {
-                                                setCoverCardId(null);
-                                                resetCoverCrop();
-                                            }}
-                                            className='inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                                        >
-                                            <X className='h-3 w-3' aria-hidden='true' />
-                                            Use 2×2 mosaic
-                                        </button>
-                                    </div>
-                                )}
-                            </div>
-
-                            {coverCardId && selectedCoverImg ? (
-                                <div className='flex min-w-0 flex-col items-center gap-3 sm:flex-row sm:items-center'>
-                                    <div className='relative aspect-[2.5/3.5] w-20 shrink-0 overflow-hidden rounded border border-border bg-muted'>
-                                        <ResilientImage
-                                            loader={r2ImageLoader}
-                                            src={selectedCoverImg}
-                                            alt={selectedCoverName ?? 'Cover'}
-                                            fill
-                                            sizes='640px'
-                                            className='object-cover'
-                                            style={{
-                                                objectPosition: `${coverCrop.x}% ${coverCrop.y}%`,
-                                                transform: `scale(${coverCrop.zoom}) rotate(${coverCrop.rotate ?? 0}deg)`,
-                                                transformOrigin: `${coverCrop.x}% ${coverCrop.y}%`
-                                            }}
-                                        />
-                                    </div>
-                                    <div className='w-full min-w-0 flex-1 space-y-2 text-[11px]'>
-                                        <p className='truncate font-medium text-foreground'>
-                                            {selectedCoverName}
-                                        </p>
-                                        {(
-                                            [
-                                                {
-                                                    field: 'x' as const,
-                                                    label: 'Pan X',
-                                                    min: 0,
-                                                    max: 100,
-                                                    step: 1,
-                                                    fallback: 50,
-                                                    unit: '%'
-                                                },
-                                                {
-                                                    field: 'y' as const,
-                                                    label: 'Pan Y',
-                                                    min: 0,
-                                                    max: 100,
-                                                    step: 1,
-                                                    fallback: 50,
-                                                    unit: '%'
-                                                },
-                                                {
-                                                    field: 'zoom' as const,
-                                                    label: 'Zoom',
-                                                    min: 1,
-                                                    max: 4,
-                                                    step: 0.1,
-                                                    fallback: 1,
-                                                    unit: '×'
-                                                },
-                                                {
-                                                    field: 'rotate' as const,
-                                                    label: 'Rotate',
-                                                    min: -180,
-                                                    max: 180,
-                                                    step: 1,
-                                                    fallback: 0,
-                                                    unit: '°'
-                                                }
-                                            ] as const
-                                        ).map(({ field, label, min, max, step, fallback, unit }) => {
-                                            const numericVal =
-                                                field === 'rotate'
-                                                    ? (coverCrop.rotate ?? 0)
-                                                    : coverCrop[field];
-                                            return (
-                                                <div
-                                                    key={field}
-                                                    className='flex min-w-0 items-center gap-2'
-                                                >
-                                                    <span className='w-10 shrink-0 text-muted-foreground sm:w-11'>
-                                                        {label}
-                                                    </span>
-                                                    <input
-                                                        type='range'
-                                                        aria-label={`${label} slider`}
-                                                        min={min}
-                                                        max={max}
-                                                        step={step}
-                                                        value={numericVal}
-                                                        onChange={(e) =>
-                                                            updateCropField(
-                                                                field,
-                                                                e.target.value,
-                                                                min,
-                                                                max
-                                                            )
-                                                        }
-                                                        className='w-full min-w-0 flex-1 accent-primary'
-                                                    />
-                                                    <div className='flex shrink-0 items-center gap-1'>
-                                                        <Input
-                                                            type='number'
-                                                            aria-label={`${label} value`}
-                                                            min={min}
-                                                            max={max}
-                                                            step={step}
-                                                            value={coverCropDraft[field]}
-                                                            onChange={(e) =>
-                                                                updateCropField(
-                                                                    field,
-                                                                    e.target.value,
-                                                                    min,
-                                                                    max
-                                                                )
-                                                            }
-                                                            onBlur={() =>
-                                                                commitCropFieldBlur(
-                                                                    field,
-                                                                    min,
-                                                                    max,
-                                                                    fallback
-                                                                )
-                                                            }
-                                                            className='h-7 w-14 bg-background px-1.5 text-right text-xs tabular-nums sm:w-16'
-                                                        />
-                                                        <span className='w-3 text-[10px] text-muted-foreground'>
-                                                            {unit}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            ) : (
-                                <p className='text-[11px] text-muted-foreground'>
-                                    Defaults to a 2×2 mosaic of your first 4 binder cards.
-                                </p>
-                            )}
-
-                            <div className='grid grid-cols-1 gap-2 sm:grid-cols-2'>
-                                <div className='relative'>
-                                    <Search
-                                        className='pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground'
-                                        aria-hidden='true'
-                                    />
-                                    <Input
-                                        value={coverSearch}
-                                        onChange={(e) => setCoverSearch(e.target.value)}
-                                        placeholder='Search card art for cover…'
-                                        aria-label='Search card art for cover'
-                                        className='h-8 bg-background pl-8 text-xs'
-                                    />
-                                </div>
-                                <BinderSetFilter
-                                    sets={sets}
-                                    value={coverSetId}
-                                    onChange={setCoverSetId}
-                                    ariaLabel='Filter cover cards by set'
-                                />
-                            </div>
-
-                            {(coverSearch.trim() !== '' || coverSetId !== 'ALL') && (
-                                <div className='space-y-1 pt-0.5'>
-                                    <p className='text-[10px] tabular-nums text-muted-foreground'>
-                                        {coverMatches.length.toLocaleString()}{' '}
-                                        {coverMatches.length === 1 ? 'card' : 'cards'}
-                                    </p>
-                                    {coverMatches.length === 0 ? (
-                                        <p className='py-3 text-center text-xs text-muted-foreground'>
-                                            No matching cards.
-                                        </p>
-                                    ) : (
-                                        <div className='h-48 w-full'>
-                                            <VirtuosoGrid
-                                                ref={coverGridRef}
-                                                style={{ height: '100%' }}
-                                                totalCount={coverMatches.length}
-                                                increaseViewportBy={{ top: 180, bottom: 320 }}
-                                                components={coverGridComponents}
-                                                itemContent={(index) => {
-                                                    const card = coverMatches[index];
-                                                    if (!card) return null;
-                                                    return (
-                                                        <button
-                                                            key={card.id}
-                                                            type='button'
-                                                            aria-label={`Select ${card.name} (${card.setName}) as cover`}
-                                                            onClick={() => {
-                                                                setCoverCardId(card.id);
-                                                                resetCoverCrop();
-                                                                setCoverSearch('');
-                                                                setCoverSetId('ALL');
-                                                            }}
-                                                            title={`${card.name} (${card.setName})`}
-                                                            className='relative block aspect-[2.5/3.5] w-full box-border overflow-hidden rounded border border-border bg-muted transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                                                        >
-                                                            <ResilientImage
-                                                                loader={r2ImageLoader}
-                                                                src={card.imageKey}
-                                                                alt={card.name}
-                                                                fill
-                                                                sizes='80px'
-                                                                className='object-cover'
-                                                            />
-                                                        </button>
-                                                    );
-                                                }}
-                                            />
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-                        </div>
+                        {/* Optional custom cover card + pan/zoom/rotate */}
+                        <CardArtCropEditor
+                            cardId={coverCardId}
+                            crop={coverCrop}
+                            onChangeCardId={setCoverCardId}
+                            onChangeCrop={setCoverCrop}
+                            shape='card'
+                            groupLabel='Custom cover card (optional)'
+                            groupLabelId='binder-cover-group-label'
+                            searchPlaceholder='Search card art for cover…'
+                            searchAriaLabel='Search card art for cover'
+                            setFilterAriaLabel='Filter cover cards by set'
+                            emptyHint='Defaults to a 2×2 mosaic of your first 4 binder cards.'
+                            clearLabel='Use 2×2 mosaic'
+                            selectAriaLabel={(cardName, setName) =>
+                                `Select ${cardName} (${setName}) as cover`
+                            }
+                        />
 
                         <DialogFooter className='flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between'>
                             <div>
@@ -868,6 +542,13 @@ function BinderFormModalContent({
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+            <ClaimUsernameModal
+                isOpen={claimUsernameOpen}
+                onClose={() => setClaimUsernameOpen(false)}
+                title='Claim a @username to publish'
+                description='Set your @username first so your public binder has a personal link under /u/username.'
+                onClaimed={() => setVisibility(BinderVisibility.PUBLIC)}
+            />
         </>
     );
 }

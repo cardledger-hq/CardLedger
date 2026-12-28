@@ -2,9 +2,9 @@
 
 import { Suspense, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { HeaderSearchBar } from '../search/HeaderSearchBar';
-import { LogOut, Menu, X } from 'lucide-react';
+import { LogOut, Menu, Settings, User, X } from 'lucide-react';
 import { Button } from '../ui/button';
 import {
     Sheet,
@@ -19,10 +19,13 @@ import {
 import { navItems } from './Header';
 import { ThemeToggle } from './ThemeToggle';
 import { CurrencyToggle } from './CurrencyToggle';
-import { Avatar, AvatarFallback, AvatarImage } from '@/src/components/ui/avatar';
 import { useAuthSession } from '@/src/providers/SessionProvider';
 import { useBinderStore } from '@/src/lib/store/binderStore';
 import { useWishlistStore } from '@/src/lib/store/wishlistStore';
+import { useProfileStore } from '@/src/lib/store/profileStore';
+import { useCardStore } from '@/src/lib/store/cardStore';
+import { UserAvatar } from '@/src/components/profile/UserAvatar';
+import { ClaimUsernameModal } from '@/src/components/profile/ClaimUsernameModal';
 import { resolveBindersNavState } from '@/src/shared-types/binderView';
 import { signOutAndClearLocalData } from '@/src/lib/logoutCleanup';
 
@@ -140,11 +143,28 @@ function BindersNavLinkInner({
 }
 
 export function MobileNav() {
+    const router = useRouter();
     const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const [claimModalOpen, setClaimModalOpen] = useState(false);
     const { data: session, isPending } = useAuthSession();
     const binderCount = useBinderStore((s) => s.binders.length);
     const wishlistCount = useWishlistStore((s) => s.items.length);
+    const profile = useProfileStore((s) => s.profile);
+    const cardMap = useCardStore((s) => s.cardMap);
     const isSignedIn = !isPending && Boolean(session?.user);
+
+    const activeUsername =
+        profile?.username ??
+        (session?.user as { username?: string | null } | undefined)?.username ??
+        null;
+    const activeDisplayUsername =
+        profile?.displayUsername ??
+        (session?.user as { displayUsername?: string | null } | undefined)?.displayUsername ??
+        activeUsername;
+    const avatarCardId = profile?.avatarCardId ?? null;
+    const avatarImageKey = avatarCardId
+        ? (cardMap.get(avatarCardId)?.img ?? `cards/${avatarCardId}`)
+        : null;
 
     return (
         <div className='md:hidden'>
@@ -235,24 +255,27 @@ export function MobileNav() {
                     <SheetFooter className='mt-auto flex flex-col gap-4 border-t border-border bg-muted/20 p-6 sm:justify-start'>
                         {!isPending && session?.user ? (
                             // LOGGED IN
-                            <div className='flex w-full flex-col gap-6 p-0'>
+                            <div className='flex w-full flex-col gap-4 p-0'>
                                 <div className='flex items-center justify-between gap-3'>
-                                    <Avatar className='h-10 w-10 border border-border'>
-                                        <AvatarImage
-                                            src={session.user.image || ''}
-                                            alt={session.user.name || ''}
-                                        />
-                                        <AvatarFallback>
-                                            {session.user.name?.charAt(0) || 'U'}
-                                        </AvatarFallback>
-                                    </Avatar>
+                                    <UserAvatar
+                                        name={session.user.name}
+                                        username={activeDisplayUsername}
+                                        image={session.user.image}
+                                        avatarCardId={avatarCardId}
+                                        avatarImageKey={avatarImageKey}
+                                        avatarCrop={profile?.avatarCrop ?? null}
+                                        sizeClass='h-10 w-10'
+                                        sizes='80px'
+                                    />
 
-                                    <div className='flex flex-col overflow-hidden text-left'>
+                                    <div className='flex min-w-0 flex-1 flex-col overflow-hidden text-left'>
                                         <span className='truncate text-sm font-medium'>
                                             {session.user.name}
                                         </span>
                                         <span className='truncate text-xs text-muted-foreground'>
-                                            {session.user.email}
+                                            {activeDisplayUsername
+                                                ? `@${activeDisplayUsername}`
+                                                : session.user.email}
                                         </span>
                                     </div>
                                     <div className='flex items-center gap-1'>
@@ -260,6 +283,49 @@ export function MobileNav() {
                                         <ThemeToggle />
                                         <span className='sr-only'>Toggle</span>
                                     </div>
+                                </div>
+
+                                <div className='grid grid-cols-2 gap-2'>
+                                    {activeUsername ? (
+                                        <Button
+                                            asChild
+                                            variant='outline'
+                                            size='sm'
+                                            className='h-9'
+                                            onClick={() => setIsMenuOpen(false)}
+                                        >
+                                            <Link href={`/u/${activeUsername}`}>
+                                                <User className='mr-1.5 h-3.5 w-3.5' />
+                                                My Profile
+                                            </Link>
+                                        </Button>
+                                    ) : (
+                                        <Button
+                                            type='button'
+                                            variant='outline'
+                                            size='sm'
+                                            className='h-9'
+                                            onClick={() => {
+                                                setIsMenuOpen(false);
+                                                setClaimModalOpen(true);
+                                            }}
+                                        >
+                                            <User className='mr-1.5 h-3.5 w-3.5' />
+                                            My Profile
+                                        </Button>
+                                    )}
+                                    <Button
+                                        asChild
+                                        variant='outline'
+                                        size='sm'
+                                        className='h-9'
+                                        onClick={() => setIsMenuOpen(false)}
+                                    >
+                                        <Link href='/settings'>
+                                            <Settings className='mr-1.5 h-3.5 w-3.5' />
+                                            Settings
+                                        </Link>
+                                    </Button>
                                 </div>
 
                                 <Button
@@ -307,6 +373,12 @@ export function MobileNav() {
                     </SheetFooter>
                 </SheetContent>
             </Sheet>
+
+            <ClaimUsernameModal
+                isOpen={claimModalOpen}
+                onClose={() => setClaimModalOpen(false)}
+                onClaimed={(slug) => router.push(`/u/${slug}`)}
+            />
         </div>
     );
 }

@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { auth } from '@/src/lib/auth';
 import { DashboardSubNav } from './_components/DashboardSubNav';
 import { DashboardShellFallback } from './_components/DashboardSkeleton';
+import { UsernameOnboardingBanner } from '@/src/components/profile/UsernameOnboardingBanner';
 
 async function AuthenticatedDashboardShell({ children }: { children: React.ReactNode }) {
     const session = await auth.api.getSession({
@@ -16,6 +17,7 @@ async function AuthenticatedDashboardShell({ children }: { children: React.React
 
     return (
         <div className='mx-auto mb-16 flex min-h-screen w-full flex-col p-4 text-foreground lg:p-8'>
+            <UsernameOnboardingBanner />
             <DashboardSubNav />
             <div className='mt-6 flex-grow'>{children}</div>
         </div>

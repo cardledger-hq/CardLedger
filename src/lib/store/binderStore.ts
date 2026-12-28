@@ -9,6 +9,7 @@ import {
     GradingCompany
 } from '@/prisma/generated/enums';
 import { trpcClient } from '@/src/utils/trpc';
+import { useProfileStore } from './profileStore';
 import { toast } from 'sonner';
 import { cardIdRedirects } from '@/src/lib/cardRedirects';
 import {
@@ -496,6 +497,7 @@ export const useBinderStore = create<BinderStoreState>()(
                     lastOpenedBinderId:
                         state.lastOpenedBinderId === binderId ? null : state.lastOpenedBinderId
                 }));
+                useProfileStore.getState().clearShowcaseBinderLocally(binderId);
 
                 const mutation: BinderOfflineMutation = {
                     type: 'DELETE_BINDER',

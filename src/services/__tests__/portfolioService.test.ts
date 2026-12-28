@@ -262,4 +262,50 @@ describe('getPortfolioValue', () => {
         });
         expect(mockFindManyPrices).not.toHaveBeenCalled();
     });
+
+    it('Omits purchasePrice from Prisma select and strips costBasis when includeCostBasis is false', async () => {
+        mockFindManyCollection.mockResolvedValue([
+            {
+                cardId: 'pikachu-1',
+                createdAt: new Date('2025-01-01'),
+                variant: CardVariant.Holo,
+                condition: CardCondition.nearMint,
+                customMarketValue: null
+            },
+            {
+                cardId: 'slab-1',
+                createdAt: new Date('2025-01-02'),
+                variant: CardVariant.Holo,
+                condition: CardCondition.graded,
+                customMarketValue: 500
+            }
+        ]);
+
+        mockFindManyPrices.mockResolvedValue([
+            {
+                cardId: 'pikachu-1',
+                timestamp: new Date('2025-01-01'),
+                tcgHolo: { toNumber: () => 30 }
+            },
+            {
+                cardId: 'pikachu-1',
+                timestamp: new Date('2025-01-02'),
+                tcgHolo: { toNumber: () => 40 }
+            }
+        ]);
+
+        const result = await getPortfolioValue('user-123', { includeCostBasis: false });
+
+        const selectArg = mockFindManyCollection.mock.calls[0]?.[0]?.select;
+        expect(selectArg).toBeDefined();
+        expect(selectArg).not.toHaveProperty('purchasePrice');
+        expect(selectArg).not.toHaveProperty('certNumber');
+
+        expect(result).toEqual([
+            { date: '2025-01-01', price: 30 },
+            { date: '2025-01-02', price: 540 }
+        ]);
+        expect('costBasis' in result[0]).toBe(false);
+        expect('costBasis' in result[1]).toBe(false);
+    });
 });

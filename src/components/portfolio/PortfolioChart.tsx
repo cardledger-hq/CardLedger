@@ -26,16 +26,17 @@ Chart.register(
 );
 import { Button } from '@/src/components/ui/button';
 import { useTheme } from 'next-themes';
-import { PortfolioChartPoint } from '@/src/services/portfolioService';
+import { PublicPortfolioChartPoint } from '@/src/services/portfolioService';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 
 interface PortfolioChartProps {
-    initialData: PortfolioChartPoint[];
+    initialData: PublicPortfolioChartPoint[];
+    showCostBasis?: boolean;
 }
 
 type TimeRange = '1m' | '3m' | '6m' | '1y' | 'YTD' | 'All';
 
-export function PortfolioChart({ initialData }: PortfolioChartProps) {
+export function PortfolioChart({ initialData, showCostBasis = true }: PortfolioChartProps) {
     const chartRef = useRef<HTMLCanvasElement>(null);
     const chartInstanceRef = useRef<Chart | null>(null);
     const { resolvedTheme } = useTheme();
@@ -107,18 +108,24 @@ export function PortfolioChart({ initialData }: PortfolioChartProps) {
 
             const labels = filteredData.map((d) => d.date);
 
-            // Determine Market Line Color (Green if Profit, Red if Loss)
+            // Only show cost basis when explicitly enabled and present in payload.
+            // In market-value-only mode, color by range delta instead of P/L vs cost basis
+            // so cost basis can never be inferred from the line color.
+            const hasCostBasis =
+                showCostBasis && filteredData.some((d) => typeof d.costBasis === 'number');
+
+            const firstVal = filteredData[0]?.price || 0;
             const currentVal = filteredData[filteredData.length - 1]?.price || 0;
-            const currentCost = filteredData[filteredData.length - 1]?.costBasis || 0;
-            const isProfit = currentVal >= currentCost;
-            const marketColor = isProfit ? profitColor : lossColor;
+            const currentCost = filteredData[filteredData.length - 1]?.costBasis ?? 0;
+            const isPositive = hasCostBasis ? currentVal >= currentCost : currentVal >= firstVal;
+            const marketColor = isPositive ? profitColor : lossColor;
 
             const datasets = [
                 {
                     label: 'Market Value',
                     data: filteredData.map((d) => d.price),
                     borderColor: marketColor,
-                    backgroundColor: isProfit
+                    backgroundColor: isPositive
                         ? isDark
                             ? 'rgba(52, 211, 153, 0.1)'
                             : 'rgba(5, 150, 105, 0.1)'
@@ -131,16 +138,20 @@ export function PortfolioChart({ initialData }: PortfolioChartProps) {
                     pointHoverRadius: 4,
                     spanGaps: true
                 },
-                {
-                    label: 'Cost Basis',
-                    data: filteredData.map((d) => d.costBasis),
-                    borderColor: '#71717A', // Zinc-500
-                    borderDash: [5, 5], // Dotted Line
-                    tension: 0,
-                    pointRadius: 0,
-                    borderWidth: 2,
-                    spanGaps: true
-                }
+                ...(hasCostBasis
+                    ? [
+                          {
+                              label: 'Cost Basis',
+                              data: filteredData.map((d) => d.costBasis ?? null),
+                              borderColor: '#71717A', // Zinc-500
+                              borderDash: [5, 5], // Dotted Line
+                              tension: 0,
+                              pointRadius: 0,
+                              borderWidth: 2,
+                              spanGaps: true
+                          }
+                      ]
+                    : [])
             ];
 
             const chartOptions: ChartOptions = {
@@ -168,7 +179,7 @@ export function PortfolioChart({ initialData }: PortfolioChartProps) {
                     }
                 },
                 plugins: {
-                    legend: { labels: { color: fg } },
+                    legend: { display: hasCostBasis, labels: { color: fg } },
                     // pop-up on hover
                     tooltip: {
                         mode: 'index',
@@ -202,7 +213,7 @@ export function PortfolioChart({ initialData }: PortfolioChartProps) {
         }, 0);
 
         return () => clearTimeout(timerId);
-    }, [filteredData, resolvedTheme, formatPrice]);
+    }, [filteredData, resolvedTheme, formatPrice, showCostBasis]);
 
     useEffect(() => {
         return () => {

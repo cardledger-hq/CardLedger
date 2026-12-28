@@ -2,6 +2,7 @@ import { router, protectedProcedure } from '../trpc';
 import { z } from 'zod';
 import { prisma } from '@/src/lib/prisma';
 import { getPortfolioValue } from '@/src/services/portfolioService';
+import { revalidateUserProfileCache } from '@/src/services/profileService';
 import { getSseTokenSecret, signSseToken } from '@/src/lib/sseToken';
 import { TRPCError } from '@trpc/server';
 import {
@@ -392,6 +393,7 @@ export const collectionRouter = router({
             // SSE:
             // Tells Postgres to broadcast a message to anyone listening
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${ctx.user.id})`
+            revalidateUserProfileCache(ctx.user.id);
             const variants = mapMarketStatsToVariants(newEntry.card.marketStats);
             return {
                 ...newEntry,
@@ -562,6 +564,7 @@ export const collectionRouter = router({
             // SSE:
             // Tells Postgres to broadcast a message to anyone listening
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${ctx.user.id})`         
+            revalidateUserProfileCache(ctx.user.id);
             return {
                 success: true,
                 variant: validatedVariant ?? dataToUpdate.variant
@@ -608,11 +611,17 @@ export const collectionRouter = router({
                     },
                     data: { deletedAt }
                 });
+                await tx.showcaseCard.deleteMany({
+                    where: {
+                        collectionEntryId: entryId
+                    }
+                });
             });
 
             // SSE:
             // Tells Postgres to broadcast a message to anyone listening
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${ctx.user.id})`         
+            revalidateUserProfileCache(ctx.user.id);
             return { success: true };
         }),
     getPortfolioHistory: protectedProcedure.query(async ({ ctx }) => {

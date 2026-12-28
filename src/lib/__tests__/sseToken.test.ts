@@ -7,6 +7,8 @@ import {
     verifySseToken
 } from '../sseToken';
 
+vi.mock('server-only', () => ({}));
+
 vi.mock('@/src/lib/prisma', () => ({
     prisma: {
         collectionEntry: {

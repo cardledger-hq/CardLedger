@@ -9,6 +9,8 @@ import {
 } from '@/prisma/generated/enums';
 import { RESIZE_TEMP_SLOT_OFFSET } from '@/src/shared-types/binder';
 
+vi.mock('server-only', () => ({}));
+
 const mockTx = {
     collectionEntry: {
         update: vi.fn()
@@ -21,6 +23,12 @@ const mockTx = {
         update: vi.fn(),
         updateMany: vi.fn(),
         create: vi.fn()
+    },
+    showcaseCard: {
+        deleteMany: vi.fn()
+    },
+    user: {
+        updateMany: vi.fn()
     }
 };
 
@@ -687,5 +695,46 @@ describe('binderRouter, wishlistRouter & collectionRouter integrity', () => {
         });
 
         expect(created.coverCrop).toEqual({ x: 40, y: 60, zoom: 1.5, rotate: -90 });
+    });
+
+    it('unpins ShowcaseCard when soft-deleting a CollectionEntry and clears showcaseBinderId when deleting a Binder', async () => {
+        const { appRouter } = await import('@/src/server');
+        const caller = appRouter.createCaller({
+            prisma: mockPrisma as never,
+            user: authedUser,
+            headers: new Headers()
+        });
+
+        const deleteTs = Date.now();
+        mockPrisma.collectionEntry.findFirst.mockResolvedValueOnce({
+            id: 'entry_spot',
+            userId: 'user_1',
+            updatedAt: new Date(deleteTs - 1000)
+        });
+
+        await caller.collection.removeFromCollection({
+            entryId: 'entry_spot',
+            clientTimestamp: deleteTs
+        });
+
+        expect(mockTx.showcaseCard.deleteMany).toHaveBeenCalledWith({
+            where: { collectionEntryId: 'entry_spot' }
+        });
+
+        mockPrisma.binder.findFirst.mockResolvedValueOnce({
+            id: 'binder_feat',
+            userId: 'user_1',
+            updatedAt: new Date(deleteTs - 1000)
+        });
+
+        await caller.binder.deleteBinder({
+            binderId: 'binder_feat',
+            clientTimestamp: deleteTs
+        });
+
+        expect(mockTx.user.updateMany).toHaveBeenCalledWith({
+            where: { id: 'user_1', showcaseBinderId: 'binder_feat' },
+            data: { showcaseBinderId: null }
+        });
     });
 });

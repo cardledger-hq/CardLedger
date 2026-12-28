@@ -39,6 +39,12 @@ export function Footer() {
                         >
                             Browse Sets
                         </Link>
+                        <Link
+                            href='/about'
+                            className='text-sm hover:text-foreground hover:underline'
+                        >
+                            About
+                        </Link>
                     </div>
 
                     {/* Creator Section */}

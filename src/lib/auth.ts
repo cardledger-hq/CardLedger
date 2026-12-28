@@ -4,6 +4,11 @@ import { prisma } from '@/src/lib/prisma';
 import { nextCookies } from 'better-auth/next-js';
 import { username } from 'better-auth/plugins';
 import { Resend } from 'resend';
+import {
+    isAllowedUsername,
+    USERNAME_MAX_LENGTH,
+    USERNAME_MIN_LENGTH
+} from '@/src/shared-types/profile';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -55,5 +60,12 @@ export const auth = betterAuth({
             });
         }
     },
-    plugins: [username(), nextCookies()]
+    plugins: [
+        username({
+            minUsernameLength: USERNAME_MIN_LENGTH,
+            maxUsernameLength: USERNAME_MAX_LENGTH,
+            usernameValidator: (value) => isAllowedUsername(value)
+        }),
+        nextCookies()
+    ]
 });
