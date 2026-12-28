@@ -27,6 +27,7 @@ interface UserNavProps {
 export function UserNav({ user: _serverUser }: UserNavProps) {
     const { data: sessionData } = useAuthSession();
     const binderCount = useBinderStore((s) => s.binders.length);
+    const setLastOpenedBinderId = useBinderStore((s) => s.setLastOpenedBinderId);
     const wishlistCount = useWishlistStore((s) => s.items.length);
     const activeUser = sessionData?.user;
 
@@ -75,6 +76,7 @@ export function UserNav({ user: _serverUser }: UserNavProps) {
                 <DropdownMenuItem asChild>
                     <Link
                         href='/dashboard/binders'
+                        onClick={() => setLastOpenedBinderId(null)}
                         className='flex w-full cursor-pointer items-center justify-between'
                     >
                         <span className='flex items-center'>

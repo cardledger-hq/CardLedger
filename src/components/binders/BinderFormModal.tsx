@@ -51,6 +51,8 @@ export interface BinderFormModalProps {
     editingBinder?: FrontendBinder | null;
     onCreated?: (binder: FrontendBinder) => void;
     onDeleted?: () => void;
+    /** Notifies parent when the follow-up BinderResizeModal opens/closes. */
+    onResizeModalOpenChange?: (open: boolean) => void;
 }
 
 interface PendingResizeRequest {
@@ -66,6 +68,11 @@ export function BinderFormModal(props: BinderFormModalProps) {
     const [pendingResize, setPendingResize] = useState<PendingResizeRequest | null>(null);
     const allBinderEntries = useBinderStore((s) => s.entries);
     const resizeBinder = useBinderStore((s) => s.resizeBinder);
+
+    const updatePendingResize = (next: PendingResizeRequest | null) => {
+        setPendingResize(next);
+        props.onResizeModalOpenChange?.(Boolean(next));
+    };
 
     const pendingEntries = useMemo(
         () =>
@@ -88,7 +95,7 @@ export function BinderFormModal(props: BinderFormModalProps) {
             mode
         );
         toast.success(`Resized to ${pendingResize.newCols}×${pendingResize.newRows}`);
-        setPendingResize(null);
+        updatePendingResize(null);
     };
 
     return (
@@ -97,13 +104,13 @@ export function BinderFormModal(props: BinderFormModalProps) {
                 <BinderFormModalContent
                     key={key}
                     {...props}
-                    onRequestResize={(req) => setPendingResize(req)}
+                    onRequestResize={(req) => updatePendingResize(req)}
                 />
             )}
             {pendingResize && (
                 <BinderResizeModal
                     isOpen
-                    onClose={() => setPendingResize(null)}
+                    onClose={() => updatePendingResize(null)}
                     binderName={pendingResize.binderName}
                     oldCols={pendingResize.oldCols}
                     oldRows={pendingResize.oldRows}

@@ -63,6 +63,8 @@ function BinderResizeModalContent({
         try {
             await onConfirm(selectedMode);
             onClose();
+        } catch {
+            // Store already rolled back and displayed an error toast
         } finally {
             setIsSubmitting(false);
         }

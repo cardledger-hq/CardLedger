@@ -109,7 +109,7 @@ export function BindersHubView() {
 
     const isLoading =
         (status === 'loading' && binders.length === 0) ||
-        (binderEntries.length > 0 && cardMap.size === 0);
+        (binders.length > 0 && cardMap.size === 0);
 
     if (isLoading) {
         return <BindersHubSkeleton />;

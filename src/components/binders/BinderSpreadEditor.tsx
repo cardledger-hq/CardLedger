@@ -142,6 +142,36 @@ function BinderRemoveDropOverlay({
     );
 }
 
+function EditorTooltip({
+    suppressed,
+    side = 'top',
+    label,
+    children
+}: {
+    suppressed: boolean;
+    side?: 'top' | 'right' | 'bottom' | 'left';
+    label: string;
+    children: React.ReactNode;
+}) {
+    const [open, setOpen] = useState(false);
+
+    if (suppressed && open) {
+        setOpen(false);
+    }
+
+    return (
+        <Tooltip
+            open={suppressed ? false : open}
+            onOpenChange={(next) => setOpen(suppressed ? false : next)}
+        >
+            <TooltipTrigger asChild>{children}</TooltipTrigger>
+            <TooltipContent side={side} className='px-2 py-1 text-xs'>
+                {label}
+            </TooltipContent>
+        </Tooltip>
+    );
+}
+
 function BinderSideNavRail({
     id,
     direction,
@@ -172,49 +202,45 @@ function BinderSideNavRail({
     const isDisabled = !isDragging && !showAddMode && disabledWhenIdle;
 
     return (
-        <Tooltip open={suppressTooltip ? false : undefined}>
-            <TooltipTrigger asChild>
-                <button
-                    ref={setNodeRef}
-                    type='button'
-                    data-testid={id}
-                    aria-label={tooltipLabel}
-                    disabled={isDisabled}
-                    onClick={onClick}
-                    className={`hidden w-8 shrink-0 self-stretch items-center justify-center rounded-xl border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex lg:w-9 ${
-                        isOver && droppableEnabled
-                            ? 'border-primary bg-primary/20 text-primary shadow-sm'
-                            : droppableEnabled
-                              ? 'border-dashed border-primary/45 bg-primary/5 text-primary/80'
-                              : showAddMode
-                                ? 'border-dashed border-border bg-card text-muted-foreground hover:border-primary/60 hover:bg-primary/5 hover:text-primary'
-                                : isDisabled
-                                  ? 'cursor-not-allowed border-border/60 bg-card/50 text-muted-foreground/35'
-                                  : 'border-border bg-card text-muted-foreground hover:border-foreground/40 hover:bg-accent/50 hover:text-foreground'
-                    }`}
-                >
-                    {direction === 'prev' ? (
-                        <ChevronLeft
-                            aria-hidden='true'
-                            className={`h-5 w-5 ${isOver && droppableEnabled ? 'animate-pulse' : ''}`}
-                        />
-                    ) : showAddMode ? (
-                        <Plus aria-hidden='true' className='h-5 w-5' />
-                    ) : (
-                        <ChevronRight
-                            aria-hidden='true'
-                            className={`h-5 w-5 ${isOver && droppableEnabled ? 'animate-pulse' : ''}`}
-                        />
-                    )}
-                </button>
-            </TooltipTrigger>
-            <TooltipContent
-                side={direction === 'prev' ? 'right' : 'left'}
-                className='px-2 py-1 text-xs'
+        <EditorTooltip
+            suppressed={suppressTooltip}
+            side={direction === 'prev' ? 'right' : 'left'}
+            label={tooltipLabel}
+        >
+            <button
+                ref={setNodeRef}
+                type='button'
+                data-testid={id}
+                aria-label={tooltipLabel}
+                disabled={isDisabled}
+                onClick={onClick}
+                className={`hidden w-8 shrink-0 self-stretch items-center justify-center rounded-xl border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex lg:w-9 ${
+                    isOver && droppableEnabled
+                        ? 'border-primary bg-primary/20 text-primary shadow-sm'
+                        : droppableEnabled
+                          ? 'border-dashed border-primary/45 bg-primary/5 text-primary/80'
+                          : showAddMode
+                            ? 'border-dashed border-border bg-card text-muted-foreground hover:border-primary/60 hover:bg-primary/5 hover:text-primary'
+                            : isDisabled
+                              ? 'cursor-not-allowed border-border/60 bg-card/50 text-muted-foreground/35'
+                              : 'border-border bg-card text-muted-foreground hover:border-foreground/40 hover:bg-accent/50 hover:text-foreground'
+                }`}
             >
-                {tooltipLabel}
-            </TooltipContent>
-        </Tooltip>
+                {direction === 'prev' ? (
+                    <ChevronLeft
+                        aria-hidden='true'
+                        className={`h-5 w-5 ${isOver && droppableEnabled ? 'animate-pulse' : ''}`}
+                    />
+                ) : showAddMode ? (
+                    <Plus aria-hidden='true' className='h-5 w-5' />
+                ) : (
+                    <ChevronRight
+                        aria-hidden='true'
+                        className={`h-5 w-5 ${isOver && droppableEnabled ? 'animate-pulse' : ''}`}
+                    />
+                )}
+            </button>
+        </EditorTooltip>
     );
 }
 
@@ -260,6 +286,7 @@ function BinderPocketCellView({
         isOver && entry && draggingSlotId !== null && draggingSlotId !== entry.id
     );
     const showingIncomingSwapPreview = Boolean(isDragging && swapPreviewSlot);
+    const enterPressedHereRef = useRef(false);
     const dndKeyDown = listeners?.onKeyDown as
         | ((event: React.KeyboardEvent<HTMLDivElement>) => void)
         | undefined;
@@ -286,16 +313,23 @@ function BinderPocketCellView({
                     tabIndex={0}
                     aria-label={`${entry.cardName}${entry.isChase ? ' (Chase)' : ''}, pocket ${slotIndex + 1}. Press Enter for details or Space to drag.`}
                     onClick={() => onSelectFilled(entry)}
+                    onBlur={() => {
+                        enterPressedHereRef.current = false;
+                    }}
                     onKeyDown={(e) => {
                         if (e.key === 'Enter' && !isDragging) {
                             e.preventDefault();
                             e.stopPropagation();
+                            enterPressedHereRef.current = true;
                             return;
                         }
                         dndKeyDown?.(e);
                     }}
                     onKeyUp={(e) => {
                         if (e.key === 'Enter' && !isDragging) {
+                            const startedHere = enterPressedHereRef.current;
+                            enterPressedHereRef.current = false;
+                            if (!startedHere) return;
                             e.preventDefault();
                             e.stopPropagation();
                             onSelectFilled(entry);
@@ -485,13 +519,14 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
     const summary = useMemo(() => computeBinderSummary(resolvedSlots), [resolvedSlots]);
 
     const [currentPage, setCurrentPage] = useState(0); // 0-based
-    const [extraPages, setExtraPages] = useState(0);
+    const [requestedPages, setRequestedPages] = useState(0);
     const [pageInputDraft, setPageInputDraft] = useState<string | null>(null);
     const [viewMode, setViewMode] = useState<'spread' | 'single' | 'list'>('spread');
     const [pickerOpen, setPickerOpen] = useState(false);
     const [targetedSlotIndex, setTargetedSlotIndex] = useState<number | null>(null);
     const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
+    const [resizeModalOpen, setResizeModalOpen] = useState(false);
     const [activeDrag, setActiveDrag] = useState<ActiveDragState | null>(null);
     const [hoveredEdge, setHoveredEdge] = useState<'prev' | 'next' | null>(null);
     const [hoveredSlotIndex, setHoveredSlotIndex] = useState<number | null>(null);
@@ -512,28 +547,53 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
     const isPageView = effectiveViewMode !== 'list';
 
     const minPages = isTwoPageSpread ? 2 : 1;
+    const basePages = binder
+        ? getBinderPageCount(binderEntries, binder.cols, binder.rows, 0, minPages)
+        : minPages;
+    const minRequiredPages = isTwoPageSpread ? Math.ceil(basePages / 2) * 2 : basePages;
     const totalPages = binder
-        ? getBinderPageCount(binderEntries, binder.cols, binder.rows, extraPages, minPages)
+        ? getBinderPageCount(binderEntries, binder.cols, binder.rows, requestedPages, minPages)
         : minPages;
     const pageStep = isTwoPageSpread ? 2 : 1;
+    const displayTotalPages = isTwoPageSpread ? Math.ceil(totalPages / 2) * 2 : totalPages;
     const maxStartPage = isTwoPageSpread
-        ? Math.max(0, Math.floor((totalPages - 1) / 2) * 2)
-        : totalPages - 1;
+        ? Math.max(0, displayTotalPages - 2)
+        : Math.max(0, displayTotalPages - 1);
     const safeStartPage = isTwoPageSpread
         ? Math.min(Math.floor(currentPage / 2) * 2, maxStartPage)
-        : Math.min(currentPage, Math.max(0, totalPages - 1));
+        : Math.min(currentPage, Math.max(0, displayTotalPages - 1));
     const rightPageIndex = safeStartPage + 1;
-    const displayTotalPages = isTwoPageSpread ? Math.ceil(totalPages / 2) * 2 : totalPages;
     const isOnLastPage = safeStartPage >= maxStartPage;
+    const canRemoveTrailingPage = displayTotalPages > minRequiredPages;
 
     const handleAddPage = useCallback(() => {
+        const nextDisplayTotal = displayTotalPages + pageStep;
         const nextStart = maxStartPage + pageStep;
-        setExtraPages((prev) => prev + pageStep);
+        setRequestedPages(nextDisplayTotal);
         setCurrentPage(nextStart);
-    }, [maxStartPage, pageStep]);
+    }, [displayTotalPages, maxStartPage, pageStep]);
+
+    const selectedSlot = selectedSlotId
+        ? (resolvedSlots.find((s) => s.id === selectedSlotId) ?? null)
+        : null;
+    if (selectedSlotId !== null && selectedSlot === null) {
+        setSelectedSlotId(null);
+    }
+
+    const effectiveTargetedSlotIndex =
+        targetedSlotIndex !== null &&
+        !resolvedSlots.some((s) => s.slotIndex === targetedSlotIndex)
+            ? targetedSlotIndex
+            : null;
+    if (targetedSlotIndex !== null && effectiveTargetedSlotIndex === null) {
+        setTargetedSlotIndex(null);
+    }
 
     const hasModalOpen =
-        selectedSlotId !== null || settingsOpen || (pickerOpen && !isDesktop);
+        selectedSlot !== null ||
+        settingsOpen ||
+        resizeModalOpen ||
+        (pickerOpen && !isDesktop);
 
     // Accessible keyboard ArrowLeft / ArrowRight page navigation (spread & single page modes)
     useEffect(() => {
@@ -588,15 +648,16 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
             if (hoveredEdge === 'prev') {
                 setCurrentPage((p) => Math.max(0, p - pageStep));
             } else if (safeStartPage >= maxStartPage) {
+                const nextDisplayTotal = displayTotalPages + pageStep;
                 const nextStart = maxStartPage + pageStep;
-                setExtraPages((prev) => prev + pageStep);
+                setRequestedPages(nextDisplayTotal);
                 setCurrentPage(nextStart);
             } else {
                 setCurrentPage(Math.min(maxStartPage, safeStartPage + pageStep));
             }
         }, 500);
         return () => window.clearTimeout(timer);
-    }, [hoveredEdge, activeDrag, pageStep, safeStartPage, maxStartPage]);
+    }, [hoveredEdge, activeDrag, pageStep, safeStartPage, maxStartPage, displayTotalPages]);
 
     const collisionDetection: CollisionDetection = useCallback((args) => {
         const pointerHits = pointerWithin(args);
@@ -700,10 +761,6 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
 
     const colorStyle = resolveBinderColorStyle(binder.color);
 
-    const selectedSlot = selectedSlotId
-        ? (resolvedSlots.find((s) => s.id === selectedSlotId) ?? null)
-        : null;
-
     const handleAddCollectionCopy = async (
         collectionEntryId: string,
         slotIndex?: number,
@@ -757,19 +814,11 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
     };
 
     const handleRemovePage = () => {
-        if (extraPages <= 0) return;
-        const step = isTwoPageSpread ? Math.min(2, extraPages) : 1;
-        const nextExtra = Math.max(0, extraPages - step);
-        setExtraPages(nextExtra);
-        const nextTotal = getBinderPageCount(
-            binderEntries,
-            binder.cols,
-            binder.rows,
-            nextExtra,
-            minPages
-        );
+        if (!canRemoveTrailingPage) return;
+        const nextTotal = Math.max(minRequiredPages, displayTotalPages - pageStep);
+        setRequestedPages(nextTotal > minRequiredPages ? nextTotal : 0);
         const nextMaxStart = isTwoPageSpread
-            ? Math.max(0, Math.floor((nextTotal - 1) / 2) * 2)
+            ? Math.max(0, nextTotal - 2)
             : Math.max(0, nextTotal - 1);
         setCurrentPage((p) => Math.min(p, nextMaxStart));
     };
@@ -875,6 +924,9 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
 
         if (sourceData.type === 'binder-entry') {
             if (sourceData.slot.slotIndex !== targetSlotIndex) {
+                if (targetedSlotIndex === targetSlotIndex) {
+                    setTargetedSlotIndex(null);
+                }
                 void moveEntry(sourceData.entryId, targetSlotIndex, true);
             }
             return;
@@ -963,23 +1015,18 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
             : null;
 
     const settingsButton = (
-        <Tooltip open={hasModalOpen ? false : undefined}>
-            <TooltipTrigger asChild>
-                <Button
-                    type='button'
-                    variant='outline'
-                    size='icon'
-                    aria-label='Binder settings'
-                    onClick={() => setSettingsOpen(true)}
-                    className='h-8 w-8 shrink-0'
-                >
-                    <Settings2 className='h-4 w-4' aria-hidden='true' />
-                </Button>
-            </TooltipTrigger>
-            <TooltipContent side='top' className='px-2 py-1 text-xs'>
-                Binder settings
-            </TooltipContent>
-        </Tooltip>
+        <EditorTooltip suppressed={hasModalOpen} label='Binder settings'>
+            <Button
+                type='button'
+                variant='outline'
+                size='icon'
+                aria-label='Binder settings'
+                onClick={() => setSettingsOpen(true)}
+                className='h-8 w-8 shrink-0'
+            >
+                <Settings2 className='h-4 w-4' aria-hidden='true' />
+            </Button>
+        </EditorTooltip>
     );
 
     const viewModeToggle = (
@@ -1094,27 +1141,22 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
 
                     {/* Row 1 (mobile): Back + Name/Visibility + Settings anchored right; Desktop: Left header block */}
                     <div className='flex min-w-0 items-center gap-2.5'>
-                        <Tooltip open={hasModalOpen ? false : undefined}>
-                            <TooltipTrigger asChild>
-                                <Button
-                                    asChild
-                                    variant='outline'
-                                    size='icon'
-                                    className='h-8 w-8 shrink-0 bg-background text-muted-foreground hover:text-foreground'
+                        <EditorTooltip suppressed={hasModalOpen} label='Back to binders'>
+                            <Button
+                                asChild
+                                variant='outline'
+                                size='icon'
+                                className='h-8 w-8 shrink-0 bg-background text-muted-foreground hover:text-foreground'
+                            >
+                                <Link
+                                    href='/dashboard/binders'
+                                    aria-label='Back to binders'
+                                    onClick={() => setLastOpenedBinderId(null)}
                                 >
-                                    <Link
-                                        href='/dashboard/binders'
-                                        aria-label='Back to binders'
-                                        onClick={() => setLastOpenedBinderId(null)}
-                                    >
-                                        <ArrowLeft className='h-4 w-4' aria-hidden='true' />
-                                    </Link>
-                                </Button>
-                            </TooltipTrigger>
-                            <TooltipContent side='top' className='px-2 py-1 text-xs'>
-                                Back to binders
-                            </TooltipContent>
-                        </Tooltip>
+                                    <ArrowLeft className='h-4 w-4' aria-hidden='true' />
+                                </Link>
+                            </Button>
+                        </EditorTooltip>
 
                         <div className='min-w-0 flex-1'>
                             <div className='flex flex-wrap items-center gap-2'>
@@ -1169,8 +1211,8 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                             ? `Showing pages ${safeStartPage + 1} to ${rightPageIndex + 1} of ${displayTotalPages}.`
                             : `Showing page ${safeStartPage + 1} of ${displayTotalPages}.`
                         : `Showing list view of ${resolvedSlots.length} cards.`}
-                    {targetedSlotIndex !== null
-                        ? ` Targeting pocket ${targetedSlotIndex + 1}.`
+                    {effectiveTargetedSlotIndex !== null
+                        ? ` Targeting pocket ${effectiveTargetedSlotIndex + 1}.`
                         : ''}
                 </div>
 
@@ -1215,7 +1257,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                                 cols={binder.cols}
                                                 rows={binder.rows}
                                                 slots={resolvedSlots}
-                                                targetedSlotIndex={targetedSlotIndex}
+                                                targetedSlotIndex={effectiveTargetedSlotIndex}
                                                 isSidebarDragging={isSidebarDragging}
                                                 draggingSlotId={draggingSlotId}
                                                 draggingOriginSlotIndex={draggingOriginSlotIndex}
@@ -1236,7 +1278,9 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                                         cols={binder.cols}
                                                         rows={binder.rows}
                                                         slots={resolvedSlots}
-                                                        targetedSlotIndex={targetedSlotIndex}
+                                                        targetedSlotIndex={
+                                                            effectiveTargetedSlotIndex
+                                                        }
                                                         isSidebarDragging={isSidebarDragging}
                                                         draggingSlotId={draggingSlotId}
                                                         draggingOriginSlotIndex={
@@ -1289,63 +1333,53 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                     >
                                         {/* First / Prev / Page [n] of N / Next or Add / Last */}
                                         <div className='flex flex-1 items-center justify-center gap-1.5'>
-                                            <Tooltip open={hasModalOpen ? false : undefined}>
-                                                <TooltipTrigger asChild>
-                                                    <span className='inline-flex'>
-                                                        <Button
-                                                            type='button'
-                                                            variant='outline'
-                                                            size='icon'
-                                                            aria-label='First page'
-                                                            disabled={safeStartPage === 0}
-                                                            onClick={() => setCurrentPage(0)}
-                                                            className='h-8 w-8 shrink-0'
-                                                        >
-                                                            <ChevronsLeft
-                                                                className='h-3.5 w-3.5'
-                                                                aria-hidden='true'
-                                                            />
-                                                        </Button>
-                                                    </span>
-                                                </TooltipTrigger>
-                                                <TooltipContent
-                                                    side='top'
-                                                    className='px-2 py-1 text-xs'
-                                                >
-                                                    First page
-                                                </TooltipContent>
-                                            </Tooltip>
+                                            <EditorTooltip
+                                                suppressed={hasModalOpen}
+                                                label='First page'
+                                            >
+                                                <span className='inline-flex'>
+                                                    <Button
+                                                        type='button'
+                                                        variant='outline'
+                                                        size='icon'
+                                                        aria-label='First page'
+                                                        disabled={safeStartPage === 0}
+                                                        onClick={() => setCurrentPage(0)}
+                                                        className='h-8 w-8 shrink-0'
+                                                    >
+                                                        <ChevronsLeft
+                                                            className='h-3.5 w-3.5'
+                                                            aria-hidden='true'
+                                                        />
+                                                    </Button>
+                                                </span>
+                                            </EditorTooltip>
 
-                                            <Tooltip open={hasModalOpen ? false : undefined}>
-                                                <TooltipTrigger asChild>
-                                                    <span className='inline-flex'>
-                                                        <Button
-                                                            type='button'
-                                                            variant='outline'
-                                                            size='icon'
-                                                            aria-label='Previous page'
-                                                            disabled={safeStartPage === 0}
-                                                            onClick={() =>
-                                                                setCurrentPage((p) =>
-                                                                    Math.max(0, p - pageStep)
-                                                                )
-                                                            }
-                                                            className='h-8 w-8 shrink-0'
-                                                        >
-                                                            <ChevronLeft
-                                                                className='h-3.5 w-3.5'
-                                                                aria-hidden='true'
-                                                            />
-                                                        </Button>
-                                                    </span>
-                                                </TooltipTrigger>
-                                                <TooltipContent
-                                                    side='top'
-                                                    className='px-2 py-1 text-xs'
-                                                >
-                                                    Previous page
-                                                </TooltipContent>
-                                            </Tooltip>
+                                            <EditorTooltip
+                                                suppressed={hasModalOpen}
+                                                label='Previous page'
+                                            >
+                                                <span className='inline-flex'>
+                                                    <Button
+                                                        type='button'
+                                                        variant='outline'
+                                                        size='icon'
+                                                        aria-label='Previous page'
+                                                        disabled={safeStartPage === 0}
+                                                        onClick={() =>
+                                                            setCurrentPage((p) =>
+                                                                Math.max(0, p - pageStep)
+                                                            )
+                                                        }
+                                                        className='h-8 w-8 shrink-0'
+                                                    >
+                                                        <ChevronLeft
+                                                            className='h-3.5 w-3.5'
+                                                            aria-hidden='true'
+                                                        />
+                                                    </Button>
+                                                </span>
+                                            </EditorTooltip>
 
                                             <div className='flex items-center gap-1.5 px-0.5'>
                                                 <span className='text-muted-foreground'>Page</span>
@@ -1387,122 +1421,107 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                                 </span>
                                             </div>
 
-                                            <Tooltip open={hasModalOpen ? false : undefined}>
-                                                <TooltipTrigger asChild>
-                                                    <span className='inline-flex'>
-                                                        {isOnLastPage ? (
-                                                            <Button
-                                                                type='button'
-                                                                variant='outline'
-                                                                size='icon'
-                                                                aria-label={addPageLabel}
-                                                                onClick={handleAddPage}
-                                                                className='h-8 w-8 shrink-0 border-dashed border-primary/50 text-primary hover:bg-primary/10'
-                                                            >
-                                                                <Plus
-                                                                    className='h-3.5 w-3.5'
-                                                                    aria-hidden='true'
-                                                                />
-                                                            </Button>
-                                                        ) : (
-                                                            <Button
-                                                                type='button'
-                                                                variant='outline'
-                                                                size='icon'
-                                                                aria-label='Next page'
-                                                                onClick={() =>
-                                                                    setCurrentPage((p) =>
-                                                                        Math.min(
-                                                                            maxStartPage,
-                                                                            p + pageStep
-                                                                        )
-                                                                    )
-                                                                }
-                                                                className='h-8 w-8 shrink-0'
-                                                            >
-                                                                <ChevronRight
-                                                                    className='h-3.5 w-3.5'
-                                                                    aria-hidden='true'
-                                                                />
-                                                            </Button>
-                                                        )}
-                                                    </span>
-                                                </TooltipTrigger>
-                                                <TooltipContent
-                                                    side='top'
-                                                    className='px-2 py-1 text-xs'
-                                                >
-                                                    {isOnLastPage ? addPageTooltip : 'Next page'}
-                                                </TooltipContent>
-                                            </Tooltip>
-
-                                            <Tooltip open={hasModalOpen ? false : undefined}>
-                                                <TooltipTrigger asChild>
-                                                    <span className='inline-flex'>
+                                            <EditorTooltip
+                                                suppressed={hasModalOpen}
+                                                label={isOnLastPage ? addPageTooltip : 'Next page'}
+                                            >
+                                                <span className='inline-flex'>
+                                                    {isOnLastPage ? (
                                                         <Button
                                                             type='button'
                                                             variant='outline'
                                                             size='icon'
-                                                            aria-label='Last page'
-                                                            disabled={isOnLastPage}
-                                                            onClick={() =>
-                                                                setCurrentPage(maxStartPage)
-                                                            }
-                                                            className='h-8 w-8 shrink-0'
+                                                            aria-label={addPageLabel}
+                                                            onClick={handleAddPage}
+                                                            className='h-8 w-8 shrink-0 border-dashed border-primary/50 text-primary hover:bg-primary/10'
                                                         >
-                                                            <ChevronsRight
+                                                            <Plus
                                                                 className='h-3.5 w-3.5'
                                                                 aria-hidden='true'
                                                             />
                                                         </Button>
-                                                    </span>
-                                                </TooltipTrigger>
-                                                <TooltipContent
-                                                    side='top'
-                                                    className='px-2 py-1 text-xs'
-                                                >
-                                                    Last page
-                                                </TooltipContent>
-                                            </Tooltip>
+                                                    ) : (
+                                                        <Button
+                                                            type='button'
+                                                            variant='outline'
+                                                            size='icon'
+                                                            aria-label='Next page'
+                                                            onClick={() =>
+                                                                setCurrentPage((p) =>
+                                                                    Math.min(
+                                                                        maxStartPage,
+                                                                        p + pageStep
+                                                                    )
+                                                                )
+                                                            }
+                                                            className='h-8 w-8 shrink-0'
+                                                        >
+                                                            <ChevronRight
+                                                                className='h-3.5 w-3.5'
+                                                                aria-hidden='true'
+                                                            />
+                                                        </Button>
+                                                    )}
+                                                </span>
+                                            </EditorTooltip>
+
+                                            <EditorTooltip
+                                                suppressed={hasModalOpen}
+                                                label='Last page'
+                                            >
+                                                <span className='inline-flex'>
+                                                    <Button
+                                                        type='button'
+                                                        variant='outline'
+                                                        size='icon'
+                                                        aria-label='Last page'
+                                                        disabled={isOnLastPage}
+                                                        onClick={() => setCurrentPage(maxStartPage)}
+                                                        className='h-8 w-8 shrink-0'
+                                                    >
+                                                        <ChevronsRight
+                                                            className='h-3.5 w-3.5'
+                                                            aria-hidden='true'
+                                                        />
+                                                    </Button>
+                                                </span>
+                                            </EditorTooltip>
                                         </div>
 
                                         {/* Row 2 (mobile) / Right cluster (desktop): Remove trailing empty page */}
                                         <div className='flex items-center justify-center border-t border-border/60 pt-2 sm:border-l sm:border-t-0 sm:pl-2 sm:pt-0'>
-                                            <Tooltip open={hasModalOpen ? false : undefined}>
-                                                <TooltipTrigger asChild>
-                                                    <span
-                                                        tabIndex={extraPages === 0 ? 0 : undefined}
-                                                        className='inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                                                    >
-                                                        <Button
-                                                            type='button'
-                                                            variant='outline'
-                                                            size='sm'
-                                                            disabled={extraPages === 0}
-                                                            onClick={handleRemovePage}
-                                                            className={`h-8 gap-1 px-2.5 text-xs ${
-                                                                extraPages === 0
-                                                                    ? 'pointer-events-none'
-                                                                    : ''
-                                                            }`}
-                                                        >
-                                                            <Minus
-                                                                className='h-3.5 w-3.5'
-                                                                aria-hidden='true'
-                                                            />
-                                                            Remove page
-                                                        </Button>
-                                                    </span>
-                                                </TooltipTrigger>
-                                                <TooltipContent
-                                                    side='top'
-                                                    className='px-2 py-1 text-xs'
-                                                >
-                                                    {extraPages > 0
+                                            <EditorTooltip
+                                                suppressed={hasModalOpen}
+                                                label={
+                                                    canRemoveTrailingPage
                                                         ? 'Remove trailing empty page'
-                                                        : 'Only added empty pages can be removed'}
-                                                </TooltipContent>
-                                            </Tooltip>
+                                                        : 'Only added empty pages can be removed'
+                                                }
+                                            >
+                                                <span
+                                                    tabIndex={!canRemoveTrailingPage ? 0 : undefined}
+                                                    className='inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                                                >
+                                                    <Button
+                                                        type='button'
+                                                        variant='outline'
+                                                        size='sm'
+                                                        disabled={!canRemoveTrailingPage}
+                                                        onClick={handleRemovePage}
+                                                        className={`h-8 gap-1 px-2.5 text-xs ${
+                                                            !canRemoveTrailingPage
+                                                                ? 'pointer-events-none'
+                                                                : ''
+                                                        }`}
+                                                    >
+                                                        <Minus
+                                                            className='h-3.5 w-3.5'
+                                                            aria-hidden='true'
+                                                        />
+                                                        Remove page
+                                                    </Button>
+                                                </span>
+                                            </EditorTooltip>
                                         </div>
                                     </nav>
                                 </div>
@@ -1623,7 +1642,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                 binderId={binder.id}
                                 binderEntries={binderEntries}
                                 collectionEntries={collectionEntries}
-                                targetedSlotIndex={targetedSlotIndex}
+                                targetedSlotIndex={effectiveTargetedSlotIndex}
                                 onClearTargetSlot={() => setTargetedSlotIndex(null)}
                                 onAddCollectionCopy={handleAddCollectionCopy}
                                 onAddChaseCard={handleAddChaseCard}
@@ -1671,7 +1690,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                 binderId={binder.id}
                                 binderEntries={binderEntries}
                                 collectionEntries={collectionEntries}
-                                targetedSlotIndex={targetedSlotIndex}
+                                targetedSlotIndex={effectiveTargetedSlotIndex}
                                 onClearTargetSlot={() => setTargetedSlotIndex(null)}
                                 onAddCollectionCopy={handleAddCollectionCopy}
                                 onAddChaseCard={handleAddChaseCard}
@@ -1693,7 +1712,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                 collectionEntries={collectionEntries}
                 cols={binder.cols}
                 rows={binder.rows}
-                totalPages={totalPages}
+                totalPages={displayTotalPages}
             />
 
             {/* Binder Settings Modal (includes safe grid resizing) */}
@@ -1701,6 +1720,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                 isOpen={settingsOpen}
                 onClose={() => setSettingsOpen(false)}
                 editingBinder={binder}
+                onResizeModalOpenChange={setResizeModalOpen}
                 onDeleted={() => {
                     setLastOpenedBinderId(null);
                     router.push('/dashboard/binders');

@@ -49,5 +49,5 @@ export function BinderEditorRouteClient({ binderId: propBinderId }: { binderId?:
         );
     }
 
-    return <BinderSpreadEditor binderId={resolvedId} />;
+    return <BinderSpreadEditor key={resolvedId} binderId={resolvedId} />;
 }

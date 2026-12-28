@@ -614,7 +614,7 @@ export function BinderPickerPanel({
                                                 }
                                                 className='h-6 w-6 shrink-0 text-muted-foreground hover:bg-accent hover:text-foreground'
                                             >
-                                                <Plus className='h-3.5 w-3.5' />
+                                                <Plus className='h-3.5 w-3.5' aria-hidden='true' />
                                             </Button>
                                         </div>
                                     </div>
@@ -711,7 +711,7 @@ export function BinderPickerPanel({
                                                 }
                                                 className='h-6 w-6 shrink-0 text-muted-foreground hover:bg-accent hover:text-foreground'
                                             >
-                                                <Plus className='h-3.5 w-3.5' />
+                                                <Plus className='h-3.5 w-3.5' aria-hidden='true' />
                                             </Button>
                                         </div>
                                     </div>

@@ -310,17 +310,16 @@ export function getBinderPageCount(
     entries: readonly { slotIndex: number }[],
     cols: number,
     rows: number,
-    extraPages = 0,
+    requestedMinPages = 0,
     minPages = 1
 ): number {
-    const slotsPerPage = Math.max(1, cols * rows);
     let maxOccupiedPage = -1;
     for (const entry of entries) {
         const { page } = getSlotCoordinates(entry.slotIndex, cols, rows);
         if (page > maxOccupiedPage) maxOccupiedPage = page;
     }
     const basePages = maxOccupiedPage >= 0 ? maxOccupiedPage + 1 : 1;
-    return Math.max(minPages, basePages) + Math.max(0, extraPages);
+    return Math.max(minPages, basePages, Math.max(0, requestedMinPages));
 }
 
 export interface BinderPocketCell {

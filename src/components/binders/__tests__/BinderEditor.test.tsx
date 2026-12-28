@@ -701,4 +701,106 @@ describe('BinderSpreadEditor (BDD)', () => {
         expect(dialog.className).toContain('h-[82dvh]');
         expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
     });
+
+    it('does not spawn phantom pages when placing a card onto a newly added spread', () => {
+        const { rerender } = render(
+            <TooltipProvider>
+                <BinderSpreadEditor binderId='b_1' />
+            </TooltipProvider>
+        );
+
+        const nav = screen.getByRole('navigation', { name: 'Binder pages' });
+        const removePageBtn = within(nav).getByRole('button', { name: /Remove page/i });
+
+        // Add a 2-page spread (Pages 3-4)
+        fireEvent.click(within(nav).getByRole('button', { name: 'Add pages' }));
+        expect(within(nav).getByText('of 4')).toBeTruthy();
+        expect(removePageBtn.hasAttribute('disabled')).toBe(false);
+
+        // Place a card onto Page 3 (slotIndex 24 on 4x3) and re-render
+        mockBinderEntries = [
+            ...mockBinderEntries,
+            {
+                id: 'be_page3',
+                binderId: 'b_1',
+                slotIndex: 24,
+                collectionEntryId: 'col_zard_ex',
+                cardId: null,
+                desiredVariant: null,
+                desiredCondition: null,
+                desiredGradingCompany: null,
+                desiredGrade: null,
+                note: null
+            }
+        ];
+
+        rerender(
+            <TooltipProvider>
+                <BinderSpreadEditor binderId='b_1' />
+            </TooltipProvider>
+        );
+
+        // Stays at 4 pages (no phantom Pages 5-6) and Remove page disables since Pages 3-4 are now occupied
+        expect(within(nav).getByText('of 4')).toBeTruthy();
+        expect(removePageBtn.hasAttribute('disabled')).toBe(true);
+    });
+
+    it('keeps Arrow navigation working when an open slot disappears and does not re-open on stray Enter keyUp', async () => {
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const { rerender } = render(
+                <TooltipProvider>
+                    <BinderSpreadEditor binderId='b_1' />
+                </TooltipProvider>
+            );
+
+            const nav = screen.getByRole('navigation', { name: 'Binder pages' });
+            fireEvent.click(within(nav).getByRole('button', { name: 'Add pages' }));
+            fireEvent.click(within(nav).getByRole('button', { name: 'First page' }));
+            const pageInput = within(nav).getByLabelText('Go to page') as HTMLInputElement;
+            expect(pageInput.value).toBe('1');
+
+            // 1. Open pocket 1 via Enter down+up, close it, then simulate stray Enter keyUp returning to pocket
+            const filledPocketBtn = screen.getByRole('button', { name: /Umbreon ex, pocket 1/i });
+            fireEvent.keyDown(filledPocketBtn, { key: 'Enter' });
+            fireEvent.keyUp(filledPocketBtn, { key: 'Enter' });
+            expect(await screen.findByRole('dialog')).toBeTruthy();
+
+            fireEvent.click(screen.getByRole('button', { name: /^Done$/i }));
+            await waitFor(() => {
+                expect(screen.queryByRole('dialog')).toBeNull();
+            });
+
+            // Stray keyUp('Enter') without keyDown on the pocket must NOT re-open the dialog
+            fireEvent.keyUp(filledPocketBtn, { key: 'Enter' });
+            expect(screen.queryByRole('dialog')).toBeNull();
+
+            // 2. Open pocket 1 again, then simulate its linked collection entry being deleted
+            fireEvent.click(filledPocketBtn);
+            expect(await screen.findByRole('dialog')).toBeTruthy();
+
+            mockBinderEntries = mockBinderEntries.filter((e) => e.id !== 'be_0');
+            rerender(
+                <TooltipProvider>
+                    <BinderSpreadEditor binderId='b_1' />
+                </TooltipProvider>
+            );
+
+            await waitFor(() => {
+                expect(screen.queryByRole('dialog')).toBeNull();
+            });
+
+            // ArrowRight must still navigate to Pages 3-4 (hasModalOpen was not left stuck true)
+            fireEvent.keyDown(window, { key: 'ArrowRight' });
+            expect(pageInput.value).toBe('3');
+
+            // Zero Radix uncontrolled->controlled Tooltip warnings emitted
+            const tooltipWarnings = errorSpy.mock.calls.filter((args) =>
+                args.some((a) => String(a).includes('uncontrolled'))
+            );
+            expect(tooltipWarnings).toHaveLength(0);
+        } finally {
+            errorSpy.mockRestore();
+        }
+    });
 });

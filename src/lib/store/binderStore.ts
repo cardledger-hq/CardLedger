@@ -127,6 +127,20 @@ export type BinderOfflineMutation =
       }
     | { type: 'REMOVE_ENTRY'; entryId: string; timestamp: number };
 
+function nextMonotonicTimestamp(
+    ...existingTimestamps: Array<Date | string | null | undefined>
+): number {
+    let ts = Date.now();
+    for (const raw of existingTimestamps) {
+        if (!raw) continue;
+        const ms = raw instanceof Date ? raw.getTime() : new Date(raw).getTime();
+        if (Number.isFinite(ms) && ms >= ts) {
+            ts = ms + 1;
+        }
+    }
+    return ts;
+}
+
 function normalizeBinder(
     raw: Partial<FrontendBinder> & { id: string; userId: string; name: string; slug: string }
 ): FrontendBinder {
@@ -391,7 +405,8 @@ export const useBinderStore = create<BinderStoreState>()(
 
             updateBinder: async (binderId, updates) => {
                 const previousBinders = get().binders;
-                const timestamp = Date.now();
+                const existing = previousBinders.find((b) => b.id === binderId);
+                const timestamp = nextMonotonicTimestamp(existing?.updatedAt);
 
                 set((state) => ({
                     binders: state.binders.map((b) =>
@@ -446,6 +461,15 @@ export const useBinderStore = create<BinderStoreState>()(
                     });
                     if (result.ignored) {
                         void get().pullChanges();
+                    } else if (result.binder) {
+                        const serverBinder = normalizeBinder(result.binder);
+                        set((state) => ({
+                            binders: state.binders.map((b) =>
+                                b.id === binderId && new Date(b.updatedAt).getTime() <= timestamp
+                                    ? serverBinder
+                                    : b
+                            )
+                        }));
                     }
                 } catch (error: any) {
                     if (isClientNetworkError(error)) {
@@ -463,7 +487,8 @@ export const useBinderStore = create<BinderStoreState>()(
             deleteBinder: async (binderId) => {
                 const previousBinders = get().binders;
                 const previousEntries = get().entries;
-                const timestamp = Date.now();
+                const existing = previousBinders.find((b) => b.id === binderId);
+                const timestamp = nextMonotonicTimestamp(existing?.updatedAt);
 
                 set((state) => ({
                     binders: state.binders.filter((b) => b.id !== binderId),
@@ -511,8 +536,11 @@ export const useBinderStore = create<BinderStoreState>()(
                 const binder = previousBinders.find((b) => b.id === binderId);
                 if (!binder) return;
 
-                const timestamp = Date.now();
                 const binderEntries = previousEntries.filter((e) => e.binderId === binderId);
+                const timestamp = nextMonotonicTimestamp(
+                    binder.updatedAt,
+                    ...binderEntries.map((e) => e.updatedAt)
+                );
 
                 const plan = computeBinderResizeMoves(
                     binderEntries,
@@ -564,6 +592,24 @@ export const useBinderStore = create<BinderStoreState>()(
                     });
                     if (result.ignored) {
                         void get().pullChanges();
+                    } else if ('binder' in result && result.binder) {
+                        const serverBinder = normalizeBinder(result.binder);
+                        const serverEntriesById = new Map(
+                            (result.entries ?? []).map((e) => [e.id, normalizeBinderEntry(e)])
+                        );
+                        set((state) => ({
+                            binders: state.binders.map((b) =>
+                                b.id === binderId && new Date(b.updatedAt).getTime() <= timestamp
+                                    ? serverBinder
+                                    : b
+                            ),
+                            entries: state.entries.map((e) => {
+                                const serverEntry = serverEntriesById.get(e.id);
+                                return serverEntry && new Date(e.updatedAt).getTime() <= timestamp
+                                    ? serverEntry
+                                    : e;
+                            })
+                        }));
                     }
                 } catch (error: any) {
                     if (isClientNetworkError(error)) {
@@ -801,11 +847,7 @@ export const useBinderStore = create<BinderStoreState>()(
 
                 // Keep clientTimestamp strictly ahead of local entry/occupant updatedAt
                 // so slight client/server clock skew never drops an explicit swap.
-                const timestamp = Math.max(
-                    Date.now(),
-                    new Date(entry.updatedAt).getTime() + 1,
-                    occupant ? new Date(occupant.updatedAt).getTime() + 1 : 0
-                );
+                const timestamp = nextMonotonicTimestamp(entry.updatedAt, occupant?.updatedAt);
 
                 const occupied = new Set(binderEntries.map((e) => e.slotIndex));
                 const nextFreeSlot =
@@ -869,7 +911,7 @@ export const useBinderStore = create<BinderStoreState>()(
                 const entry = previousEntries.find((e) => e.id === entryId);
                 if (!entry) return;
 
-                const timestamp = Date.now();
+                const timestamp = nextMonotonicTimestamp(entry.updatedAt);
 
                 set((state) => ({
                     entries: state.entries.map((e) => {
@@ -941,6 +983,15 @@ export const useBinderStore = create<BinderStoreState>()(
                     });
                     if (result.ignored) {
                         void get().pullChanges();
+                    } else if (result.entry) {
+                        const serverEntry = normalizeBinderEntry(result.entry);
+                        set((state) => ({
+                            entries: state.entries.map((e) =>
+                                e.id === entryId && new Date(e.updatedAt).getTime() <= timestamp
+                                    ? serverEntry
+                                    : e
+                            )
+                        }));
                     }
                 } catch (error: any) {
                     if (isClientNetworkError(error)) {
@@ -957,7 +1008,8 @@ export const useBinderStore = create<BinderStoreState>()(
 
             removeEntry: async (entryId) => {
                 const previousEntries = get().entries;
-                const timestamp = Date.now();
+                const existing = previousEntries.find((e) => e.id === entryId);
+                const timestamp = nextMonotonicTimestamp(existing?.updatedAt);
 
                 set((state) => ({
                     entries: state.entries.filter((e) => e.id !== entryId)
@@ -1087,7 +1139,7 @@ export const useBinderStore = create<BinderStoreState>()(
             },
 
             pullChanges: async () => {
-                const { lastSynced, userId, binders, entries } = get();
+                const { lastSynced, userId } = get();
                 if (!userId || !lastSynced) return;
 
                 if (isPulling) {
@@ -1102,34 +1154,50 @@ export const useBinderStore = create<BinderStoreState>()(
                         lastSynced: safeCursor
                     });
 
+                    // Guard against sign-out or account switch while pull was in flight
+                    if (get().userId !== userId) return;
+
                     const { binders: changedBinders, entries: changedEntries, timestamp } = result;
 
                     if (changedBinders.length > 0 || changedEntries.length > 0) {
-                        const binderMap = new Map(binders.map((b) => [b.id, b]));
-                        for (const b of changedBinders) {
-                            if (b.deletedAt !== null) {
-                                binderMap.delete(b.id);
-                            } else {
-                                binderMap.set(b.id, normalizeBinder(b));
+                        set((state) => {
+                            const binderMap = new Map(state.binders.map((b) => [b.id, b]));
+                            const deletedBinderIds = new Set<string>();
+                            for (const b of changedBinders) {
+                                if (b.deletedAt !== null) {
+                                    binderMap.delete(b.id);
+                                    deletedBinderIds.add(b.id);
+                                } else {
+                                    binderMap.set(b.id, normalizeBinder(b));
+                                }
                             }
-                        }
 
-                        const entryMap = new Map(entries.map((e) => [e.id, e]));
-                        for (const e of changedEntries) {
-                            if (e.deletedAt !== null || !binderMap.has(e.binderId)) {
-                                entryMap.delete(e.id);
-                            } else {
-                                entryMap.set(e.id, normalizeBinderEntry(e));
+                            const entryMap = new Map(state.entries.map((e) => [e.id, e]));
+                            if (deletedBinderIds.size > 0) {
+                                for (const [id, entry] of entryMap) {
+                                    if (deletedBinderIds.has(entry.binderId)) {
+                                        entryMap.delete(id);
+                                    }
+                                }
                             }
-                        }
+                            for (const e of changedEntries) {
+                                if (e.deletedAt !== null || !binderMap.has(e.binderId)) {
+                                    entryMap.delete(e.id);
+                                } else {
+                                    entryMap.set(e.id, normalizeBinderEntry(e));
+                                }
+                            }
 
-                        set({
-                            binders: Array.from(binderMap.values()),
-                            entries: Array.from(entryMap.values()),
-                            lastSynced: Math.max(lastSynced, timestamp)
+                            return {
+                                binders: Array.from(binderMap.values()),
+                                entries: Array.from(entryMap.values()),
+                                lastSynced: Math.max(state.lastSynced ?? 0, timestamp)
+                            };
                         });
-                    } else if (timestamp > lastSynced) {
-                        set({ lastSynced: timestamp });
+                    } else if (timestamp > (get().lastSynced ?? 0)) {
+                        set((state) => ({
+                            lastSynced: Math.max(state.lastSynced ?? 0, timestamp)
+                        }));
                     }
                 } catch (error) {
                     console.error('[BinderStore] Failed to pull changes:', error);

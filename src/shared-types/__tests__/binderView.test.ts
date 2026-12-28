@@ -287,13 +287,15 @@ describe('resolveBinderSlots & computeBinderSummary (BDD)', () => {
 });
 
 describe('pagination, page slots, cover preview & chase fulfillment helpers (BDD)', () => {
-    it('computes page count from occupied slots, extraPages, and minimum spread pages', () => {
+    it('computes page count as the floor of occupied slots, requestedMinPages, and minimum spread pages without spawning phantom pages', () => {
         // Empty 4x3 binder on desktop spread (minPages = 2) -> 2 pages
         expect(getBinderPageCount([], 4, 3, 0, 2)).toBe(2);
         // Entry at slot 12 on 4x3 sits on page 1 (0-based) -> 2 pages
         expect(getBinderPageCount([{ slotIndex: 12 }], 4, 3, 0, 1)).toBe(2);
-        // Entry at slot 24 sits on page 2 -> 3 pages + 1 extra = 4 pages
-        expect(getBinderPageCount([{ slotIndex: 24 }], 4, 3, 1, 1)).toBe(4);
+        // User added spread to 4 pages (requestedMinPages = 4), then drops a card onto Page 3 (slot 24) -> stays 4, no phantom page 5/6
+        expect(getBinderPageCount([{ slotIndex: 24 }], 4, 3, 4, 2)).toBe(4);
+        // Card on Page 5 (slot 48) exceeds requestedMinPages = 4 -> expands to 5
+        expect(getBinderPageCount([{ slotIndex: 48 }], 4, 3, 4, 1)).toBe(5);
     });
 
     it('builds exact cols*rows pockets for a requested page with deterministic coordinates', () => {
