@@ -9,12 +9,16 @@ import { ResilientImage } from './ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
 import { TrendingUp, TrendingDown, Minus } from 'lucide-react';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
-import { CardCondition, GradingCompany } from '@/prisma/generated/enums';
+import { CardCondition, GradingCompany, TradeStatus } from '@/prisma/generated/enums';
 import {
     formatGradeBadge,
     getGradePillClassName,
     resolveEntryMarketValue
 } from '@/src/shared-types/grading';
+import {
+    getTradeStatusOverlayClasses,
+    TRADE_STATUS_BADGE_LABELS
+} from '@/src/shared-types/wishlist';
 
 export interface CardCollectionStats {
     cost: number;
@@ -25,6 +29,8 @@ export interface CardCollectionStats {
     grade?: string | null;
     certNumber?: string | null;
     customMarketValue?: number | null;
+    tradeStatus?: TradeStatus;
+    askingPrice?: number | null;
 }
 
 interface DashboardCard extends DenormalizedCard {
@@ -93,6 +99,9 @@ export function PokemonCard({
     const gradePillClasses =
         isGraded && stats ? getGradePillClassName(stats.gradingCompany, stats.grade) : '';
 
+    const activeTradeStatus =
+        stats?.tradeStatus && stats.tradeStatus !== TradeStatus.NONE ? stats.tradeStatus : null;
+
     const variantLabels: Record<string, string> = {
         Normal: 'Normal',
         Holo: 'Holo',
@@ -138,11 +147,22 @@ export function PokemonCard({
                         }}
                     />
 
-                    {gradeBadgeLabel && (
-                        <div
-                            className={`absolute left-2 top-2 z-10 rounded-md border px-1.5 py-0.5 text-[11px] font-bold tracking-tight shadow-md backdrop-blur-sm ${gradePillClasses}`}
-                        >
-                            {gradeBadgeLabel}
+                    {(gradeBadgeLabel || activeTradeStatus) && (
+                        <div className='absolute left-2 top-2 z-10 flex flex-col items-start gap-1'>
+                            {gradeBadgeLabel && (
+                                <div
+                                    className={`rounded-md border px-1.5 py-0.5 text-[11px] font-bold tracking-tight shadow-md backdrop-blur-sm ${gradePillClasses}`}
+                                >
+                                    {gradeBadgeLabel}
+                                </div>
+                            )}
+                            {activeTradeStatus && (
+                                <div
+                                    className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tracking-tight shadow-md backdrop-blur-sm ${getTradeStatusOverlayClasses(activeTradeStatus)}`}
+                                >
+                                    {TRADE_STATUS_BADGE_LABELS[activeTradeStatus]}
+                                </div>
+                            )}
                         </div>
                     )}
 

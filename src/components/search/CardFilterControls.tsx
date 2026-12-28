@@ -76,6 +76,7 @@ export function CardFilterControls({
         setFilters({
             setId: undefined,
             condition: undefined,
+            availability: undefined,
             type: undefined,
             subtype: undefined,
             rarity: undefined,
@@ -92,6 +93,7 @@ export function CardFilterControls({
     }
 
     const filterConfig = [
+        { label: 'Availability', key: 'availability', options: filterOptions.availabilities || [] },
         { label: 'Condition', key: 'condition', options: filterOptions.conditions || [] },
         { label: 'Set', key: 'setId', options: filterOptions.sets || [] },
         { label: 'Type', key: 'type', options: filterOptions.types || [] },
@@ -115,6 +117,11 @@ export function CardFilterControls({
                         (c) => String(c.id) === String(currentValue)
                     );
                     if (condObj) label = condObj.name;
+                } else if (config.key === 'availability' && filterOptions.availabilities) {
+                    const availObj = filterOptions.availabilities.find(
+                        (a) => String(a.id) === String(currentValue)
+                    );
+                    if (availObj) label = availObj.name;
                 }
                 active.push({
                     key: config.key as keyof FilterState,
@@ -124,7 +131,7 @@ export function CardFilterControls({
             }
         }
         return active;
-    }, [filters, filterConfig, filterOptions.sets, filterOptions.conditions]);
+    }, [filters, filterConfig, filterOptions.sets, filterOptions.conditions, filterOptions.availabilities]);
 
     if (isDesktop === undefined) {
         return <CardFilterControlsSkeleton layout={layout} />;
@@ -144,12 +151,21 @@ export function CardFilterControls({
                 </span>
             </SelectTrigger>
             <SelectContent className='max-h-[20rem]'>
-                <SelectItem value='all'>All {filter.label}s</SelectItem>
+                <SelectItem value='all'>
+                    {filter.key === 'availability'
+                        ? 'All Availability'
+                        : filter.label.endsWith('y')
+                          ? `All ${filter.label.slice(0, -1)}ies`
+                          : `All ${filter.label}s`}
+                </SelectItem>
                 {filter.options?.map((option, index) => {
                     const isKeyedObject =
                         typeof option === 'object' && option !== null && 'id' in option;
                     const value =
-                        (filter.key === 'setId' || filter.key === 'condition') && isKeyedObject
+                        (filter.key === 'setId' ||
+                            filter.key === 'condition' ||
+                            filter.key === 'availability') &&
+                        isKeyedObject
                             ? String((option as { id: string | number }).id)
                             : isKeyedObject
                               ? (option as { name: string }).name

@@ -50,6 +50,102 @@ export const TRADE_STATUS_LABELS: Record<TradeStatus, string> = {
     [TradeStatus.FOR_TRADE_OR_SALE]: 'For Trade / Sale'
 };
 
+export const TRADE_STATUS_BADGE_LABELS: Record<TradeStatus, string> = {
+    [TradeStatus.NONE]: 'Personal',
+    [TradeStatus.FOR_TRADE]: 'For Trade',
+    [TradeStatus.FOR_SALE]: 'For Sale',
+    [TradeStatus.FOR_TRADE_OR_SALE]: 'FT / FS'
+};
+
+export function getTradeStatusOverlayClasses(status: TradeStatus): string {
+    switch (status) {
+        case TradeStatus.FOR_TRADE:
+            return 'border-sky-400/50 bg-sky-950/85 text-sky-200';
+        case TradeStatus.FOR_SALE:
+            return 'border-emerald-400/50 bg-emerald-950/85 text-emerald-200';
+        case TradeStatus.FOR_TRADE_OR_SALE:
+            return 'border-violet-400/50 bg-violet-950/85 text-violet-200';
+        case TradeStatus.NONE:
+        default:
+            return '';
+    }
+}
+
+export function getTradeStatusAccentBorderClass(status: TradeStatus): string {
+    switch (status) {
+        case TradeStatus.FOR_TRADE:
+            return 'border-l-[3px] border-l-sky-500';
+        case TradeStatus.FOR_SALE:
+            return 'border-l-[3px] border-l-emerald-500';
+        case TradeStatus.FOR_TRADE_OR_SALE:
+            return 'border-l-[3px] border-l-violet-500';
+        case TradeStatus.NONE:
+        default:
+            return '';
+    }
+}
+
+export function matchesAvailabilityFilter(
+    tradeStatus: TradeStatus | null | undefined,
+    filter: string | undefined
+): boolean {
+    if (!filter) return true;
+    const status = tradeStatus ?? TradeStatus.NONE;
+    if (filter === 'available') {
+        return status !== TradeStatus.NONE;
+    }
+    if (filter === TradeStatus.FOR_TRADE) {
+        return status === TradeStatus.FOR_TRADE || status === TradeStatus.FOR_TRADE_OR_SALE;
+    }
+    if (filter === TradeStatus.FOR_SALE) {
+        return status === TradeStatus.FOR_SALE || status === TradeStatus.FOR_TRADE_OR_SALE;
+    }
+    return status === filter;
+}
+
+export interface OwnedTradeAvailabilitySummary {
+    availableCount: number;
+    forTradeCount: number;
+    forSaleCount: number;
+    bothCount: number;
+    summaryLabel: string | null;
+}
+
+export function summarizeOwnedTradeAvailability(
+    entries: readonly { tradeStatus?: TradeStatus | null }[]
+): OwnedTradeAvailabilitySummary {
+    let forTradeCount = 0;
+    let forSaleCount = 0;
+    let bothCount = 0;
+
+    for (const entry of entries) {
+        const status = entry.tradeStatus ?? TradeStatus.NONE;
+        if (status === TradeStatus.FOR_TRADE) forTradeCount += 1;
+        else if (status === TradeStatus.FOR_SALE) forSaleCount += 1;
+        else if (status === TradeStatus.FOR_TRADE_OR_SALE) bothCount += 1;
+    }
+
+    const availableCount = forTradeCount + forSaleCount + bothCount;
+    let summaryLabel: string | null = null;
+    if (availableCount > 0) {
+        if (forSaleCount === availableCount) {
+            summaryLabel = `${availableCount} for sale`;
+        } else if (forTradeCount === availableCount) {
+            summaryLabel = `${availableCount} for trade`;
+        } else {
+            summaryLabel = `${availableCount} for trade/sale`;
+        }
+    }
+
+    return {
+        availableCount,
+        forTradeCount,
+        forSaleCount,
+        bothCount,
+        summaryLabel
+    };
+}
+
 export function getAvailableCardVariants(
     card: CardVariantCapabilities | null | undefined
 ): CardVariant[] {

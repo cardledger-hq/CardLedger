@@ -34,6 +34,7 @@ import {
     getAvailableCardVariants,
     resolveVariantRawPrice,
     shouldOpenMinusManager,
+    summarizeOwnedTradeAvailability,
     VARIANT_DISPLAY_LABELS
 } from '@/src/shared-types/wishlist';
 import { useAuthSession } from '@/src/providers/SessionProvider';
@@ -113,6 +114,7 @@ export function CardActionFooter({
 
     const ownedCount = myEntries.length;
     const minusOpensManager = shouldOpenMinusManager(myEntries);
+    const tradeSummary = useMemo(() => summarizeOwnedTradeAvailability(myEntries), [myEntries]);
 
     const requireAuth = (): boolean => {
         if (!session) {
@@ -323,19 +325,39 @@ export function CardActionFooter({
                                             });
                                         }
                                     }}
-                                    aria-label={`${ownedCount} copies of ${cardName} in collection`}
-                                    className={`min-w-[22px] rounded px-1 py-0.5 text-center text-xs font-semibold tabular-nums transition-colors hover:bg-accent ${
+                                    aria-label={
+                                        tradeSummary.summaryLabel
+                                            ? `${ownedCount} copies of ${cardName} in collection (${tradeSummary.summaryLabel})`
+                                            : `${ownedCount} copies of ${cardName} in collection`
+                                    }
+                                    className={`relative inline-flex min-w-[22px] items-center justify-center gap-1 rounded px-1 py-0.5 text-center text-xs font-semibold tabular-nums transition-colors hover:bg-accent ${
                                         ownedCount > 0
                                             ? 'text-foreground'
                                             : 'text-muted-foreground'
                                     }`}
                                 >
-                                    {ownedCount}
+                                    <span>{ownedCount}</span>
+                                    {tradeSummary.availableCount > 0 && (
+                                        <span
+                                            aria-hidden='true'
+                                            className={`h-1.5 w-1.5 rounded-full ${
+                                                tradeSummary.forSaleCount ===
+                                                tradeSummary.availableCount
+                                                    ? 'bg-emerald-500'
+                                                    : tradeSummary.forTradeCount ===
+                                                        tradeSummary.availableCount
+                                                      ? 'bg-sky-500'
+                                                      : 'bg-violet-500'
+                                            }`}
+                                        />
+                                    )}
                                 </button>
                             </TooltipTrigger>
                             <TooltipContent side='top' className='px-2 py-1 text-xs'>
                                 {ownedCount > 0
-                                    ? `Manage collection (${ownedCount})`
+                                    ? tradeSummary.summaryLabel
+                                        ? `Manage collection (${ownedCount} owned · ${tradeSummary.summaryLabel})`
+                                        : `Manage collection (${ownedCount})`
                                     : 'Add to collection with options'}
                             </TooltipContent>
                         </Tooltip>

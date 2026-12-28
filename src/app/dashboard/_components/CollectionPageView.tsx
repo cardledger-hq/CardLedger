@@ -12,6 +12,8 @@ import {
     matchesConditionFilter,
     resolveEntryMarketValue
 } from '@/src/shared-types/grading';
+import { TradeStatus } from '@/prisma/generated/enums';
+import { matchesAvailabilityFilter } from '@/src/shared-types/wishlist';
 // Modeled after /setId page view
 
 interface DashboardCard extends DenormalizedCard {
@@ -34,6 +36,14 @@ const CONDITION_FILTER_OPTIONS = [
     ...GRADING_COMPANIES.map((company) => ({ id: company, name: company }))
 ];
 
+const AVAILABILITY_FILTER_OPTIONS = [
+    { id: 'available', name: 'Available (FT / FS)' },
+    { id: TradeStatus.FOR_TRADE, name: 'For Trade' },
+    { id: TradeStatus.FOR_SALE, name: 'For Sale' },
+    { id: TradeStatus.FOR_TRADE_OR_SALE, name: 'For Trade / Sale' },
+    { id: TradeStatus.NONE, name: 'Personal Collection' }
+];
+
 function useCollectionFilters(initialCards: DashboardCard[]) {
     const { filters } = useSearchStore(useShallow((state) => ({ filters: state.filters })));
 
@@ -47,6 +57,12 @@ function useCollectionFilters(initialCards: DashboardCard[]) {
                 return false;
             }
             if (filters.condition && !matchesConditionFilter(card.collectionStats ?? {}, filters.condition)) {
+                return false;
+            }
+            if (
+                filters.availability &&
+                !matchesAvailabilityFilter(card.collectionStats?.tradeStatus, filters.availability)
+            ) {
                 return false;
             }
             if (filters.rarity && card.rarity !== filters.rarity) {
@@ -154,6 +170,7 @@ export function CollectionPageView({ cards }: CollectionPageViewProps) {
         });
 
         return {
+            availabilities: cards.length > 0 ? AVAILABILITY_FILTER_OPTIONS : [],
             conditions: cards.length > 0 ? CONDITION_FILTER_OPTIONS : [],
             artists: Array.from(artists).sort(),
             rarities: Array.from(rarities).sort(),

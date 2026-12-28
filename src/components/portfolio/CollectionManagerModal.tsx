@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, useCallback } from 'react';
+import { useCallback } from 'react';
 import {
     Dialog,
     DialogContent,
@@ -7,14 +7,6 @@ import {
     DialogTitle,
     DialogDescription
 } from '@/src/components/ui/dialog';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow
-} from '@/src/components/ui/table';
 import { ExternalLink } from 'lucide-react';
 import { EditableVariantSelect } from './EditableVariantSelect';
 import { EditableConditionSelect } from './EditableConditionSelect';
@@ -32,6 +24,7 @@ import { CardCondition, CardVariant, TradeStatus } from '@/prisma/generated/enum
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useCardStore } from '@/src/lib/store/cardStore';
 import { getEbaySoldUrl } from '@/src/shared-types/grading';
+import { getTradeStatusAccentBorderClass } from '@/src/shared-types/wishlist';
 import { trpc } from '@/src/utils/trpc';
 
 interface CollectionManagerModalProps {
@@ -100,277 +93,248 @@ export function CollectionManagerModal({
                     </DialogDescription>
                 </DialogHeader>
 
-                <div className='max-h-[65vh] overflow-y-auto'>
-                    <Table className='w-full table-fixed'>
-                        <TableHeader className='hidden md:table-header-group'>
-                            <TableRow>
-                                <TableHead className='w-[19%]'>Acquired</TableHead>
-                                <TableHead className='w-[20%]'>Variant</TableHead>
-                                <TableHead className='w-[33%]'>Condition</TableHead>
-                                <TableHead className='w-[18%]'>Price Paid</TableHead>
-                                <TableHead className='w-[10%] text-right'>Actions</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {entries?.map((entry) => {
-                                const condition = entry.condition ?? CardCondition.nearMint;
-                                const tradeStatus = entry.tradeStatus ?? TradeStatus.NONE;
-                                const isAvailableForTradeOrSale =
-                                    tradeStatus !== TradeStatus.NONE;
-                                const isGraded =
-                                    condition === CardCondition.graded &&
-                                    entry.gradingCompany !== null &&
-                                    entry.grade !== null;
-                                const ebaySoldUrl = isGraded
-                                    ? getEbaySoldUrl({
-                                          cardName,
-                                          cardNumber,
-                                          setName,
-                                          variant: entry.variant,
-                                          gradingCompany: entry.gradingCompany!,
-                                          grade: entry.grade!
-                                      })
-                                    : null;
+                <div className='max-h-[65vh] space-y-3 overflow-y-auto pr-1'>
+                    {/* Desktop Column Header */}
+                    {entries.length > 0 && (
+                        <div className='hidden px-3 text-xs font-medium text-muted-foreground md:grid md:grid-cols-[19%_19%_34%_18%_10%] md:items-center'>
+                            <span>Acquired</span>
+                            <span>Variant</span>
+                            <span>Condition</span>
+                            <span>Price Paid</span>
+                            <span className='text-right'>Actions</span>
+                        </div>
+                    )}
 
-                                return (
-                                    <Fragment key={entry.id}>
-                                        <TableRow className='flex flex-col divide-y divide-border/50 border-b p-4 md:table-row md:divide-y-0 md:border-b-0'>
-                                            {/* Date */}
-                                            <TableCell className='flex items-center justify-between border-none px-0 py-3 md:table-cell md:py-4 md:pl-2'>
-                                                <MobileLabel>Acquired</MobileLabel>
-                                                <EditableDate
+                    {/* Per-Copy Bounded Cards — prevents options from visually blending across copies */}
+                    {entries.map((entry) => {
+                        const condition = entry.condition ?? CardCondition.nearMint;
+                        const tradeStatus = entry.tradeStatus ?? TradeStatus.NONE;
+                        const isAvailableForTradeOrSale = tradeStatus !== TradeStatus.NONE;
+                        const isGraded =
+                            condition === CardCondition.graded &&
+                            entry.gradingCompany !== null &&
+                            entry.grade !== null;
+                        const ebaySoldUrl = isGraded
+                            ? getEbaySoldUrl({
+                                  cardName,
+                                  cardNumber,
+                                  setName,
+                                  variant: entry.variant,
+                                  gradingCompany: entry.gradingCompany!,
+                                  grade: entry.grade!
+                              })
+                            : null;
+                        const accentClass = getTradeStatusAccentBorderClass(tradeStatus);
+
+                        return (
+                            <div
+                                key={entry.id}
+                                className={`overflow-hidden rounded-lg border border-border bg-card shadow-sm ${accentClass}`}
+                            >
+                                {/* Primary Copy Row */}
+                                <div className='flex flex-col divide-y divide-border/50 px-4 py-1 md:grid md:grid-cols-[19%_19%_34%_18%_10%] md:items-center md:divide-y-0 md:px-3 md:py-3'>
+                                    <div className='flex items-center justify-between py-2.5 md:block md:py-0'>
+                                        <MobileLabel>Acquired</MobileLabel>
+                                        <EditableDate id={entry.id} date={entry.createdAt} />
+                                    </div>
+
+                                    <div className='flex items-center justify-between py-2.5 md:block md:py-0'>
+                                        <MobileLabel>Variant</MobileLabel>
+                                        <EditableVariantSelect
+                                            id={entry.id}
+                                            initialVariant={entry.variant || 'Normal'}
+                                            validVariants={validVariants}
+                                        />
+                                    </div>
+
+                                    <div className='flex items-center justify-between py-2.5 md:block md:py-0'>
+                                        <MobileLabel>Condition</MobileLabel>
+                                        <EditableConditionSelect
+                                            id={entry.id}
+                                            condition={condition}
+                                            gradingCompany={entry.gradingCompany}
+                                            grade={entry.grade}
+                                            certNumber={entry.certNumber}
+                                            customMarketValue={entry.customMarketValue}
+                                            onMutated={invalidatePortfolioHistory}
+                                        />
+                                    </div>
+
+                                    <div className='flex items-center justify-between py-2.5 md:block md:py-0'>
+                                        <MobileLabel>Cost</MobileLabel>
+                                        <EditablePriceInput
+                                            id={entry.id}
+                                            initialPrice={Number(entry.purchasePrice)}
+                                            onMutated={invalidatePortfolioHistory}
+                                        />
+                                    </div>
+
+                                    {/* Mobile-only Availability & Trade Details */}
+                                    <div className='flex items-center justify-between py-2.5 md:hidden'>
+                                        <MobileLabel>Availability</MobileLabel>
+                                        <EditableTradeStatusSelect
+                                            id={entry.id}
+                                            tradeStatus={tradeStatus}
+                                        />
+                                    </div>
+                                    {isAvailableForTradeOrSale && (
+                                        <>
+                                            <div className='flex items-center justify-between py-2.5 md:hidden'>
+                                                <MobileLabel>Asking / TV</MobileLabel>
+                                                <EditableAskingPriceInput
                                                     id={entry.id}
-                                                    date={entry.createdAt}
+                                                    initialValue={entry.askingPrice ?? null}
                                                 />
-                                            </TableCell>
-                                            {/* Variant */}
-                                            <TableCell className='flex items-center justify-between border-none px-0 py-3 md:table-cell md:py-4 md:pl-2'>
-                                                <MobileLabel>Variant</MobileLabel>
-                                                <EditableVariantSelect
+                                            </div>
+                                            <div className='flex items-center justify-between py-2.5 md:hidden'>
+                                                <MobileLabel>Note</MobileLabel>
+                                                <EditableTradeNoteInput
                                                     id={entry.id}
-                                                    initialVariant={entry.variant || 'Normal'}
-                                                    validVariants={validVariants}
+                                                    initialNote={entry.tradeNote ?? null}
                                                 />
-                                            </TableCell>
-                                            {/* Condition / Grade */}
-                                            <TableCell className='flex items-center justify-between border-none px-0 py-3 md:table-cell md:py-4 md:pl-2'>
-                                                <MobileLabel>Condition</MobileLabel>
-                                                <EditableConditionSelect
+                                            </div>
+                                        </>
+                                    )}
+
+                                    {/* Mobile-only Graded Details */}
+                                    {isGraded && (
+                                        <>
+                                            <div className='flex items-center justify-between py-2.5 md:hidden'>
+                                                <MobileLabel>Est. Value</MobileLabel>
+                                                <EditableEstValueInput
                                                     id={entry.id}
-                                                    condition={condition}
-                                                    gradingCompany={entry.gradingCompany}
-                                                    grade={entry.grade}
-                                                    certNumber={entry.certNumber}
-                                                    customMarketValue={entry.customMarketValue}
+                                                    initialValue={entry.customMarketValue}
                                                     onMutated={invalidatePortfolioHistory}
                                                 />
-                                            </TableCell>
-                                            {/* Price Paid */}
-                                            <TableCell className='flex items-center justify-between border-none px-0 py-3 md:table-cell md:py-4 md:pl-2'>
-                                                <MobileLabel>Cost</MobileLabel>
-                                                <EditablePriceInput
+                                            </div>
+                                            <div className='flex items-center justify-between py-2.5 md:hidden'>
+                                                <MobileLabel>Cert #</MobileLabel>
+                                                <EditableCertInput
                                                     id={entry.id}
-                                                    initialPrice={Number(entry.purchasePrice)}
+                                                    gradingCompany={entry.gradingCompany!}
+                                                    initialCert={entry.certNumber}
+                                                />
+                                            </div>
+                                            <div className='flex items-center justify-between py-2.5 md:hidden'>
+                                                <MobileLabel>Comps</MobileLabel>
+                                                {ebaySoldUrl && (
+                                                    <a
+                                                        href={ebaySoldUrl}
+                                                        target='_blank'
+                                                        rel='noopener noreferrer'
+                                                        className='inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline'
+                                                    >
+                                                        eBay Sold
+                                                        <ExternalLink className='h-3 w-3' />
+                                                    </a>
+                                                )}
+                                            </div>
+                                        </>
+                                    )}
+
+                                    <div className='flex items-center justify-between py-2.5 md:justify-end md:py-0'>
+                                        <span className='text-sm font-semibold text-muted-foreground md:hidden'>
+                                            Actions
+                                        </span>
+                                        <div className='md:hidden'>
+                                            <SafeDeleteButton
+                                                id={entry.id}
+                                                onDelete={handleDeleted}
+                                            />
+                                        </div>
+                                        <div className='hidden justify-end md:flex'>
+                                            <SafeDeleteButton
+                                                id={entry.id}
+                                                compact
+                                                onDelete={handleDeleted}
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Desktop-only Attached Footer Strip for THIS Copy */}
+                                <div className='hidden flex-col gap-1.5 border-t border-border/60 bg-muted/35 px-3 py-2 md:flex'>
+                                    <div className='flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground'>
+                                        <div className='inline-flex items-center gap-2'>
+                                            <span className='font-medium'>Availability:</span>
+                                            <EditableTradeStatusSelect
+                                                id={entry.id}
+                                                tradeStatus={tradeStatus}
+                                            />
+                                        </div>
+
+                                        {isAvailableForTradeOrSale && (
+                                            <>
+                                                <span aria-hidden='true'>·</span>
+                                                <div className='inline-flex items-center gap-1'>
+                                                    <span className='font-medium'>
+                                                        Asking / TV:
+                                                    </span>
+                                                    <EditableAskingPriceInput
+                                                        id={entry.id}
+                                                        initialValue={entry.askingPrice ?? null}
+                                                    />
+                                                </div>
+
+                                                <span aria-hidden='true'>·</span>
+                                                <div className='inline-flex items-center gap-1'>
+                                                    <span className='font-medium'>Note:</span>
+                                                    <EditableTradeNoteInput
+                                                        id={entry.id}
+                                                        initialNote={entry.tradeNote ?? null}
+                                                    />
+                                                </div>
+                                            </>
+                                        )}
+                                    </div>
+
+                                    {isGraded && (
+                                        <div className='flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/50 pt-1.5 text-xs text-muted-foreground'>
+                                            <div className='inline-flex items-center gap-1'>
+                                                <span className='font-medium'>Est. Value:</span>
+                                                <EditableEstValueInput
+                                                    id={entry.id}
+                                                    initialValue={entry.customMarketValue}
                                                     onMutated={invalidatePortfolioHistory}
                                                 />
-                                            </TableCell>
+                                            </div>
 
-                                            {/* Mobile-only Availability & Trade Details */}
-                                            <TableCell className='flex items-center justify-between border-none px-0 py-3 md:hidden'>
-                                                <MobileLabel>Availability</MobileLabel>
-                                                <EditableTradeStatusSelect
+                                            <span aria-hidden='true'>·</span>
+
+                                            <div className='inline-flex items-center gap-1'>
+                                                <span className='font-medium'>Cert #:</span>
+                                                <EditableCertInput
                                                     id={entry.id}
-                                                    tradeStatus={tradeStatus}
+                                                    gradingCompany={entry.gradingCompany!}
+                                                    initialCert={entry.certNumber}
                                                 />
-                                            </TableCell>
-                                            {isAvailableForTradeOrSale && (
-                                                <>
-                                                    <TableCell className='flex items-center justify-between border-none px-0 py-3 md:hidden'>
-                                                        <MobileLabel>Asking / TV</MobileLabel>
-                                                        <EditableAskingPriceInput
-                                                            id={entry.id}
-                                                            initialValue={entry.askingPrice ?? null}
-                                                        />
-                                                    </TableCell>
-                                                    <TableCell className='flex items-center justify-between border-none px-0 py-3 md:hidden'>
-                                                        <MobileLabel>Note</MobileLabel>
-                                                        <EditableTradeNoteInput
-                                                            id={entry.id}
-                                                            initialNote={entry.tradeNote ?? null}
-                                                        />
-                                                    </TableCell>
-                                                </>
+                                            </div>
+
+                                            <span aria-hidden='true'>·</span>
+
+                                            {ebaySoldUrl && (
+                                                <a
+                                                    href={ebaySoldUrl}
+                                                    target='_blank'
+                                                    rel='noopener noreferrer'
+                                                    className='inline-flex items-center gap-1 font-medium text-primary hover:underline'
+                                                >
+                                                    eBay Sold
+                                                    <ExternalLink className='h-3 w-3' />
+                                                </a>
                                             )}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        );
+                    })}
 
-                                            {/* Mobile-only Graded Details (Est. Value, Cert #, Comps) */}
-                                            {isGraded && (
-                                                <>
-                                                    <TableCell className='flex items-center justify-between border-none px-0 py-3 md:hidden'>
-                                                        <MobileLabel>Est. Value</MobileLabel>
-                                                        <EditableEstValueInput
-                                                            id={entry.id}
-                                                            initialValue={entry.customMarketValue}
-                                                            onMutated={invalidatePortfolioHistory}
-                                                        />
-                                                    </TableCell>
-                                                    <TableCell className='flex items-center justify-between border-none px-0 py-3 md:hidden'>
-                                                        <MobileLabel>Cert #</MobileLabel>
-                                                        <EditableCertInput
-                                                            id={entry.id}
-                                                            gradingCompany={entry.gradingCompany!}
-                                                            initialCert={entry.certNumber}
-                                                        />
-                                                    </TableCell>
-                                                    <TableCell className='flex items-center justify-between border-none px-0 py-3 md:hidden'>
-                                                        <MobileLabel>Comps</MobileLabel>
-                                                        {ebaySoldUrl && (
-                                                            <a
-                                                                href={ebaySoldUrl}
-                                                                target='_blank'
-                                                                rel='noopener noreferrer'
-                                                                className='inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline'
-                                                            >
-                                                                eBay Sold
-                                                                <ExternalLink className='h-3 w-3' />
-                                                            </a>
-                                                        )}
-                                                    </TableCell>
-                                                </>
-                                            )}
-
-                                            {/* Actions */}
-                                            <TableCell className='flex items-center justify-between border-none px-0 py-3 md:table-cell md:py-4 md:pl-2 md:pr-2 md:text-right'>
-                                                <span className='text-sm font-bold text-muted-foreground md:hidden'>
-                                                    Actions:
-                                                </span>
-                                                <div className='md:hidden'>
-                                                    <SafeDeleteButton
-                                                        id={entry.id}
-                                                        onDelete={handleDeleted}
-                                                    />
-                                                </div>
-                                                <div className='hidden justify-end md:flex'>
-                                                    <SafeDeleteButton
-                                                        id={entry.id}
-                                                        compact
-                                                        onDelete={handleDeleted}
-                                                    />
-                                                </div>
-                                            </TableCell>
-                                        </TableRow>
-
-                                        {/* Desktop-only Secondary Sub-Strip: Availability (+ Trade fields) and Graded Details */}
-                                        <TableRow className='hidden border-b bg-muted/30 hover:bg-muted/30 md:table-row'>
-                                            <TableCell colSpan={5} className='px-3 py-2'>
-                                                <div className='flex flex-col gap-1.5'>
-                                                    <div className='flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground'>
-                                                        <div className='inline-flex items-center gap-2'>
-                                                            <span className='font-medium'>
-                                                                Availability:
-                                                            </span>
-                                                            <EditableTradeStatusSelect
-                                                                id={entry.id}
-                                                                tradeStatus={tradeStatus}
-                                                            />
-                                                        </div>
-
-                                                        {isAvailableForTradeOrSale && (
-                                                            <>
-                                                                <span aria-hidden='true'>·</span>
-                                                                <div className='inline-flex items-center gap-1'>
-                                                                    <span className='font-medium'>
-                                                                        Asking / TV:
-                                                                    </span>
-                                                                    <EditableAskingPriceInput
-                                                                        id={entry.id}
-                                                                        initialValue={
-                                                                            entry.askingPrice ??
-                                                                            null
-                                                                        }
-                                                                    />
-                                                                </div>
-
-                                                                <span aria-hidden='true'>·</span>
-                                                                <div className='inline-flex items-center gap-1'>
-                                                                    <span className='font-medium'>
-                                                                        Note:
-                                                                    </span>
-                                                                    <EditableTradeNoteInput
-                                                                        id={entry.id}
-                                                                        initialNote={
-                                                                            entry.tradeNote ?? null
-                                                                        }
-                                                                    />
-                                                                </div>
-                                                            </>
-                                                        )}
-                                                    </div>
-
-                                                    {isGraded && (
-                                                        <div className='flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/50 pt-1.5 text-xs text-muted-foreground'>
-                                                            <div className='inline-flex items-center gap-1'>
-                                                                <span className='font-medium'>
-                                                                    Est. Value:
-                                                                </span>
-                                                                <EditableEstValueInput
-                                                                    id={entry.id}
-                                                                    initialValue={
-                                                                        entry.customMarketValue
-                                                                    }
-                                                                    onMutated={
-                                                                        invalidatePortfolioHistory
-                                                                    }
-                                                                />
-                                                            </div>
-
-                                                            <span aria-hidden='true'>·</span>
-
-                                                            <div className='inline-flex items-center gap-1'>
-                                                                <span className='font-medium'>
-                                                                    Cert #:
-                                                                </span>
-                                                                <EditableCertInput
-                                                                    id={entry.id}
-                                                                    gradingCompany={
-                                                                        entry.gradingCompany!
-                                                                    }
-                                                                    initialCert={entry.certNumber}
-                                                                />
-                                                            </div>
-
-                                                            <span aria-hidden='true'>·</span>
-
-                                                            {ebaySoldUrl && (
-                                                                <a
-                                                                    href={ebaySoldUrl}
-                                                                    target='_blank'
-                                                                    rel='noopener noreferrer'
-                                                                    className='inline-flex items-center gap-1 font-medium text-primary hover:underline'
-                                                                >
-                                                                    eBay Sold
-                                                                    <ExternalLink className='h-3 w-3' />
-                                                                </a>
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            </TableCell>
-                                        </TableRow>
-                                    </Fragment>
-                                );
-                            })}
-                            {entries?.length === 0 && (
-                                <TableRow>
-                                    <TableCell
-                                        colSpan={5}
-                                        className='text-center text-muted-foreground'
-                                    >
-                                        No copies found.
-                                    </TableCell>
-                                </TableRow>
-                            )}
-                        </TableBody>
-                    </Table>
+                    {entries.length === 0 && (
+                        <div className='rounded-lg border border-dashed border-border py-8 text-center text-sm text-muted-foreground'>
+                            No copies found.
+                        </div>
+                    )}
                 </div>
             </DialogContent>
         </Dialog>

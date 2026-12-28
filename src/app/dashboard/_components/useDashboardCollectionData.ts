@@ -8,7 +8,7 @@ import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useCardStore } from '@/src/lib/store/cardStore';
 import { useMarketStore } from '@/src/lib/store/marketStore';
 import { denormalizeSingleCard } from '@/src/utils/cardUtils';
-import { CardCondition } from '@/prisma/generated/enums';
+import { CardCondition, TradeStatus } from '@/prisma/generated/enums';
 
 export function useDashboardCollectionData() {
     const router = useRouter();
@@ -69,7 +69,9 @@ export function useDashboardCollectionData() {
                     gradingCompany: entry.gradingCompany ?? null,
                     grade: entry.grade ?? null,
                     certNumber: entry.certNumber ?? null,
-                    customMarketValue: entry.customMarketValue ?? null
+                    customMarketValue: entry.customMarketValue ?? null,
+                    tradeStatus: entry.tradeStatus ?? TradeStatus.NONE,
+                    askingPrice: entry.askingPrice ?? null
                 }
             });
 

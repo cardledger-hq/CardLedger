@@ -3,6 +3,7 @@ import {
     CardCondition,
     CardVariant,
     GradingCompany,
+    TradeStatus,
     WishlistIntent
 } from '@/prisma/generated/enums';
 import {
@@ -11,8 +12,10 @@ import {
     filterAndSortWishlistRows,
     getAvailableCardVariants,
     isAtOrBelowTargetPrice,
+    matchesAvailabilityFilter,
     resolveWishlistItemMarketValue,
     shouldOpenMinusManager,
+    summarizeOwnedTradeAvailability,
     WishlistDisplayRow
 } from '../wishlist';
 
@@ -282,6 +285,79 @@ describe('buildAcquireDefaultsFromWishlistItem', () => {
             gradingCompany: GradingCompany.PSA,
             grade: '10',
             purchasePrice: 120
+        });
+    });
+});
+
+describe('matchesAvailabilityFilter', () => {
+    it('matches available (any trade/sale), specific statuses with FOR_TRADE_OR_SALE overlap, and personal', () => {
+        expect(matchesAvailabilityFilter(TradeStatus.FOR_TRADE, 'available')).toBe(true);
+        expect(matchesAvailabilityFilter(TradeStatus.FOR_SALE, 'available')).toBe(true);
+        expect(matchesAvailabilityFilter(TradeStatus.FOR_TRADE_OR_SALE, 'available')).toBe(true);
+        expect(matchesAvailabilityFilter(TradeStatus.NONE, 'available')).toBe(false);
+
+        expect(matchesAvailabilityFilter(TradeStatus.FOR_TRADE, TradeStatus.FOR_TRADE)).toBe(true);
+        expect(
+            matchesAvailabilityFilter(TradeStatus.FOR_TRADE_OR_SALE, TradeStatus.FOR_TRADE)
+        ).toBe(true);
+        expect(matchesAvailabilityFilter(TradeStatus.FOR_SALE, TradeStatus.FOR_TRADE)).toBe(false);
+
+        expect(matchesAvailabilityFilter(TradeStatus.FOR_SALE, TradeStatus.FOR_SALE)).toBe(true);
+        expect(
+            matchesAvailabilityFilter(TradeStatus.FOR_TRADE_OR_SALE, TradeStatus.FOR_SALE)
+        ).toBe(true);
+        expect(matchesAvailabilityFilter(TradeStatus.FOR_TRADE, TradeStatus.FOR_SALE)).toBe(false);
+
+        expect(
+            matchesAvailabilityFilter(TradeStatus.FOR_TRADE_OR_SALE, TradeStatus.FOR_TRADE_OR_SALE)
+        ).toBe(true);
+        expect(
+            matchesAvailabilityFilter(TradeStatus.FOR_TRADE, TradeStatus.FOR_TRADE_OR_SALE)
+        ).toBe(false);
+
+        expect(matchesAvailabilityFilter(TradeStatus.NONE, TradeStatus.NONE)).toBe(true);
+        expect(matchesAvailabilityFilter(undefined, TradeStatus.NONE)).toBe(true);
+        expect(matchesAvailabilityFilter(TradeStatus.FOR_SALE, TradeStatus.NONE)).toBe(false);
+    });
+});
+
+describe('summarizeOwnedTradeAvailability', () => {
+    it('summarizes mixed personal and trade/sale copies accurately for browse cards', () => {
+        expect(
+            summarizeOwnedTradeAvailability([
+                { tradeStatus: TradeStatus.NONE },
+                { tradeStatus: TradeStatus.FOR_SALE }
+            ])
+        ).toEqual({
+            availableCount: 1,
+            forTradeCount: 0,
+            forSaleCount: 1,
+            bothCount: 0,
+            summaryLabel: '1 for sale'
+        });
+
+        expect(
+            summarizeOwnedTradeAvailability([
+                { tradeStatus: TradeStatus.FOR_TRADE },
+                { tradeStatus: TradeStatus.FOR_SALE },
+                { tradeStatus: TradeStatus.FOR_TRADE_OR_SALE }
+            ])
+        ).toEqual({
+            availableCount: 3,
+            forTradeCount: 1,
+            forSaleCount: 1,
+            bothCount: 1,
+            summaryLabel: '3 for trade/sale'
+        });
+
+        expect(
+            summarizeOwnedTradeAvailability([{ tradeStatus: TradeStatus.NONE }])
+        ).toEqual({
+            availableCount: 0,
+            forTradeCount: 0,
+            forSaleCount: 0,
+            bothCount: 0,
+            summaryLabel: null
         });
     });
 });

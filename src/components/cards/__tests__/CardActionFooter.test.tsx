@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { TooltipProvider } from '@/src/components/ui/tooltip';
-import { CardCondition, CardVariant, WishlistIntent } from '@/prisma/generated/enums';
+import { CardCondition, CardVariant, TradeStatus, WishlistIntent } from '@/prisma/generated/enums';
 import { CardPrices } from '@/src/shared-types/price-api';
 import { CardActionFooter } from '../CardActionFooter';
 
@@ -341,5 +341,51 @@ describe('CardActionFooter (Smart Hybrid Collection + Lists)', () => {
                 intent: WishlistIntent.WANT_TO_BUY
             });
         });
+    });
+
+    it('surfaces subtle trade/sale availability count on browse card counter when mixed copies are owned', () => {
+        mockCollectionEntries = [
+            {
+                id: 'e_1',
+                cardId: 'multi-1',
+                variant: CardVariant.Normal,
+                condition: CardCondition.nearMint,
+                tradeStatus: TradeStatus.NONE,
+                purchasePrice: 0.14,
+                createdAt: new Date()
+            },
+            {
+                id: 'e_2',
+                cardId: 'multi-1',
+                variant: CardVariant.Reverse,
+                condition: CardCondition.nearMint,
+                tradeStatus: TradeStatus.FOR_SALE,
+                purchasePrice: 0.45,
+                createdAt: new Date()
+            }
+        ];
+
+        render(
+            <TooltipProvider>
+                <CardActionFooter
+                    cardId='multi-1'
+                    cardName='Snivy'
+                    price={0.14}
+                    variants={makePrices({ tcgNormal: 0.14, tcgReverse: 0.45 })}
+                    capabilities={{
+                        hasNormal: true,
+                        hasHolo: false,
+                        hasReverse: true,
+                        hasFirstEdition: false
+                    }}
+                />
+            </TooltipProvider>
+        );
+
+        expect(
+            screen.getByRole('button', {
+                name: /2 copies of Snivy in collection \(1 for sale\)/i
+            })
+        ).toBeTruthy();
     });
 });
