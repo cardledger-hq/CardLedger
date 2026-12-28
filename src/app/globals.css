@@ -58,6 +58,10 @@
         --accent: 0.92 0.004 286.32; /* zinc-200 */
         --accent-foreground: 0.2711 0.0204 263.89; /* zinc-900 */
 
+        /* Destructive actions (delete confirmations, remove buttons) */
+        --destructive: 0.577 0.245 27.325; /* red-600 */
+        --destructive-foreground: 1 0 0; /* white */
+
         /* Color for borders and dividers */
         --border: 0.8524 0.0084 264.2; /* zinc-300 */
 
@@ -95,6 +99,10 @@
         /* Dark mode accent/hover */
         --accent: 0.3591 0.018 263.93; /* zinc-800 */
         --accent-foreground: 0.9784 0.0051 264.44; /* zinc-50 */
+
+        /* Dark mode destructive actions */
+        --destructive: 0.577 0.245 27.325; /* red-600 */
+        --destructive-foreground: 1 0 0; /* white */
 
         /* Dark mode borders */
         --border: 0.3591 0.018 263.93; /* zinc-800 */

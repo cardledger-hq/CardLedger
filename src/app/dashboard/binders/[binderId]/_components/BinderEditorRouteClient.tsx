@@ -1,0 +1,43 @@
+'use client';
+
+import { useEffect } from 'react';
+import { useParams } from 'next/navigation';
+import { useAuthSession } from '@/src/providers/SessionProvider';
+import { useBinderStore } from '@/src/lib/store/binderStore';
+import { useCollectionStore } from '@/src/lib/store/collectionStore';
+import { useCardStore } from '@/src/lib/store/cardStore';
+import { BinderSpreadEditor } from '@/src/components/binders/BinderSpreadEditor';
+import { Skeleton } from '@/src/components/ui/skeleton';
+
+export function BinderEditorRouteClient({ binderId: propBinderId }: { binderId?: string }) {
+    const params = useParams<{ binderId?: string }>();
+    const resolvedId = propBinderId ?? params?.binderId ?? '';
+
+    const { data: session } = useAuthSession();
+    const initializeBinders = useBinderStore((s) => s.initialize);
+    const binderStatus = useBinderStore((s) => s.status);
+    const bindersCount = useBinderStore((s) => s.binders.length);
+    const initializeCollection = useCollectionStore((s) => s.initialize);
+    const cardMapSize = useCardStore((s) => s.cardMap.size);
+
+    useEffect(() => {
+        if (session?.user?.id) {
+            void initializeBinders(session.user.id);
+            void initializeCollection(session.user.id);
+        }
+    }, [session?.user?.id, initializeBinders, initializeCollection]);
+
+    if (
+        (binderStatus === 'loading' && bindersCount === 0) ||
+        (cardMapSize === 0 && bindersCount > 0)
+    ) {
+        return (
+            <div className='animate-pulse space-y-4'>
+                <Skeleton className='h-16 w-full rounded-xl' />
+                <Skeleton className='h-[520px] w-full rounded-xl' />
+            </div>
+        );
+    }
+
+    return <BinderSpreadEditor binderId={resolvedId} />;
+}

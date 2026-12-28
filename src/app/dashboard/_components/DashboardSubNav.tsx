@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Bookmark, LayoutGrid, LineChart } from 'lucide-react';
+import { Bookmark, BookOpen, LayoutGrid, LineChart } from 'lucide-react';
 import { useWishlistStore } from '@/src/lib/store/wishlistStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
+import { useBinderStore } from '@/src/lib/store/binderStore';
 
 interface SubNavTab {
     href: string;
@@ -17,6 +18,7 @@ interface SubNavTab {
 export function DashboardSubNav() {
     const pathname = usePathname();
     const collectionCount = useCollectionStore((s) => s.entries.length);
+    const binderCount = useBinderStore((s) => s.binders.length);
     const wishlistCount = useWishlistStore((s) => s.items.length);
 
     const tabs: SubNavTab[] = [
@@ -33,6 +35,12 @@ export function DashboardSubNav() {
             icon: LineChart
         },
         {
+            href: '/dashboard/binders',
+            label: 'Binders',
+            icon: BookOpen,
+            count: binderCount > 0 ? binderCount : undefined
+        },
+        {
             href: '/dashboard/wishlist',
             label: 'Wishlist',
             icon: Bookmark,
@@ -43,7 +51,7 @@ export function DashboardSubNav() {
     return (
         <nav
             aria-label='Dashboard sections'
-            className='flex items-center gap-1 overflow-x-auto border-b border-border pb-px'
+            className='flex items-center gap-0.5 overflow-x-auto border-b border-border pb-px sm:gap-1'
         >
             {tabs.map((tab) => {
                 const Icon = tab.icon;
@@ -56,13 +64,13 @@ export function DashboardSubNav() {
                         key={tab.href}
                         href={tab.href}
                         aria-current={isActive ? 'page' : undefined}
-                        className={`relative inline-flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                        className={`relative inline-flex shrink-0 items-center gap-1.5 border-b-2 px-2 py-2.5 text-[13px] font-medium transition-colors sm:gap-2 sm:px-3.5 sm:text-sm ${
                             isActive
                                 ? 'border-primary text-foreground'
                                 : 'border-transparent text-muted-foreground hover:border-border hover:text-foreground'
                         }`}
                     >
-                        <Icon className='h-4 w-4' />
+                        <Icon className='hidden h-4 w-4 sm:block' />
                         <span>{tab.label}</span>
                         {tab.count !== undefined && (
                             <span

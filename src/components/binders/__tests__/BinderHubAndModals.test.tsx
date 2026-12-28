@@ -1,0 +1,363 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { TooltipProvider } from '@/src/components/ui/tooltip';
+import {
+    BinderVisibility,
+    CardCondition,
+    CardVariant,
+    TradeStatus
+} from '@/prisma/generated/enums';
+import { BindersHubView } from '@/src/app/dashboard/binders/_components/BindersHubView';
+import { BinderResizeModal } from '../BinderResizeModal';
+
+const mockInitializeBinders = vi.fn();
+const mockCreateBinder = vi.fn();
+const mockResizeBinder = vi.fn();
+const mockRouterPush = vi.fn();
+
+let mockBinders: Array<Record<string, unknown>> = [];
+let mockBinderEntries: Array<Record<string, unknown>> = [];
+let mockBinderStatus = 'ready_from_network';
+let mockCollectionEntries: Array<Record<string, unknown>> = [];
+
+vi.mock('@/src/providers/SessionProvider', () => ({
+    useAuthSession: () => ({ data: { user: { id: 'user_1' } }, isPending: false })
+}));
+
+vi.mock('next/navigation', () => ({
+    useRouter: () => ({ push: mockRouterPush })
+}));
+
+vi.mock('@/src/lib/store/binderStore', () => ({
+    useBinderStore: (selector: (s: Record<string, unknown>) => unknown) =>
+        selector({
+            binders: mockBinders,
+            entries: mockBinderEntries,
+            status: mockBinderStatus,
+            initialize: mockInitializeBinders,
+            createBinder: mockCreateBinder,
+            updateBinder: vi.fn(),
+            deleteBinder: vi.fn(),
+            resizeBinder: mockResizeBinder
+        })
+}));
+
+vi.mock('@/src/lib/store/collectionStore', () => ({
+    useCollectionStore: (selector: (s: Record<string, unknown>) => unknown) =>
+        selector({
+            entries: mockCollectionEntries
+        })
+}));
+
+vi.mock('@/src/lib/store/cardStore', () => ({
+    useCardStore: (selector: (s: Record<string, unknown>) => unknown) =>
+        selector({
+            cardMap: new Map([
+                [
+                    'sv3-223',
+                    {
+                        id: 'sv3-223',
+                        n: 0,
+                        s: 0,
+                        num: '223',
+                        img: 'cards/sv3-223',
+                        hasNormal: false,
+                        hasHolo: true,
+                        hasReverse: false,
+                        hasFirstEdition: false
+                    }
+                ],
+                [
+                    'sv8pt5-161',
+                    {
+                        id: 'sv8pt5-161',
+                        n: 1,
+                        s: 1,
+                        num: '161',
+                        img: 'cards/sv8pt5-161',
+                        hasNormal: false,
+                        hasHolo: true,
+                        hasReverse: false,
+                        hasFirstEdition: false
+                    }
+                ]
+            ]),
+            names: ['Charizard ex', 'Umbreon ex'],
+            sets: [
+                { id: 'sv3', name: 'Obsidian Flames', printedTotal: 197, releaseDate: '2023-08-11' },
+                {
+                    id: 'sv8pt5',
+                    name: 'Prismatic Evolutions',
+                    printedTotal: 131,
+                    releaseDate: '2025-01-17'
+                }
+            ]
+        })
+}));
+
+vi.mock('@/src/lib/store/marketStore', () => ({
+    useMarketStore: (selector: (s: Record<string, unknown>) => unknown) =>
+        selector({
+            prices: {
+                'sv3-223': { tcgHolo: 60 },
+                'sv8pt5-161': { tcgHolo: 140 }
+            }
+        })
+}));
+
+vi.mock('@/src/lib/store/currencyStore', () => ({
+    useFormatPrice: () => (usd: number) => `$${usd.toFixed(2)}`
+}));
+
+vi.mock('@/src/components/cards/ResilientImage', () => ({
+    ResilientImage: ({ alt }: { alt: string }) => <span role='img' aria-label={alt} />
+}));
+
+vi.mock('sonner', () => ({
+    toast: {
+        success: vi.fn(),
+        error: vi.fn(),
+        info: vi.fn()
+    }
+}));
+
+describe('BindersHubView & BinderFormModal (BDD)', () => {
+    afterEach(() => {
+        cleanup();
+    });
+
+    beforeEach(() => {
+        if (typeof globalThis.ResizeObserver === 'undefined') {
+            globalThis.ResizeObserver = class {
+                observe() {}
+                unobserve() {}
+                disconnect() {}
+            };
+        }
+        Element.prototype.scrollIntoView = vi.fn();
+        Element.prototype.hasPointerCapture = vi.fn(() => false);
+        Element.prototype.releasePointerCapture = vi.fn();
+
+        vi.clearAllMocks();
+        mockBinders = [];
+        mockBinderEntries = [];
+        mockBinderStatus = 'ready_from_network';
+        mockCollectionEntries = [];
+        mockCreateBinder.mockResolvedValue({
+            id: 'b_new',
+            name: 'Trade Binder',
+            slug: 'trade-binder',
+            cols: 4,
+            rows: 3
+        });
+        mockResizeBinder.mockResolvedValue(undefined);
+    });
+
+    it('Given 0 binders, When creating a binder, Then 4x3 is default and createBinder receives selected fields', async () => {
+        render(
+            <TooltipProvider>
+                <BindersHubView />
+            </TooltipProvider>
+        );
+
+        expect(screen.getByText(/No binders yet/i)).toBeTruthy();
+
+        fireEvent.click(screen.getByRole('button', { name: /Create binder/i }));
+
+        // Verify 4x3 preset button is active by default
+        const fourByThree = await screen.findByRole('button', { name: /4×3/i });
+        expect(fourByThree.getAttribute('aria-pressed')).toBe('true');
+
+        fireEvent.change(screen.getByLabelText(/Binder name/i), {
+            target: { value: 'Trade Binder' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /Fire/i }));
+        fireEvent.click(screen.getByRole('button', { name: /^Public$/i }));
+
+        fireEvent.click(screen.getByRole('button', { name: /Create binder$/i }));
+
+        await waitFor(() => {
+            expect(mockCreateBinder).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    name: 'Trade Binder',
+                    cols: 4,
+                    rows: 3,
+                    color: 'fire',
+                    visibility: BinderVisibility.PUBLIC
+                })
+            );
+        });
+    });
+
+    it('Given a binder with 3 owned cards and 1 chase slot, Then hub cover card shows count, completion %, and market value', () => {
+        mockBinders = [
+            {
+                id: 'b_1',
+                userId: 'user_1',
+                name: 'Grail Binder',
+                slug: 'grail-binder',
+                description: 'Favorites',
+                visibility: BinderVisibility.PUBLIC,
+                cols: 4,
+                rows: 3,
+                hidePrices: false,
+                color: 'fire',
+                coverCardId: null,
+                coverCrop: null,
+                createdAt: new Date(),
+                updatedAt: new Date(),
+                deletedAt: null
+            }
+        ];
+        mockCollectionEntries = [
+            {
+                id: 'c1',
+                cardId: 'sv3-223',
+                variant: CardVariant.Holo,
+                condition: CardCondition.nearMint,
+                purchasePrice: 40,
+                tradeStatus: TradeStatus.NONE
+            },
+            {
+                id: 'c2',
+                cardId: 'sv3-223',
+                variant: CardVariant.Holo,
+                condition: CardCondition.nearMint,
+                purchasePrice: 40,
+                tradeStatus: TradeStatus.NONE
+            },
+            {
+                id: 'c3',
+                cardId: 'sv8pt5-161',
+                variant: CardVariant.Holo,
+                condition: CardCondition.nearMint,
+                purchasePrice: 120,
+                tradeStatus: TradeStatus.FOR_SALE
+            }
+        ];
+        mockBinderEntries = [
+            {
+                id: 'be0',
+                binderId: 'b_1',
+                slotIndex: 0,
+                collectionEntryId: 'c1',
+                cardId: null,
+                desiredVariant: null,
+                desiredCondition: null,
+                desiredGradingCompany: null,
+                desiredGrade: null,
+                note: null
+            },
+            {
+                id: 'be1',
+                binderId: 'b_1',
+                slotIndex: 1,
+                collectionEntryId: 'c2',
+                cardId: null,
+                desiredVariant: null,
+                desiredCondition: null,
+                desiredGradingCompany: null,
+                desiredGrade: null,
+                note: null
+            },
+            {
+                id: 'be2',
+                binderId: 'b_1',
+                slotIndex: 2,
+                collectionEntryId: 'c3',
+                cardId: null,
+                desiredVariant: null,
+                desiredCondition: null,
+                desiredGradingCompany: null,
+                desiredGrade: null,
+                note: null
+            },
+            {
+                id: 'be3',
+                binderId: 'b_1',
+                slotIndex: 3,
+                collectionEntryId: null,
+                cardId: 'sv8pt5-161',
+                desiredVariant: CardVariant.Holo,
+                desiredCondition: null,
+                desiredGradingCompany: null,
+                desiredGrade: null,
+                note: null
+            }
+        ];
+
+        render(
+            <TooltipProvider>
+                <BindersHubView />
+            </TooltipProvider>
+        );
+
+        const link = screen.getByRole('link', { name: /Grail Binder/i });
+        expect(link.getAttribute('href')).toBe('/dashboard/binders/b_1');
+        expect(screen.getByText(/4 cards/i)).toBeTruthy();
+        expect(screen.getByText(/75%/i)).toBeTruthy();
+        expect(screen.getByText('$260.00')).toBeTruthy(); // 60 + 60 + 140
+    });
+});
+
+describe('BinderResizeModal (BDD)', () => {
+    afterEach(() => {
+        cleanup();
+    });
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('Case 1 (Upsize 3x3 -> 4x3): prompts user with Keep pages intact default and submits keep_pages', async () => {
+        const onConfirm = vi.fn();
+        render(
+            <BinderResizeModal
+                isOpen
+                onClose={vi.fn()}
+                binderName='Trade Binder'
+                oldCols={3}
+                oldRows={3}
+                newCols={4}
+                newRows={3}
+                entries={[{ id: 'be0', slotIndex: 0 }]}
+                onConfirm={onConfirm}
+            />
+        );
+
+        expect(screen.getByText(/Keep pages intact/i)).toBeTruthy();
+        expect(screen.getByText(/Reflow cards/i)).toBeTruthy();
+
+        fireEvent.click(screen.getByRole('button', { name: /Resize binder/i }));
+
+        await waitFor(() => {
+            expect(onConfirm).toHaveBeenCalledWith('keep_pages');
+        });
+    });
+
+    it('Case 3 (Downsize 4x3 -> 3x3 with clipped card at col 4): warns about reflow and submits compact or reflow', async () => {
+        const onConfirm = vi.fn();
+        render(
+            <BinderResizeModal
+                isOpen
+                onClose={vi.fn()}
+                binderName='Trade Binder'
+                oldCols={4}
+                oldRows={3}
+                newCols={3}
+                newRows={3}
+                entries={[{ id: 'be3', slotIndex: 3 }]} // row 0, col 3 -> clipped!
+                onConfirm={onConfirm}
+            />
+        );
+
+        expect(screen.getByText(/1 card sits in removed/i)).toBeTruthy();
+
+        fireEvent.click(screen.getByRole('radio', { name: /Compact slots/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Resize & reflow/i }));
+
+        await waitFor(() => {
+            expect(onConfirm).toHaveBeenCalledWith('compact');
+        });
+    });
+});

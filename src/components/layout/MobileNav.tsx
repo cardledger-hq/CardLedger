@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { HeaderSearchBar } from '../search/HeaderSearchBar';
@@ -21,10 +21,11 @@ import { ThemeToggle } from './ThemeToggle';
 import { CurrencyToggle } from './CurrencyToggle';
 import { Avatar, AvatarFallback, AvatarImage } from '@/src/components/ui/avatar';
 import { useAuthSession } from '@/src/providers/SessionProvider';
+import { useBinderStore } from '@/src/lib/store/binderStore';
 import { useWishlistStore } from '@/src/lib/store/wishlistStore';
 import { signOutAndClearLocalData } from '@/src/lib/logoutCleanup';
 
-const NavLink = ({
+const NavLinkInner = ({
     href,
     label,
     onClick,
@@ -64,9 +65,40 @@ const NavLink = ({
     );
 };
 
+const NavLink = (props: {
+    href: string;
+    label: string;
+    onClick: () => void;
+    exact?: boolean;
+    badge?: number;
+    indented?: boolean;
+}) => (
+    <Suspense
+        fallback={
+            <Link
+                href={props.href}
+                className={`flex items-center justify-between rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground ${
+                    props.indented ? 'pl-4 text-base' : 'text-xl'
+                }`}
+                onClick={props.onClick}
+            >
+                <span>{props.label}</span>
+                {props.badge !== undefined && props.badge > 0 && (
+                    <span className='rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground'>
+                        {props.badge}
+                    </span>
+                )}
+            </Link>
+        }
+    >
+        <NavLinkInner {...props} />
+    </Suspense>
+);
+
 export function MobileNav() {
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const { data: session, isPending } = useAuthSession();
+    const binderCount = useBinderStore((s) => s.binders.length);
     const wishlistCount = useWishlistStore((s) => s.items.length);
     const isSignedIn = !isPending && Boolean(session?.user);
 
@@ -121,6 +153,13 @@ export function MobileNav() {
                                             href='/dashboard/portfolio'
                                             label='Portfolio'
                                             indented
+                                            onClick={() => setIsMenuOpen(false)}
+                                        />
+                                        <NavLink
+                                            href='/dashboard/binders'
+                                            label='Binders'
+                                            indented
+                                            badge={binderCount}
                                             onClick={() => setIsMenuOpen(false)}
                                         />
                                         <NavLink

@@ -25,7 +25,7 @@ import {
     GradingCompany,
     TradeStatus
 } from '@/prisma/generated/enums';
-import { useCollectionStore } from '@/src/lib/store/collectionStore';
+import { FrontendCollectionEntry, useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useWishlistStore } from '@/src/lib/store/wishlistStore';
 import { useCardStore } from '@/src/lib/store/cardStore';
 import { useMarketStore } from '@/src/lib/store/marketStore';
@@ -63,7 +63,7 @@ export interface AddToCollectionModalProps {
     initialPurchasePrice?: number | null;
     /** When opened from Wishlist "Got It!", removes this item if checkbox stays checked */
     sourceWishlistItemId?: string;
-    onAdded?: () => void;
+    onAdded?: (createdEntry?: FrontendCollectionEntry) => void;
 }
 
 export function AddToCollectionModal(props: AddToCollectionModalProps) {
@@ -197,7 +197,7 @@ function AddToCollectionModalContent({
 
         setIsSubmitting(true);
         try {
-            await addEntry({
+            const created = await addEntry({
                 cardId,
                 variant,
                 purchasePrice: purchaseUsd ?? 0,
@@ -211,6 +211,10 @@ function AddToCollectionModalContent({
                 tradeNote: tradeNote.trim() || null
             });
 
+            if (created === null) {
+                return;
+            }
+
             if (sourceWishlistItemId && removeFromWishlist) {
                 await removeWishlistItem(sourceWishlistItemId);
             }
@@ -221,7 +225,7 @@ function AddToCollectionModalContent({
                     ? 'Added to collection and removed from wishlist'
                     : 'Added to collection'
             );
-            onAdded?.();
+            onAdded?.(created ?? undefined);
             onClose();
         } catch {
             // Store rolls back and displays error toast

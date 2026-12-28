@@ -1161,7 +1161,11 @@ export const useBinderStore = create<BinderStoreState>()(
                     });
                 }
 
-                if ((state.binders?.length ?? 0) > 0 || (state.entries?.length ?? 0) > 0) {
+                if (
+                    state.lastSynced !== null ||
+                    (state.binders?.length ?? 0) > 0 ||
+                    (state.entries?.length ?? 0) > 0
+                ) {
                     useBinderStore.setState({ status: 'ready_from_cache' });
                 }
             }

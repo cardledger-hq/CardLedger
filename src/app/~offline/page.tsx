@@ -8,6 +8,8 @@ import { OfflineSetsView } from './OfflineSetsView';
 import { DashboardSubNav } from '../dashboard/_components/DashboardSubNav';
 import { DashboardClient } from '../dashboard/_components/DashboardClient';
 import { PortfolioPageClient } from '../dashboard/portfolio/_components/PortfolioPageClient';
+import { BindersHubView } from '../dashboard/binders/_components/BindersHubView';
+import { BinderEditorRouteClient } from '../dashboard/binders/[binderId]/_components/BinderEditorRouteClient';
 import { WishlistPageView } from '../dashboard/wishlist/_components/WishlistPageView';
 
 function getRouteInfo() {
@@ -19,6 +21,11 @@ function getRouteInfo() {
 
     // /dashboard sub-routes
     if (path === '/dashboard/portfolio') return { type: 'dashboardPortfolio' as const, id: null };
+    if (path.startsWith('/dashboard/binders/')) {
+        const binderId = path.split('/')[3];
+        if (binderId) return { type: 'dashboardBinderDetail' as const, id: binderId };
+    }
+    if (path === '/dashboard/binders') return { type: 'dashboardBinders' as const, id: null };
     if (path === '/dashboard/wishlist') return { type: 'dashboardWishlist' as const, id: null };
     if (path === '/dashboard') return { type: 'dashboard' as const, id: null };
 
@@ -64,6 +71,22 @@ export default function OfflineFallback() {
         return (
             <OfflineDashboardShell>
                 <PortfolioPageClient />
+            </OfflineDashboardShell>
+        );
+    }
+
+    if (type === 'dashboardBinders') {
+        return (
+            <OfflineDashboardShell>
+                <BindersHubView />
+            </OfflineDashboardShell>
+        );
+    }
+
+    if (type === 'dashboardBinderDetail' && id) {
+        return (
+            <OfflineDashboardShell>
+                <BinderEditorRouteClient binderId={id} />
             </OfflineDashboardShell>
         );
     }

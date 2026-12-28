@@ -7,7 +7,8 @@ const config: Config = {
     content: [
         './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
         './src/components/**/*.{js,ts,jsx,tsx,mdx}',
-        './src/app/**/*.{js,ts,jsx,tsx,mdx}'
+        './src/app/**/*.{js,ts,jsx,tsx,mdx}',
+        './src/shared-types/**/*.{js,ts,jsx,tsx,mdx}'
     ],
     theme: {
         container: {
@@ -57,6 +58,10 @@ const config: Config = {
                 accent: {
                     DEFAULT: 'oklch(var(--accent) / <alpha-value>)',
                     foreground: 'oklch(var(--accent-foreground) / <alpha-value>)'
+                },
+                destructive: {
+                    DEFAULT: 'oklch(var(--destructive) / <alpha-value>)',
+                    foreground: 'oklch(var(--destructive-foreground) / <alpha-value>)'
                 }
             }
         }

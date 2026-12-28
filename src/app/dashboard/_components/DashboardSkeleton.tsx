@@ -14,6 +14,7 @@ export function DashboardShellFallback() {
                 <Skeleton className='h-4 w-20 rounded' />
                 <Skeleton className='h-4 w-16 rounded' />
                 <Skeleton className='h-4 w-16 rounded' />
+                <Skeleton className='h-4 w-16 rounded' />
             </div>
         </div>
     );

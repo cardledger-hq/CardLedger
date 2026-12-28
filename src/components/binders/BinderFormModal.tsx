@@ -1,0 +1,566 @@
+'use client';
+
+import { useState, useMemo } from 'react';
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    DialogDescription,
+    DialogFooter
+} from '@/src/components/ui/dialog';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle
+} from '@/src/components/ui/alert-dialog';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { Label } from '@/src/components/ui/label';
+import { BinderVisibility } from '@/prisma/generated/enums';
+import {
+    BINDER_COLORS,
+    BINDER_PRESETS,
+    BinderColor,
+    BinderCoverCrop,
+    isValidCustomSlug,
+    slugifyBinderName
+} from '@/src/shared-types/binder';
+import {
+    BINDER_COLOR_STYLES,
+    DEFAULT_NEW_BINDER_COLS,
+    DEFAULT_NEW_BINDER_ROWS
+} from '@/src/shared-types/binderView';
+import { FrontendBinder, useBinderStore } from '@/src/lib/store/binderStore';
+import { useCardStore } from '@/src/lib/store/cardStore';
+import { ResilientImage } from '@/src/components/cards/ResilientImage';
+import r2ImageLoader from '@/src/lib/loader';
+import { Loader2, Search, Trash2, X } from 'lucide-react';
+import { toast } from 'sonner';
+
+export interface BinderFormModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    /** When provided, edits this binder; otherwise creates a new one defaulting to 4x3. */
+    editingBinder?: FrontendBinder | null;
+    onCreated?: (binder: FrontendBinder) => void;
+    onDeleted?: () => void;
+}
+
+export function BinderFormModal(props: BinderFormModalProps) {
+    if (!props.isOpen) return null;
+    const key = props.editingBinder ? `edit-${props.editingBinder.id}` : 'create-new';
+    return <BinderFormModalContent key={key} {...props} />;
+}
+
+function BinderFormModalContent({
+    isOpen,
+    onClose,
+    editingBinder = null,
+    onCreated,
+    onDeleted
+}: BinderFormModalProps) {
+    const isEdit = Boolean(editingBinder);
+    const createBinder = useBinderStore((s) => s.createBinder);
+    const updateBinder = useBinderStore((s) => s.updateBinder);
+    const deleteBinder = useBinderStore((s) => s.deleteBinder);
+
+    const cardMap = useCardStore((s) => s.cardMap);
+    const names = useCardStore((s) => s.names);
+    const sets = useCardStore((s) => s.sets);
+
+    const [name, setName] = useState(editingBinder?.name ?? '');
+    const [slug, setSlug] = useState(editingBinder?.slug ?? '');
+    const [description, setDescription] = useState(editingBinder?.description ?? '');
+    const [cols, setCols] = useState(editingBinder?.cols ?? DEFAULT_NEW_BINDER_COLS);
+    const [rows, setRows] = useState(editingBinder?.rows ?? DEFAULT_NEW_BINDER_ROWS);
+    const [color, setColor] = useState<BinderColor>(
+        editingBinder?.color && BINDER_COLORS.includes(editingBinder.color as BinderColor)
+            ? (editingBinder.color as BinderColor)
+            : 'slate'
+    );
+    const [visibility, setVisibility] = useState<BinderVisibility>(
+        editingBinder?.visibility ?? BinderVisibility.PRIVATE
+    );
+    const [hidePrices, setHidePrices] = useState(Boolean(editingBinder?.hidePrices));
+    const [coverCardId, setCoverCardId] = useState<string | null>(
+        editingBinder?.coverCardId ?? null
+    );
+    const [coverCrop, setCoverCrop] = useState<BinderCoverCrop>(
+        editingBinder?.coverCrop ?? { x: 50, y: 50, zoom: 1 }
+    );
+    const [coverSearch, setCoverSearch] = useState('');
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+
+    const coverMatches = useMemo(() => {
+        const query = coverSearch.trim().toLowerCase();
+        if (!query) return [];
+        const results: Array<{ id: string; name: string; setName: string; img: string }> = [];
+        for (const card of cardMap.values()) {
+            const cardName = names[card.n] ?? '';
+            const setName = sets[card.s]?.name ?? '';
+            if (
+                cardName.toLowerCase().includes(query) ||
+                setName.toLowerCase().includes(query) ||
+                card.id.toLowerCase().includes(query)
+            ) {
+                results.push({
+                    id: card.id,
+                    name: cardName,
+                    setName,
+                    img: card.img ?? `cards/${card.id}`
+                });
+                if (results.length >= 16) break;
+            }
+        }
+        return results;
+    }, [coverSearch, cardMap, names, sets]);
+
+    const selectedCoverImg = useMemo(() => {
+        if (!coverCardId) return null;
+        const card = cardMap.get(coverCardId);
+        return card?.img ?? `cards/${coverCardId}`;
+    }, [coverCardId, cardMap]);
+
+    const selectedCoverName = useMemo(() => {
+        if (!coverCardId) return null;
+        const card = cardMap.get(coverCardId);
+        return card ? (names[card.n] ?? coverCardId) : coverCardId;
+    }, [coverCardId, cardMap, names]);
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const trimmedName = name.trim();
+        if (!trimmedName) {
+            toast.error('Enter a binder name.');
+            return;
+        }
+
+        const cleanedSlug = slug.trim().toLowerCase();
+        if (isEdit && cleanedSlug !== editingBinder!.slug && !isValidCustomSlug(cleanedSlug)) {
+            toast.error('Slug must use lowercase letters, numbers, and hyphens.');
+            return;
+        }
+
+        setIsSubmitting(true);
+        try {
+            if (isEdit && editingBinder) {
+                await updateBinder(editingBinder.id, {
+                    name: trimmedName,
+                    ...(cleanedSlug && cleanedSlug !== editingBinder.slug
+                        ? { slug: cleanedSlug }
+                        : {}),
+                    description: description.trim() || null,
+                    visibility,
+                    hidePrices,
+                    color,
+                    coverCardId,
+                    coverCrop: coverCardId ? coverCrop : null
+                });
+                toast.success('Binder settings saved');
+                onClose();
+            } else {
+                const created = await createBinder({
+                    name: trimmedName,
+                    description: description.trim() || null,
+                    cols,
+                    rows,
+                    visibility,
+                    hidePrices,
+                    color,
+                    coverCardId,
+                    coverCrop: coverCardId ? coverCrop : null
+                });
+                if (created) {
+                    toast.success('Binder created');
+                    onCreated?.(created);
+                    onClose();
+                }
+            }
+        } catch {
+            // Store rolls back and shows error toast
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
+    const handleDelete = async () => {
+        if (!editingBinder) return;
+        await deleteBinder(editingBinder.id);
+        toast.success('Binder deleted');
+        setConfirmDeleteOpen(false);
+        onClose();
+        onDeleted?.();
+    };
+
+    const previewSlug = slug.trim() || slugifyBinderName(name);
+
+    return (
+        <>
+            <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+                <DialogContent className='max-h-[90vh] overflow-y-auto sm:max-w-lg'>
+                    <DialogHeader>
+                        <DialogTitle>{isEdit ? 'Binder settings' : 'Create binder'}</DialogTitle>
+                        <DialogDescription>
+                            {isEdit
+                                ? 'Update binder details, spine color, privacy, or cover card.'
+                                : 'Choose a layout, spine accent, and visibility for your new binder.'}
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={handleSubmit} className='space-y-4'>
+                        <div className='space-y-1.5'>
+                            <Label htmlFor='binder-name-input'>Binder name</Label>
+                            <Input
+                                id='binder-name-input'
+                                value={name}
+                                onChange={(e) => setName(e.target.value)}
+                                placeholder='e.g. Trade Binder, 151 Master Set'
+                                maxLength={80}
+                                autoFocus
+                            />
+                        </div>
+
+                        {isEdit && (
+                            <div className='space-y-1.5'>
+                                <Label htmlFor='binder-slug-input'>URL slug</Label>
+                                <Input
+                                    id='binder-slug-input'
+                                    value={slug}
+                                    onChange={(e) => setSlug(e.target.value)}
+                                    placeholder={previewSlug}
+                                    maxLength={60}
+                                    className='font-mono text-xs'
+                                />
+                                <p className='text-[11px] text-muted-foreground'>
+                                    Kept stable when renaming unless edited here.
+                                </p>
+                            </div>
+                        )}
+
+                        <div className='space-y-1.5'>
+                            <Label htmlFor='binder-desc-input'>Description (optional)</Label>
+                            <Input
+                                id='binder-desc-input'
+                                value={description}
+                                onChange={(e) => setDescription(e.target.value)}
+                                placeholder='Short note about what this binder holds'
+                                maxLength={500}
+                            />
+                        </div>
+
+                        {/* Layout preset selector (create only — editing uses safe BinderResizeModal) */}
+                        {!isEdit && (
+                            <div className='space-y-1.5'>
+                                <Label>Page layout</Label>
+                                <div className='grid grid-cols-3 gap-2'>
+                                    {BINDER_PRESETS.map((preset) => {
+                                        const active = cols === preset.cols && rows === preset.rows;
+                                        return (
+                                            <button
+                                                key={preset.id}
+                                                type='button'
+                                                aria-pressed={active}
+                                                onClick={() => {
+                                                    setCols(preset.cols);
+                                                    setRows(preset.rows);
+                                                }}
+                                                className={`rounded-lg border px-2 py-2 text-center text-xs font-medium transition-colors ${
+                                                    active
+                                                        ? 'border-primary bg-primary text-primary-foreground'
+                                                        : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                                                }`}
+                                            >
+                                                <div className='font-semibold'>
+                                                    {preset.cols}×{preset.rows}
+                                                </div>
+                                                <div
+                                                    className={`text-[11px] ${
+                                                        active
+                                                            ? 'text-primary-foreground/80'
+                                                            : 'text-muted-foreground'
+                                                    }`}
+                                                >
+                                                    {preset.slotsPerPage}/page
+                                                </div>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* 11-color vinyl spine accent picker */}
+                        <div className='space-y-1.5'>
+                            <Label>Spine color</Label>
+                            <div className='flex flex-wrap gap-2'>
+                                {BINDER_COLORS.map((c) => {
+                                    const style = BINDER_COLOR_STYLES[c];
+                                    const active = color === c;
+                                    return (
+                                        <button
+                                            key={c}
+                                            type='button'
+                                            aria-label={style.label}
+                                            aria-pressed={active}
+                                            title={style.label}
+                                            onClick={() => setColor(c)}
+                                            className={`flex h-7 w-7 items-center justify-center rounded-full border-2 transition-transform ${
+                                                active
+                                                    ? 'scale-110 border-foreground ring-2 ring-ring/50'
+                                                    : 'border-transparent hover:scale-105'
+                                            }`}
+                                        >
+                                            <span
+                                                className={`h-5 w-5 rounded-full border border-foreground/20 ${style.swatchBg}`}
+                                            />
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        {/* Visibility & Hide Prices */}
+                        <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+                            <div className='space-y-1.5'>
+                                <Label>Visibility</Label>
+                                <div className='grid grid-cols-2 rounded-md border border-border bg-muted/40 p-0.5'>
+                                    <button
+                                        type='button'
+                                        aria-pressed={visibility === BinderVisibility.PRIVATE}
+                                        onClick={() => setVisibility(BinderVisibility.PRIVATE)}
+                                        className={`rounded-sm px-2 py-1.5 text-xs font-medium transition-colors ${
+                                            visibility === BinderVisibility.PRIVATE
+                                                ? 'bg-card text-foreground shadow-sm'
+                                                : 'text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        Private
+                                    </button>
+                                    <button
+                                        type='button'
+                                        aria-pressed={visibility === BinderVisibility.PUBLIC}
+                                        onClick={() => setVisibility(BinderVisibility.PUBLIC)}
+                                        className={`rounded-sm px-2 py-1.5 text-xs font-medium transition-colors ${
+                                            visibility === BinderVisibility.PUBLIC
+                                                ? 'bg-card text-foreground shadow-sm'
+                                                : 'text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        Public
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className='flex items-end'>
+                                <label className='flex h-9 w-full cursor-pointer items-center gap-2 rounded-md border border-border bg-muted/20 px-3 text-xs'>
+                                    <input
+                                        type='checkbox'
+                                        checked={hidePrices}
+                                        onChange={(e) => setHidePrices(e.target.checked)}
+                                        className='h-3.5 w-3.5 accent-primary'
+                                    />
+                                    <span>Hide prices on cover</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        {/* Optional custom cover card + pan/zoom */}
+                        <div className='space-y-2 rounded-lg border border-border bg-muted/20 p-3'>
+                            <div className='flex items-center justify-between'>
+                                <Label className='text-xs'>Custom cover card (optional)</Label>
+                                {coverCardId && (
+                                    <button
+                                        type='button'
+                                        onClick={() => {
+                                            setCoverCardId(null);
+                                            setCoverCrop({ x: 50, y: 50, zoom: 1 });
+                                        }}
+                                        className='inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground'
+                                    >
+                                        <X className='h-3 w-3' />
+                                        Use 2×2 mosaic
+                                    </button>
+                                )}
+                            </div>
+
+                            {coverCardId && selectedCoverImg ? (
+                                <div className='flex items-center gap-3'>
+                                    <div className='relative aspect-[2.5/3.5] w-20 shrink-0 overflow-hidden rounded border border-border bg-muted'>
+                                        <ResilientImage
+                                            loader={r2ImageLoader}
+                                            src={selectedCoverImg}
+                                            alt={selectedCoverName ?? 'Cover'}
+                                            fill
+                                            sizes='96px'
+                                            className='object-cover'
+                                            style={{
+                                                objectPosition: `${coverCrop.x}% ${coverCrop.y}%`,
+                                                transform: `scale(${coverCrop.zoom})`,
+                                                transformOrigin: `${coverCrop.x}% ${coverCrop.y}%`
+                                            }}
+                                        />
+                                    </div>
+                                    <div className='flex-1 space-y-2 text-[11px]'>
+                                        <p className='truncate font-medium text-foreground'>
+                                            {selectedCoverName}
+                                        </p>
+                                        <label className='flex items-center gap-2'>
+                                            <span className='w-10 text-muted-foreground'>
+                                                Pan X
+                                            </span>
+                                            <input
+                                                type='range'
+                                                min={0}
+                                                max={100}
+                                                value={coverCrop.x}
+                                                onChange={(e) =>
+                                                    setCoverCrop((prev) => ({
+                                                        ...prev,
+                                                        x: Number(e.target.value)
+                                                    }))
+                                                }
+                                                className='flex-1 accent-primary'
+                                            />
+                                        </label>
+                                        <label className='flex items-center gap-2'>
+                                            <span className='w-10 text-muted-foreground'>
+                                                Pan Y
+                                            </span>
+                                            <input
+                                                type='range'
+                                                min={0}
+                                                max={100}
+                                                value={coverCrop.y}
+                                                onChange={(e) =>
+                                                    setCoverCrop((prev) => ({
+                                                        ...prev,
+                                                        y: Number(e.target.value)
+                                                    }))
+                                                }
+                                                className='flex-1 accent-primary'
+                                            />
+                                        </label>
+                                        <label className='flex items-center gap-2'>
+                                            <span className='w-10 text-muted-foreground'>Zoom</span>
+                                            <input
+                                                type='range'
+                                                min={1}
+                                                max={4}
+                                                step={0.1}
+                                                value={coverCrop.zoom}
+                                                onChange={(e) =>
+                                                    setCoverCrop((prev) => ({
+                                                        ...prev,
+                                                        zoom: Number(e.target.value)
+                                                    }))
+                                                }
+                                                className='flex-1 accent-primary'
+                                            />
+                                        </label>
+                                    </div>
+                                </div>
+                            ) : (
+                                <p className='text-[11px] text-muted-foreground'>
+                                    Defaults to a 2×2 mosaic of your first 4 binder cards.
+                                </p>
+                            )}
+
+                            <div className='relative'>
+                                <Search className='pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground' />
+                                <Input
+                                    value={coverSearch}
+                                    onChange={(e) => setCoverSearch(e.target.value)}
+                                    placeholder='Search card art for cover…'
+                                    className='h-8 pl-8 text-xs'
+                                />
+                            </div>
+
+                            {coverMatches.length > 0 && (
+                                <div className='grid max-h-36 grid-cols-4 gap-1.5 overflow-y-auto pt-1'>
+                                    {coverMatches.map((card) => (
+                                        <button
+                                            key={card.id}
+                                            type='button'
+                                            onClick={() => {
+                                                setCoverCardId(card.id);
+                                                setCoverCrop({ x: 50, y: 50, zoom: 1 });
+                                                setCoverSearch('');
+                                            }}
+                                            title={`${card.name} (${card.setName})`}
+                                            className='relative aspect-[2.5/3.5] overflow-hidden rounded border border-border bg-muted transition-transform hover:scale-[1.03]'
+                                        >
+                                            <ResilientImage
+                                                loader={r2ImageLoader}
+                                                src={card.img}
+                                                alt={card.name}
+                                                fill
+                                                sizes='80px'
+                                                className='object-cover'
+                                            />
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        <DialogFooter className='flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between'>
+                            <div>
+                                {isEdit && (
+                                    <Button
+                                        type='button'
+                                        variant='ghost'
+                                        size='sm'
+                                        onClick={() => setConfirmDeleteOpen(true)}
+                                        className='text-destructive hover:bg-destructive/10 hover:text-destructive'
+                                    >
+                                        <Trash2 className='mr-1.5 h-3.5 w-3.5' />
+                                        Delete binder
+                                    </Button>
+                                )}
+                            </div>
+                            <div className='flex items-center justify-end gap-2'>
+                                <Button type='button' variant='ghost' onClick={onClose}>
+                                    Cancel
+                                </Button>
+                                <Button type='submit' disabled={isSubmitting}>
+                                    {isSubmitting && (
+                                        <Loader2 className='mr-2 h-4 w-4 animate-spin' />
+                                    )}
+                                    {isEdit ? 'Save changes' : 'Create binder'}
+                                </Button>
+                            </div>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            <AlertDialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Delete {editingBinder?.name}?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            This removes the binder layout only. Your owned cards stay safe in your
+                            collection.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={() => void handleDelete()}
+                            className='bg-destructive text-destructive-foreground hover:bg-destructive/90'
+                        >
+                            Delete binder
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+        </>
+    );
+}
