@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { TooltipProvider } from '@/src/components/ui/tooltip';
 import {
     CardCondition,
     CardVariant,
@@ -111,6 +112,13 @@ describe('AddToCollectionModal', () => {
     });
 
     beforeEach(() => {
+        if (typeof globalThis.ResizeObserver === 'undefined') {
+            globalThis.ResizeObserver = class {
+                observe() {}
+                unobserve() {}
+                disconnect() {}
+            };
+        }
         vi.clearAllMocks();
         mockAddCollectionEntry.mockResolvedValue(undefined);
         mockRemoveWishlistItem.mockResolvedValue(undefined);
@@ -186,6 +194,13 @@ describe('WishlistItemModal', () => {
     });
 
     beforeEach(() => {
+        if (typeof globalThis.ResizeObserver === 'undefined') {
+            globalThis.ResizeObserver = class {
+                observe() {}
+                unobserve() {}
+                disconnect() {}
+            };
+        }
         vi.clearAllMocks();
         mockWishlistItems = [];
         mockAddWishlistItem.mockResolvedValue({ id: 'wish_new' });
@@ -244,13 +259,15 @@ describe('WishlistItemModal', () => {
         ];
 
         render(
-            <WishlistItemModal
-                isOpen
-                onClose={vi.fn()}
-                cardId='sv3-1'
-                cardName='Charmander'
-                mode='manage'
-            />
+            <TooltipProvider>
+                <WishlistItemModal
+                    isOpen
+                    onClose={vi.fn()}
+                    cardId='sv3-1'
+                    cardName='Charmander'
+                    mode='manage'
+                />
+            </TooltipProvider>
         );
 
         expect(screen.getByText(/Clean back/i)).toBeTruthy();

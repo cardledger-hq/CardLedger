@@ -86,6 +86,8 @@ export function useDashboardCollectionData() {
                 grade: entry.grade ?? null,
                 certNumber: entry.certNumber ?? null,
                 customMarketValue: entry.customMarketValue ?? null,
+                tradeStatus: entry.tradeStatus ?? TradeStatus.NONE,
+                askingPrice: entry.askingPrice ?? null,
                 card: {
                     name: lookups.names[localCard.n],
                     number: localCard.num,

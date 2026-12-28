@@ -7,13 +7,17 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/too
 import Image from 'next/image';
 import { getTcgPlayerUrl } from '@/src/utils/tcgplayer';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
-import { CardCondition, CardVariant, GradingCompany } from '@/prisma/generated/enums';
+import { CardCondition, CardVariant, GradingCompany, TradeStatus } from '@/prisma/generated/enums';
 import {
     formatGradeBadge,
     getCertLookupUrl,
     getEbaySoldUrl,
     getGradePillClassName
 } from '@/src/shared-types/grading';
+import {
+    getTradeStatusPillClasses,
+    TRADE_STATUS_BADGE_LABELS
+} from '@/src/shared-types/wishlist';
 
 function FormattedPrice({ amount }: { amount: number }) {
     const formatPrice = useFormatPrice();
@@ -34,6 +38,8 @@ export type PortfolioRow = {
     grade: string | null;
     certNumber: string | null;
     conditionLabel: string;
+    tradeStatus: TradeStatus;
+    askingPrice: number | null;
     purchasedAt: string;
     purchasedAtMs: number;
     purchasePrice: number;
@@ -152,6 +158,42 @@ export function createPortfolioColumns(
                                 #{certNumber}
                                 <ExternalLink className='h-2.5 w-2.5' />
                             </a>
+                        )}
+                    </div>
+                );
+            }
+        },
+        {
+            id: 'availability',
+            accessorFn: (row) => (row.tradeStatus === TradeStatus.NONE ? undefined : row.tradeStatus),
+            sortUndefined: 'last',
+            header: ({ column }) => (
+                <Button
+                    variant='ghost'
+                    onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+                    className='font-semibold hover:bg-transparent'
+                >
+                    Availability
+                    <ArrowUpDown className='ml-2 h-4 w-4' />
+                </Button>
+            ),
+            cell: ({ row }) => {
+                const { tradeStatus, askingPrice } = row.original;
+                if (tradeStatus === TradeStatus.NONE) {
+                    return <span className='text-xs text-muted-foreground'>—</span>;
+                }
+
+                return (
+                    <div className='flex flex-col items-start gap-0.5'>
+                        <span
+                            className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold ${getTradeStatusPillClasses(tradeStatus)}`}
+                        >
+                            {TRADE_STATUS_BADGE_LABELS[tradeStatus]}
+                        </span>
+                        {askingPrice !== null && (
+                            <span className='text-[11px] tabular-nums text-muted-foreground'>
+                                Ask <FormattedPrice amount={askingPrice} />
+                            </span>
                         )}
                     </div>
                 );

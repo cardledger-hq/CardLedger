@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { PortfolioChart } from '@/src/components/portfolio/PortfolioChart';
 import { CollectionManagerModal } from '@/src/components/portfolio/CollectionManagerModal';
 import { PortfolioChartPoint } from '@/src/services/portfolioService';
-import { CardCondition, CardVariant, GradingCompany } from '@/prisma/generated/enums';
+import { CardCondition, CardVariant, GradingCompany, TradeStatus } from '@/prisma/generated/enums';
 import { DataTable } from './DataTable';
 import { createPortfolioColumns, PortfolioRow } from './Columns';
 import { Wallet, TrendingUp, TrendingDown, CircleDollarSign, Info } from 'lucide-react';
@@ -23,6 +23,8 @@ interface PortfolioEntry {
     grade?: string | null;
     certNumber?: string | null;
     customMarketValue?: number | null;
+    tradeStatus?: TradeStatus;
+    askingPrice?: number | null;
     card: {
         name: string;
         number?: string;
@@ -168,6 +170,8 @@ export function PortfolioView({ history, entries }: PortfolioViewProps) {
                     grade,
                     certNumber,
                     conditionLabel,
+                    tradeStatus: entry.tradeStatus ?? TradeStatus.NONE,
+                    askingPrice: entry.askingPrice ?? null,
                     purchasedAt: createdDate.toLocaleDateString(),
                     purchasedAtMs: createdDate.getTime(),
                     purchasePrice: cost,

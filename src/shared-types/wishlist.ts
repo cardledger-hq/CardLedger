@@ -71,6 +71,20 @@ export function getTradeStatusOverlayClasses(status: TradeStatus): string {
     }
 }
 
+export function getTradeStatusPillClasses(status: TradeStatus): string {
+    switch (status) {
+        case TradeStatus.FOR_TRADE:
+            return 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-400';
+        case TradeStatus.FOR_SALE:
+            return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400';
+        case TradeStatus.FOR_TRADE_OR_SALE:
+            return 'border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-400';
+        case TradeStatus.NONE:
+        default:
+            return 'border-border bg-muted/60 text-muted-foreground';
+    }
+}
+
 export function getTradeStatusAccentBorderClass(status: TradeStatus): string {
     switch (status) {
         case TradeStatus.FOR_TRADE:

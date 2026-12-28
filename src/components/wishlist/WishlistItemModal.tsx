@@ -45,8 +45,9 @@ import {
     WISHLIST_INTENT_SHORT_LABELS
 } from '@/src/shared-types/wishlist';
 import { AddToCollectionModal } from '@/src/components/portfolio/AddToCollectionModal';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 import { toast } from 'sonner';
-import { CheckCircle2, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 
 const ANY_VALUE = '__ANY__';
 
@@ -306,27 +307,46 @@ function WishlistItemModalContent({
                                             className='flex flex-col gap-2 rounded-lg border border-border bg-muted/20 p-3'
                                         >
                                             <div className='flex items-start justify-between gap-2'>
-                                                <div className='flex flex-wrap items-center gap-1.5'>
-                                                    <Badge variant='secondary' className='text-xs'>
-                                                        {WISHLIST_INTENT_SHORT_LABELS[item.intent]}
-                                                    </Badge>
-                                                    <span className='text-sm font-medium'>
-                                                        {formatWishlistSpecLabel(item)}
-                                                    </span>
+                                                <div className='flex items-start gap-2.5'>
+                                                    <Tooltip>
+                                                        <TooltipTrigger asChild>
+                                                            <button
+                                                                type='button'
+                                                                aria-label='Mark acquired'
+                                                                onClick={() => setAcquireItem(item)}
+                                                                className='group mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border border-muted-foreground/50 bg-background transition-colors hover:border-emerald-500 hover:bg-emerald-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                                                            >
+                                                                <Check className='h-3 w-3 text-emerald-600 opacity-0 transition-opacity group-hover:opacity-100 dark:text-emerald-400' />
+                                                            </button>
+                                                        </TooltipTrigger>
+                                                        <TooltipContent
+                                                            side='top'
+                                                            className='px-2 py-1 text-xs'
+                                                        >
+                                                            Got it! Move to collection
+                                                        </TooltipContent>
+                                                    </Tooltip>
+
+                                                    <div className='flex flex-wrap items-center gap-1.5'>
+                                                        {item.intent !== WishlistIntent.NONE && (
+                                                            <Badge
+                                                                variant='secondary'
+                                                                className='text-xs'
+                                                            >
+                                                                {
+                                                                    WISHLIST_INTENT_SHORT_LABELS[
+                                                                        item.intent
+                                                                    ]
+                                                                }
+                                                            </Badge>
+                                                        )}
+                                                        <span className='text-sm font-medium'>
+                                                            {formatWishlistSpecLabel(item)}
+                                                        </span>
+                                                    </div>
                                                 </div>
 
                                                 <div className='flex items-center gap-1'>
-                                                    <Button
-                                                        type='button'
-                                                        variant='ghost'
-                                                        size='icon'
-                                                        className='h-7 w-7 text-emerald-600 hover:bg-emerald-500/10 hover:text-emerald-600 dark:text-emerald-400'
-                                                        aria-label='Mark acquired'
-                                                        title='Got it! Move to collection'
-                                                        onClick={() => setAcquireItem(item)}
-                                                    >
-                                                        <CheckCircle2 className='h-4 w-4' />
-                                                    </Button>
                                                     <Button
                                                         type='button'
                                                         variant='ghost'
@@ -354,19 +374,23 @@ function WishlistItemModalContent({
                                                 </div>
                                             </div>
 
-                                            <div className='flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground'>
-                                                {item.targetPrice !== null && (
-                                                    <span className='tabular-nums'>
-                                                        Target:{' '}
-                                                        <strong className='text-foreground'>
-                                                            {formatPrice(item.targetPrice)}
-                                                        </strong>
-                                                    </span>
-                                                )}
-                                                {item.note && (
-                                                    <span className='truncate'>{item.note}</span>
-                                                )}
-                                            </div>
+                                            {(item.targetPrice !== null || item.note) && (
+                                                <div className='flex flex-wrap items-center gap-x-3 gap-y-1 pl-[26px] text-xs text-muted-foreground'>
+                                                    {item.targetPrice !== null && (
+                                                        <span className='tabular-nums'>
+                                                            Target:{' '}
+                                                            <strong className='text-foreground'>
+                                                                {formatPrice(item.targetPrice)}
+                                                            </strong>
+                                                        </span>
+                                                    )}
+                                                    {item.note && (
+                                                        <span className='truncate'>
+                                                            {item.note}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            )}
                                         </div>
                                     ))}
                                 </div>
