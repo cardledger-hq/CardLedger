@@ -359,7 +359,7 @@ describe('BinderSpreadEditor (BDD)', () => {
         expect(removePageBtn.hasAttribute('disabled')).toBe(true);
     });
 
-    it('supports bulk adding from Collection, placing chase slots from Wishlist, and searching Catalog', async () => {
+    it('supports 1-click add from Collection (with no multi-select checkboxes), placing chase slots from Wishlist, and searching Catalog', async () => {
         render(
             <TooltipProvider>
                 <BinderSpreadEditor binderId='b_1' />
@@ -371,14 +371,19 @@ describe('BinderSpreadEditor (BDD)', () => {
         // Already-placed copy is badged In binder
         expect(screen.getByText(/In binder/i)).toBeTruthy();
 
-        // Select Charizard ex for bulk add
-        fireEvent.click(screen.getByRole('checkbox', { name: /Select Charizard ex/i }));
-        fireEvent.click(screen.getByRole('button', { name: /Add 1 to binder/i }));
+        // Multi-select checkboxes are removed on desktop too
+        expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+
+        // 1-click add Charizard ex copy from Collection
+        fireEvent.click(screen.getByRole('button', { name: /Add Charizard ex copy to binder/i }));
 
         await waitFor(() => {
-            expect(mockBulkAddEntries).toHaveBeenCalledWith('b_1', [
-                { collectionEntryId: 'col_zard_ex' }
-            ]);
+            expect(mockAddEntry).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    binderId: 'b_1',
+                    collectionEntryId: 'col_zard_ex'
+                })
+            );
         });
 
         // Switch to Wishlist tab and place wishlist item as chase slot carrying desired specs

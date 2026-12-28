@@ -683,7 +683,11 @@ export const useBinderStore = create<BinderStoreState>()(
                     if (result.needsPull) {
                         void get().pullChanges();
                     }
-                    return normalizeBinderEntry(result.entry);
+                    const serverEntry = normalizeBinderEntry(result.entry);
+                    set((state) => ({
+                        entries: state.entries.map((e) => (e.id === id ? serverEntry : e))
+                    }));
+                    return serverEntry;
                 } catch (error: any) {
                     if (isClientNetworkError(error)) {
                         set((state) => ({
@@ -790,10 +794,17 @@ export const useBinderStore = create<BinderStoreState>()(
                 const entry = previousEntries.find((e) => e.id === entryId);
                 if (!entry || entry.slotIndex === targetSlotIndex) return;
 
-                const timestamp = Date.now();
                 const binderEntries = previousEntries.filter((e) => e.binderId === entry.binderId);
                 const occupant = binderEntries.find(
                     (e) => e.slotIndex === targetSlotIndex && e.id !== entry.id
+                );
+
+                // Keep clientTimestamp strictly ahead of local entry/occupant updatedAt
+                // so slight client/server clock skew never drops an explicit swap.
+                const timestamp = Math.max(
+                    Date.now(),
+                    new Date(entry.updatedAt).getTime() + 1,
+                    occupant ? new Date(occupant.updatedAt).getTime() + 1 : 0
                 );
 
                 const occupied = new Set(binderEntries.map((e) => e.slotIndex));

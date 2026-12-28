@@ -427,7 +427,7 @@ function BinderFormModalContent({
                                             src={selectedCoverImg}
                                             alt={selectedCoverName ?? 'Cover'}
                                             fill
-                                            sizes='96px'
+                                            sizes='640px'
                                             className='object-cover'
                                             style={{
                                                 objectPosition: `${coverCrop.x}% ${coverCrop.y}%`,

@@ -61,7 +61,7 @@ export function BinderHubCard({
                                     src={coverImageKey}
                                     alt={`${binder.name} cover`}
                                     fill
-                                    sizes='180px'
+                                    sizes='640px'
                                     className='object-cover transition-transform duration-300'
                                     style={{
                                         objectPosition: `${crop.x}% ${crop.y}%`,

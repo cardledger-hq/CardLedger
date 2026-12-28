@@ -67,7 +67,6 @@ export interface BinderPickerPanelProps {
     targetedSlotIndex?: number | null;
     onClearTargetSlot?: () => void;
     onAddCollectionCopy: (collectionEntryId: string, slotIndex?: number) => void | Promise<void>;
-    onBulkAddCollectionCopies: (collectionEntryIds: string[]) => void | Promise<void>;
     onAddChaseCard: (
         cardId: string,
         slotIndex?: number,
@@ -77,8 +76,6 @@ export interface BinderPickerPanelProps {
     isDraggingBinderCard?: boolean;
     /** Disable dragging inside mobile bottom drawer so list scrolling stays fluid. */
     enableDrag?: boolean;
-    /** Multi-select bulk-add checkboxes (desktop only; hidden on mobile drawer). */
-    enableMultiSelect?: boolean;
     onClose?: () => void;
 }
 
@@ -105,7 +102,7 @@ function DraggableTile({
             {...listeners}
             {...attributes}
             className={`${isDragging ? 'opacity-40' : ''} ${
-                disabled ? '' : 'cursor-grab active:cursor-grabbing'
+                disabled ? '' : 'cursor-grab touch-none active:cursor-grabbing'
             }`}
         >
             {children}
@@ -120,11 +117,9 @@ export function BinderPickerPanel({
     targetedSlotIndex = null,
     onClearTargetSlot,
     onAddCollectionCopy,
-    onBulkAddCollectionCopies,
     onAddChaseCard,
     isDraggingBinderCard = false,
     enableDrag = true,
-    enableMultiSelect = enableDrag,
     onClose
 }: BinderPickerPanelProps) {
     const cardMap = useCardStore((s) => s.cardMap);
@@ -143,7 +138,6 @@ export function BinderPickerPanel({
     const [availabilityFilter, setAvailabilityFilter] = useState<'ALL' | 'available' | TradeStatus>(
         'ALL'
     );
-    const [selectedCopyIds, setSelectedCopyIds] = useState<string[]>([]);
     const [wishlistSearch, setWishlistSearch] = useState('');
     const [catalogSearch, setCatalogSearch] = useState('');
 
@@ -278,19 +272,6 @@ export function BinderPickerPanel({
         return results;
     }, [catalogSearch, cardMap, names, sets]);
 
-    const toggleSelectCopy = (id: string) => {
-        setSelectedCopyIds((prev) =>
-            prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-        );
-    };
-
-    const handleBulkAdd = async () => {
-        const validIds = selectedCopyIds.filter((id) => !placedCollectionIds.has(id));
-        if (validIds.length === 0) return;
-        await onBulkAddCollectionCopies(validIds);
-        setSelectedCopyIds([]);
-    };
-
     return (
         <div
             ref={setRemoveDropRef}
@@ -299,7 +280,7 @@ export function BinderPickerPanel({
                 isDraggingBinderCard
                     ? isOverRemove
                         ? 'border-destructive ring-2 ring-destructive/50'
-                        : 'border-destructive/50 border-dashed'
+                        : 'border-dashed border-destructive/50'
                     : 'border-border'
             }`}
         >
@@ -432,7 +413,6 @@ export function BinderPickerPanel({
                                     entry.condition === CardCondition.graded &&
                                     entry.gradingCompany &&
                                     entry.grade;
-                                const isSelected = selectedCopyIds.includes(entry.id);
                                 const dragData: BinderPickerDragData = {
                                     type: 'collection-copy',
                                     collectionEntryId: entry.id,
@@ -446,9 +426,7 @@ export function BinderPickerPanel({
                                         className={`group relative overflow-hidden rounded-lg border bg-background transition-colors ${
                                             inBinder
                                                 ? 'border-border/50 opacity-55'
-                                                : isSelected
-                                                  ? 'border-primary ring-1 ring-primary'
-                                                  : 'border-border hover:border-foreground/40'
+                                                : 'border-border hover:border-foreground/40'
                                         }`}
                                     >
                                         <div className='relative aspect-[2.5/3.5] w-full bg-muted'>
@@ -472,18 +450,6 @@ export function BinderPickerPanel({
                                                         entry.grade
                                                     )}
                                                 </span>
-                                            )}
-
-                                            {/* Multi-select checkbox (desktop only, top-right) when not already placed */}
-                                            {enableMultiSelect && !inBinder && (
-                                                <input
-                                                    type='checkbox'
-                                                    checked={isSelected}
-                                                    aria-label={`Select ${cardName}`}
-                                                    onPointerDown={(e) => e.stopPropagation()}
-                                                    onChange={() => toggleSelectCopy(entry.id)}
-                                                    className='absolute right-1.5 top-1.5 z-10 h-4 w-4 cursor-pointer accent-primary'
-                                                />
                                             )}
 
                                             {inBinder && (
@@ -545,22 +511,6 @@ export function BinderPickerPanel({
                             })
                         )}
                     </div>
-
-                    {/* Bulk-add footer when copies are checked (desktop only) */}
-                    {enableMultiSelect && selectedCopyIds.length > 0 && (
-                        <div className='flex items-center justify-between gap-2 border-t border-border bg-muted/30 p-2.5'>
-                            <button
-                                type='button'
-                                onClick={() => setSelectedCopyIds([])}
-                                className='text-xs text-muted-foreground hover:text-foreground'
-                            >
-                                Clear
-                            </button>
-                            <Button type='button' size='sm' onClick={() => void handleBulkAdd()}>
-                                Add {selectedCopyIds.length} to binder
-                            </Button>
-                        </div>
-                    )}
                 </TabsContent>
 
                 {/* WISHLIST (CHASE) TAB */}
