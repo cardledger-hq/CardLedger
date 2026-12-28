@@ -2,7 +2,7 @@
 
 import { trpc } from '@/src/utils/trpc';
 import { PortfolioView } from '../../_components/PortfolioView';
-import { DashboardSkeleton } from '../../_components/DashboardSkeleton';
+import { PortfolioSkeleton } from '../../_components/DashboardSkeleton';
 import { useDashboardCollectionData } from '../../_components/useDashboardCollectionData';
 
 export function PortfolioPageClient() {
@@ -14,7 +14,7 @@ export function PortfolioPageClient() {
     });
 
     if (isLoading && !hasData) {
-        return <DashboardSkeleton />;
+        return <PortfolioSkeleton />;
     }
 
     if (!isAuthPending && !session) return null;

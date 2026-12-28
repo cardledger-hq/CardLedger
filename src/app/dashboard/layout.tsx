@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { auth } from '@/src/lib/auth';
 import { DashboardSubNav } from './_components/DashboardSubNav';
-import { DashboardSkeleton } from './_components/DashboardSkeleton';
+import { DashboardShellFallback } from './_components/DashboardSkeleton';
 
 async function AuthenticatedDashboardShell({ children }: { children: React.ReactNode }) {
     const session = await auth.api.getSession({
@@ -24,7 +24,7 @@ async function AuthenticatedDashboardShell({ children }: { children: React.React
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     return (
-        <Suspense fallback={<DashboardSkeleton />}>
+        <Suspense fallback={<DashboardShellFallback />}>
             <AuthenticatedDashboardShell>{children}</AuthenticatedDashboardShell>
         </Suspense>
     );

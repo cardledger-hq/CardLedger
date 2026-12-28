@@ -235,7 +235,7 @@ export function WishlistPageView() {
     };
 
     const isLoading =
-        ((status === 'loading' || status === 'idle') && items.length === 0) ||
+        (status === 'loading' && items.length === 0) ||
         (items.length > 0 && cardMap.size === 0);
     if (isLoading) {
         return <WishlistSkeleton />;
