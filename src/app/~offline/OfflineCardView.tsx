@@ -3,6 +3,7 @@
 import { useCardStore } from '@/src/lib/store/cardStore';
 import { useMarketStore } from '@/src/lib/store/marketStore'; 
 import { CardImageDisplay } from '../cards/[cardId]/CardImageDisplay';
+import { CardDetailActions } from '@/src/components/cards/CardDetailActions';
 import { PriceHistoryChart } from '@/src/components/cards/PriceHistoryChart';
 import { AlertTriangle, WifiOff, TrendingUp, ChevronRight } from 'lucide-react';
 import { FormattedText } from '@/src/components/cards/FormattedText';
@@ -115,7 +116,19 @@ export function OfflineCardView({ cardId }: { cardId: string }) {
                 <div className='md:col-span-1'>
                     <div className='md:sticky md:top-20 flex flex-col gap-4'>
                         <CardImageDisplay img={`cards/${cardId}`} name={names[card.n]} id={cardId} />
-                        
+
+                        <CardDetailActions
+                            cardId={cardId}
+                            cardName={names[card.n]}
+                            initialPrice={cardMarketData ? offlinePrice : null}
+                            capabilities={{
+                                hasNormal: card.hasNormal,
+                                hasHolo: card.hasHolo,
+                                hasReverse: card.hasReverse,
+                                hasFirstEdition: card.hasFirstEdition
+                            }}
+                        />
+
                         {/* Desktop PriceHero Parity */}
                         <div className='hidden md:block px-2'> 
                             <div className="flex flex-col gap-1">

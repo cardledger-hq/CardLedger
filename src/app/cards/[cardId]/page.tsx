@@ -4,6 +4,7 @@ import { CardDetails } from './CardDetails';
 import { CardBreadcrumbs } from './CardBreadcrumbs';
 import { RelatedCards } from './RelatedCards';
 import { PriceHero } from '@/src/components/cards/PriceHero';
+import { CardDetailActions } from '@/src/components/cards/CardDetailActions';
 import { Metadata } from 'next';
 import { getCachedCardData } from './data';
 import { breadcrumbJsonLd, cardProductJsonLd } from '@/src/lib/jsonld';
@@ -109,6 +110,19 @@ export default async function SingleCardPage({ params }: { params: Promise<{ car
                 <div className='md:col-span-1'>
                     <div className='flex flex-col gap-4 md:sticky md:top-20'>
                         <CardImageDisplay img={imagePath} name={card.n} id={cardId} />
+
+                        {/* Collection & Wishlist Action Bar — visible on both mobile and desktop */}
+                        <CardDetailActions
+                            cardId={cardId}
+                            cardName={card.n}
+                            initialPrice={card.price}
+                            capabilities={{
+                                hasNormal: card.hasNormal,
+                                hasHolo: card.hasHolo,
+                                hasReverse: card.hasReverse,
+                                hasFirstEdition: card.hasFirstEdition
+                            }}
+                        />
 
                         {/* Desktop-only PriceHero */}
                         <div className='hidden px-2 md:block'>

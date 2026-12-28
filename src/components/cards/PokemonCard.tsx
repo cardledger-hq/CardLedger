@@ -3,6 +3,7 @@
 import { DenormalizedCard } from '@/src/shared-types/card-index';
 import { format } from 'date-fns';
 import { CollectionControl } from '../portfolio/CollectionControl';
+import { CardActionFooter } from './CardActionFooter';
 import { TransitionLink } from '@/src/components/ui/TransitionLink';
 import { ResilientImage } from './ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
@@ -45,17 +46,16 @@ export function PokemonCard({
     collectionStats: propStats
 }: PokemonCardProps) {
     const formatPrice = useFormatPrice();
-    // Clean card URL (no ?preview param — it caused param/canonical pollution;
-    // the card page derives its image key server-side)
     const cardHref = `/cards/${encodeURIComponent(card.id)}`;
     const stats = propStats || card.collectionStats;
+    const isDashboardCopy = Boolean(entryId || card.uniqueId || stats);
 
     const isGraded =
         stats?.condition === CardCondition.graded &&
         stats?.gradingCompany != null &&
         stats?.grade != null;
 
-    //-- PRICE SELECTION LOGIC --
+    // -- PRICE SELECTION LOGIC --
     const currentPrice = stats
         ? resolveEntryMarketValue(stats, card.variants, card.price)
         : resolveEntryMarketValue({}, card.variants, card.price);
@@ -102,22 +102,25 @@ export function PokemonCard({
     const variantLabel = stats?.variant ? variantLabels[stats.variant] || stats.variant : '';
 
     return (
-        <div className='group relative flex w-full flex-col rounded-xl bg-card text-card-foreground transition-transform will-change-transform hover:scale-[1.02]'>
-            <div className='absolute right-2 top-2 z-10 opacity-100 transition-opacity duration-200 lg:opacity-0 lg:focus-within:opacity-100 lg:group-hover:opacity-100'>
-                <CollectionControl
-                    cardId={card.id}
-                    currentPrice={card.price}
-                    entryId={entryId || card.uniqueId}
-                    cardName={card.n}
-                />
-            </div>
+        <div className='group relative flex w-full flex-col overflow-hidden rounded-xl border border-border/50 bg-card text-card-foreground transition-colors hover:border-border'>
+            {/* Dashboard-only floating copy edit/delete controls */}
+            {isDashboardCopy && (
+                <div className='absolute right-2 top-2 z-10 opacity-100 transition-opacity duration-200 lg:opacity-0 lg:focus-within:opacity-100 lg:group-hover:opacity-100'>
+                    <CollectionControl
+                        cardId={card.id}
+                        currentPrice={card.price}
+                        entryId={entryId || card.uniqueId}
+                        cardName={card.n}
+                    />
+                </div>
+            )}
 
             <TransitionLink
                 href={cardHref}
                 prefetch={false}
-                className='flex h-full w-full flex-col'
+                className='flex flex-grow flex-col'
             >
-                {/* --- IMAGE AREA --- */}
+                {/* --- IMAGE AREA (100% unobstructed in browse mode) --- */}
                 <div className='relative aspect-[2.5/3.5] w-full'>
                     <ResilientImage
                         loader={r2ImageLoader}
@@ -160,12 +163,13 @@ export function PokemonCard({
                 </div>
 
                 {/* --- INFO AREA --- */}
-                <div className='flex h-[5.5rem] flex-col gap-1 py-2'>
-                    <div className='flex w-full items-start justify-between px-2'>
-                        <p className='w-full truncate text-sm font-bold leading-snug'>{card.n}</p>
-                    </div>
-
-                    {stats ? (
+                {stats ? (
+                    <div className='flex h-[5.5rem] flex-col gap-1 py-2'>
+                        <div className='flex w-full items-start justify-between px-2'>
+                            <p className='w-full truncate text-sm font-bold leading-snug'>
+                                {card.n}
+                            </p>
+                        </div>
                         <div className='mt-auto flex items-end justify-between border-t border-border/50 px-1 pt-1 md:px-2'>
                             <div className='flex flex-col gap-0'>
                                 <span className='text-[10px] uppercase tracking-wider text-muted-foreground'>
@@ -183,42 +187,47 @@ export function PokemonCard({
                                             Unpriced
                                         </span>
                                     ) : (
-                                        /* BODY: Uses 'bodyColor' (Darker on White / Lighter on Dark) */
                                         <span className={`text-sm font-bold ${bodyColor}`}>
                                             {formatPrice(currentPrice ?? 0)}
                                         </span>
                                     )}
                                 </div>
                                 <div className='flex items-baseline gap-1'>
-                                    <span className='text-[10px] text-muted-foreground'>Cost:</span>
+                                    <span className='text-[10px] text-muted-foreground'>
+                                        Cost:
+                                    </span>
                                     <span className='text-xs text-muted-foreground'>
                                         {formatPrice(cost)}
                                     </span>
                                 </div>
                             </div>
                         </div>
-                    ) : (
-                        <div className='flex flex-grow flex-col justify-between px-2'>
-                            <p className='truncate text-xs text-muted-foreground'>
-                                {card.set.name}
-                            </p>
-
-                            <div className='mt-1 flex items-end justify-between'>
-                                <p className='text-xs text-muted-foreground'>
-                                    {card.num}/{card.set.printedTotal}
-                                </p>
-                                {card.price ? (
-                                    <p className='text-trend-up text-sm font-semibold'>
-                                        {formatPrice(card.price)}
-                                    </p>
-                                ) : (
-                                    <p className='text-sm text-muted-foreground'>N/A</p>
-                                )}
-                            </div>
-                        </div>
-                    )}
-                </div>
+                    </div>
+                ) : (
+                    <div className='flex flex-col gap-0.5 px-2 pt-2'>
+                        <p className='truncate text-sm font-semibold leading-tight'>{card.n}</p>
+                        <p className='truncate text-[11px] text-muted-foreground'>
+                            {card.set.name} · {card.num}/{card.set.printedTotal}
+                        </p>
+                    </div>
+                )}
             </TransitionLink>
+
+            {/* Browse-mode space-efficient bottom controls (outside TransitionLink) */}
+            {!isDashboardCopy && (
+                <CardActionFooter
+                    cardId={card.id}
+                    cardName={card.n}
+                    price={card.price ?? null}
+                    variants={card.variants}
+                    capabilities={{
+                        hasNormal: card.hasNormal,
+                        hasHolo: card.hasHolo,
+                        hasReverse: card.hasReverse,
+                        hasFirstEdition: card.hasFirstEdition
+                    }}
+                />
+            )}
         </div>
     );
 }
