@@ -30,7 +30,8 @@ const coverCropSchema = z
     .object({
         x: z.number().min(0).max(100),
         y: z.number().min(0).max(100),
-        zoom: z.number().min(1).max(4)
+        zoom: z.number().min(1).max(4),
+        rotate: z.number().min(-180).max(180).optional()
     })
     .nullable()
     .optional();
@@ -48,7 +49,14 @@ function normalizeCoverCrop(raw: Prisma.JsonValue | null | undefined): BinderCov
         Number.isFinite(obj.y) &&
         Number.isFinite(obj.zoom)
     ) {
-        return { x: obj.x, y: obj.y, zoom: obj.zoom };
+        const rotate =
+            typeof obj.rotate === 'number' &&
+            Number.isFinite(obj.rotate) &&
+            obj.rotate >= -180 &&
+            obj.rotate <= 180
+                ? obj.rotate
+                : 0;
+        return { x: obj.x, y: obj.y, zoom: obj.zoom, ...(rotate !== 0 ? { rotate } : {}) };
     }
     return null;
 }
@@ -524,6 +532,7 @@ export const binderRouter = router({
                 desiredGradingCompany: z.nativeEnum(GradingCompany).nullable().optional(),
                 desiredGrade: z.string().max(32).nullable().optional(),
                 note: z.string().max(280).nullable().optional(),
+                replaceOccupant: z.boolean().default(false),
                 clientTimestamp: z.number()
             })
         )
@@ -646,21 +655,30 @@ export const binderRouter = router({
 
                 const occupant = activeEntries.find((e) => e.slotIndex === requestedSlot);
                 if (occupant) {
-                    collisionOccurred = true;
-                    const nextFreeSlot = findNextAvailableSlotIndex(occupiedSet);
-
-                    if (input.clientTimestamp >= occupant.updatedAt.getTime()) {
-                        // Incoming write is newer (LWW): incoming wins requestedSlot;
-                        // displaced older occupant shifts losslessly to nextFreeSlot.
+                    if (input.replaceOccupant) {
+                        // Explicit swap-out drop from sidebar onto an occupied pocket
                         await tx.binderEntry.update({
                             where: { id: occupant.id },
-                            data: { slotIndex: nextFreeSlot }
+                            data: { deletedAt: new Date(input.clientTimestamp) }
                         });
                         finalSlot = requestedSlot;
                     } else {
-                        // Existing occupant is strictly newer: occupant keeps requestedSlot;
-                        // incoming write shifts losslessly to nextFreeSlot.
-                        finalSlot = nextFreeSlot;
+                        collisionOccurred = true;
+                        const nextFreeSlot = findNextAvailableSlotIndex(occupiedSet);
+
+                        if (input.clientTimestamp >= occupant.updatedAt.getTime()) {
+                            // Incoming write is newer (LWW): incoming wins requestedSlot;
+                            // displaced older occupant shifts losslessly to nextFreeSlot.
+                            await tx.binderEntry.update({
+                                where: { id: occupant.id },
+                                data: { slotIndex: nextFreeSlot }
+                            });
+                            finalSlot = requestedSlot;
+                        } else {
+                            // Existing occupant is strictly newer: occupant keeps requestedSlot;
+                            // incoming write shifts losslessly to nextFreeSlot.
+                            finalSlot = nextFreeSlot;
+                        }
                     }
                 }
 
@@ -834,7 +852,7 @@ export const binderRouter = router({
                     return { needsPull: false };
                 }
 
-                if (swap && clientTimestamp >= occupant.updatedAt.getTime()) {
+                if (swap) {
                     // Safe 3-step swap using positive temp offset
                     await tx.binderEntry.update({
                         where: { id: entry.id },
@@ -915,7 +933,7 @@ export const binderRouter = router({
                 return { success: true, ignored: true, entry };
             }
 
-            const data: Prisma.BinderEntryUpdateInput = {};
+            const data: Prisma.BinderEntryUncheckedUpdateInput = {};
             if (updates.note !== undefined) {
                 data.note = normalizeOptionalText(updates.note);
             }
@@ -959,8 +977,10 @@ export const binderRouter = router({
                     });
                 }
 
-                data.collectionEntry = { connect: { id: fulfillWithCollectionEntryId } };
-                data.card = { disconnect: true };
+                // Use direct scalar columns so Postgres updates collectionEntryId and clears cardId
+                // in a single atomic UPDATE (satisfying BinderEntry_slot_kind_check).
+                data.collectionEntryId = fulfillWithCollectionEntryId;
+                data.cardId = null;
                 data.desiredVariant = null;
                 data.desiredCondition = null;
                 data.desiredGradingCompany = null;

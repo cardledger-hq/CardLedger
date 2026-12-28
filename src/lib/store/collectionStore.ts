@@ -101,7 +101,7 @@ function isClientNetworkError(error: any): boolean {
 export type CollectionStoreState = PersistedState & {
     status: 'idle' | 'loading' | 'ready_from_cache' | 'ready_from_network' | 'error';
     initialize: (userId: string) => Promise<void>;
-    addEntry: (entry: CollectionEntryInput) => Promise<void>;
+    addEntry: (entry: CollectionEntryInput) => Promise<FrontendCollectionEntry | null>;
     updateEntry: (entryId: string, updates: Partial<FrontendCollectionEntry>) => Promise<void>;
     removeEntry: (entryId: string) => Promise<void>;
     setEntries: (entries: FrontendCollectionEntry[]) => void;
@@ -305,7 +305,7 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutationRecord]
                     }));
-                    return; 
+                    return optimisticEntry;
                 }
 
                 try {
@@ -324,7 +324,7 @@ export const useCollectionStore = create<CollectionStoreState>()(
                         askingPrice: normalizedPayload.askingPrice,
                         tradeNote: normalizedPayload.tradeNote
                     });
-
+                    return optimisticEntry;
                 } catch (error: any) {
                     if (isClientNetworkError(error)) {
                         // The server couldn't be reached. Save to outbox
@@ -332,10 +332,12 @@ export const useCollectionStore = create<CollectionStoreState>()(
                         set((state) => ({
                             offline_mutations: [...state.offline_mutations, mutationRecord]
                         }));
+                        return optimisticEntry;
                     } else {
                         // The server was reached, but rejected the data (eg 400 Bad Request)
                         toast.error(error.message || 'Server rejected the update.');
                         set({ entries: previousEntries });
+                        return null;
                     }
                 }
             },
@@ -390,11 +392,6 @@ export const useCollectionStore = create<CollectionStoreState>()(
                 }
 
                 // Switching availability back to Personal Collection clears askingPrice atomically
-                if (cleanUpdates.tradeStatus === TradeStatus.NONE) {
-                    cleanUpdates.askingPrice = null;
-                }
-
-                // Switching tradeStatus back to NONE clears askingPrice atomically
                 if (cleanUpdates.tradeStatus === TradeStatus.NONE) {
                     cleanUpdates.askingPrice = null;
                 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { HeaderSearchBar } from '../search/HeaderSearchBar';
@@ -21,10 +21,12 @@ import { ThemeToggle } from './ThemeToggle';
 import { CurrencyToggle } from './CurrencyToggle';
 import { Avatar, AvatarFallback, AvatarImage } from '@/src/components/ui/avatar';
 import { useAuthSession } from '@/src/providers/SessionProvider';
+import { useBinderStore } from '@/src/lib/store/binderStore';
 import { useWishlistStore } from '@/src/lib/store/wishlistStore';
+import { resolveBindersNavState } from '@/src/shared-types/binderView';
 import { signOutAndClearLocalData } from '@/src/lib/logoutCleanup';
 
-const NavLink = ({
+const NavLinkInner = ({
     href,
     label,
     onClick,
@@ -64,9 +66,83 @@ const NavLink = ({
     );
 };
 
+const NavLink = (props: {
+    href: string;
+    label: string;
+    onClick: () => void;
+    exact?: boolean;
+    badge?: number;
+    indented?: boolean;
+}) => (
+    <Suspense
+        fallback={
+            <Link
+                href={props.href}
+                className={`flex items-center justify-between rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground ${
+                    props.indented ? 'pl-4 text-base' : 'text-xl'
+                }`}
+                onClick={props.onClick}
+            >
+                <span>{props.label}</span>
+                {props.badge !== undefined && props.badge > 0 && (
+                    <span className='rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground'>
+                        {props.badge}
+                    </span>
+                )}
+            </Link>
+        }
+    >
+        <NavLinkInner {...props} />
+    </Suspense>
+);
+
+function BindersNavLinkInner({
+    onCloseMenu,
+    badge
+}: {
+    onCloseMenu: () => void;
+    badge?: number;
+}) {
+    const pathname = usePathname();
+    const binders = useBinderStore((s) => s.binders);
+    const lastOpenedBinderId = useBinderStore((s) => s.lastOpenedBinderId);
+    const setLastOpenedBinderId = useBinderStore((s) => s.setLastOpenedBinderId);
+
+    const { href, isInsideSpecificBinder } = resolveBindersNavState(
+        pathname,
+        binders,
+        lastOpenedBinderId
+    );
+    const isActive =
+        pathname === '/dashboard/binders' || pathname.startsWith('/dashboard/binders/');
+
+    return (
+        <Link
+            href={href}
+            className={`flex items-center justify-between rounded-md pl-4 text-base transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground ${
+                isActive ? 'font-semibold text-accent-foreground' : 'text-muted-foreground'
+            }`}
+            onClick={() => {
+                if (isInsideSpecificBinder) {
+                    setLastOpenedBinderId(null);
+                }
+                onCloseMenu();
+            }}
+        >
+            <span>Binders</span>
+            {badge !== undefined && badge > 0 && (
+                <span className='rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground'>
+                    {badge}
+                </span>
+            )}
+        </Link>
+    );
+}
+
 export function MobileNav() {
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const { data: session, isPending } = useAuthSession();
+    const binderCount = useBinderStore((s) => s.binders.length);
     const wishlistCount = useWishlistStore((s) => s.items.length);
     const isSignedIn = !isPending && Boolean(session?.user);
 
@@ -123,6 +199,27 @@ export function MobileNav() {
                                             indented
                                             onClick={() => setIsMenuOpen(false)}
                                         />
+                                        <Suspense
+                                            fallback={
+                                                <Link
+                                                    href='/dashboard/binders'
+                                                    className='flex items-center justify-between rounded-md pl-4 text-base text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground'
+                                                    onClick={() => setIsMenuOpen(false)}
+                                                >
+                                                    <span>Binders</span>
+                                                    {binderCount > 0 && (
+                                                        <span className='rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground'>
+                                                            {binderCount}
+                                                        </span>
+                                                    )}
+                                                </Link>
+                                            }
+                                        >
+                                            <BindersNavLinkInner
+                                                badge={binderCount}
+                                                onCloseMenu={() => setIsMenuOpen(false)}
+                                            />
+                                        </Suspense>
                                         <NavLink
                                             href='/dashboard/wishlist'
                                             label='Wishlist'

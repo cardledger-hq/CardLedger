@@ -65,6 +65,8 @@ export interface BinderCoverCrop {
     y: number;
     /** Zoom multiplier (1..4) */
     zoom: number;
+    /** Optional rotation/tilt angle in degrees (-180..180, default 0) */
+    rotate?: number;
 }
 
 export const RESERVED_BINDER_SLUGS = new Set([

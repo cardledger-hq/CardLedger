@@ -494,4 +494,198 @@ describe('binderRouter, wishlistRouter & collectionRouter integrity', () => {
             })
         ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     });
+
+    it('fulfills a chase slot with direct scalar fields (collectionEntryId + cardId: null) in one atomic UPDATE', async () => {
+        const { appRouter } = await import('@/src/server');
+        const caller = appRouter.createCaller({
+            prisma: mockPrisma as never,
+            user: authedUser,
+            headers: new Headers()
+        });
+
+        const now = Date.UTC(2026, 11, 27, 21, 0, 0);
+        mockPrisma.binderEntry.findFirst
+            .mockResolvedValueOnce({
+                id: 'chase_1',
+                binderId: 'binder_1',
+                slotIndex: 5,
+                collectionEntryId: null,
+                cardId: 'sv3-223',
+                desiredVariant: CardVariant.Holo,
+                desiredCondition: CardCondition.nearMint,
+                desiredGradingCompany: null,
+                desiredGrade: null,
+                note: 'Grail',
+                updatedAt: new Date(now - 5000)
+            })
+            .mockResolvedValueOnce(null); // no duplicate in binder
+        mockPrisma.collectionEntry.findFirst.mockResolvedValueOnce({ id: 'copy_owned_1' });
+        mockPrisma.binderEntry.update.mockResolvedValueOnce({
+            id: 'chase_1',
+            binderId: 'binder_1',
+            slotIndex: 5,
+            collectionEntryId: 'copy_owned_1',
+            cardId: null,
+            desiredVariant: null,
+            desiredCondition: null,
+            desiredGradingCompany: null,
+            desiredGrade: null,
+            note: 'Grail'
+        });
+
+        const res = await caller.binder.updateEntry({
+            entryId: 'chase_1',
+            fulfillWithCollectionEntryId: 'copy_owned_1',
+            clientTimestamp: now
+        });
+
+        expect(res.success).toBe(true);
+        expect(mockPrisma.binderEntry.update).toHaveBeenCalledWith({
+            where: { id: 'chase_1' },
+            data: {
+                collectionEntryId: 'copy_owned_1',
+                cardId: null,
+                desiredVariant: null,
+                desiredCondition: null,
+                desiredGradingCompany: null,
+                desiredGrade: null
+            }
+        });
+    });
+
+    it('replaces an occupied pocket in-place when addEntry receives replaceOccupant: true', async () => {
+        const { appRouter } = await import('@/src/server');
+        const caller = appRouter.createCaller({
+            prisma: mockPrisma as never,
+            user: authedUser,
+            headers: new Headers()
+        });
+
+        const now = Date.UTC(2026, 11, 27, 21, 5, 0);
+        mockPrisma.binderEntry.findFirst.mockResolvedValueOnce(null);
+        mockPrisma.binder.findFirst.mockResolvedValueOnce({ id: 'binder_1' });
+        mockPrisma.collectionEntry.findFirst.mockResolvedValueOnce({ id: 'copy_new' });
+        mockTx.binderEntry.findMany.mockResolvedValueOnce([
+            {
+                id: 'entry_old',
+                slotIndex: 3,
+                collectionEntryId: 'copy_old',
+                updatedAt: new Date(now - 5000)
+            }
+        ]);
+        mockTx.binderEntry.create.mockResolvedValueOnce({
+            id: 'entry_new',
+            binderId: 'binder_1',
+            slotIndex: 3,
+            collectionEntryId: 'copy_new',
+            cardId: null
+        });
+
+        const res = await caller.binder.addEntry({
+            id: 'entry_new',
+            binderId: 'binder_1',
+            slotIndex: 3,
+            collectionEntryId: 'copy_new',
+            replaceOccupant: true,
+            clientTimestamp: now
+        });
+
+        expect(res.needsPull).toBe(false);
+        expect(mockTx.binderEntry.update).toHaveBeenCalledWith({
+            where: { id: 'entry_old' },
+            data: { deletedAt: new Date(now) }
+        });
+        expect(mockTx.binderEntry.create).toHaveBeenCalledWith(
+            expect.objectContaining({
+                data: expect.objectContaining({
+                    id: 'entry_new',
+                    slotIndex: 3,
+                    collectionEntryId: 'copy_new'
+                })
+            })
+        );
+    });
+
+    it('always executes 3-step swap in moveEntry when swap is true, even if occupant updatedAt is slightly ahead of clientTimestamp', async () => {
+        const { appRouter } = await import('@/src/server');
+        const caller = appRouter.createCaller({
+            prisma: mockPrisma as never,
+            user: authedUser,
+            headers: new Headers()
+        });
+
+        const clientTs = Date.UTC(2026, 11, 27, 21, 10, 0);
+        mockPrisma.binderEntry.findFirst.mockResolvedValueOnce({
+            id: 'entry_a',
+            binderId: 'binder_1',
+            slotIndex: 0,
+            updatedAt: new Date(clientTs - 5000)
+        });
+        mockTx.binderEntry.findMany.mockResolvedValueOnce([
+            { id: 'entry_a', slotIndex: 0, updatedAt: new Date(clientTs - 5000) },
+            { id: 'entry_b', slotIndex: 2, updatedAt: new Date(clientTs + 2000) } // ahead due to clock skew
+        ]);
+
+        const res = await caller.binder.moveEntry({
+            entryId: 'entry_a',
+            targetSlotIndex: 2,
+            swap: true,
+            clientTimestamp: clientTs
+        });
+
+        expect(res).toEqual({ success: true, ignored: false, needsPull: false });
+        expect(mockTx.binderEntry.update).toHaveBeenNthCalledWith(1, {
+            where: { id: 'entry_a' },
+            data: { slotIndex: RESIZE_TEMP_SLOT_OFFSET }
+        });
+        expect(mockTx.binderEntry.update).toHaveBeenNthCalledWith(2, {
+            where: { id: 'entry_b' },
+            data: { slotIndex: 0 }
+        });
+        expect(mockTx.binderEntry.update).toHaveBeenNthCalledWith(3, {
+            where: { id: 'entry_a' },
+            data: { slotIndex: 2 }
+        });
+    });
+
+    it('persists coverCrop.rotate (-180..180) on createBinder', async () => {
+        const { appRouter } = await import('@/src/server');
+        const caller = appRouter.createCaller({
+            prisma: mockPrisma as never,
+            user: authedUser,
+            headers: new Headers()
+        });
+
+        mockPrisma.binder.findFirst.mockResolvedValueOnce(null);
+        mockPrisma.card.findUnique.mockResolvedValueOnce({ id: 'sv8pt5-161' });
+        mockPrisma.binder.findMany.mockResolvedValueOnce([]);
+        mockPrisma.binder.create.mockResolvedValueOnce({
+            id: 'binder_rot',
+            userId: 'user_1',
+            name: 'Rotated',
+            slug: 'rotated',
+            description: null,
+            visibility: BinderVisibility.PRIVATE,
+            cols: 4,
+            rows: 3,
+            hidePrices: false,
+            color: 'fire',
+            coverCardId: 'sv8pt5-161',
+            coverCrop: { x: 40, y: 60, zoom: 1.5, rotate: -90 },
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            deletedAt: null
+        });
+
+        const created = await caller.binder.createBinder({
+            id: 'binder_rot',
+            name: 'Rotated',
+            cols: 4,
+            rows: 3,
+            coverCardId: 'sv8pt5-161',
+            coverCrop: { x: 40, y: 60, zoom: 1.5, rotate: -90 }
+        });
+
+        expect(created.coverCrop).toEqual({ x: 40, y: 60, zoom: 1.5, rotate: -90 });
+    });
 });

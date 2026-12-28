@@ -10,7 +10,7 @@ import { Input } from '../ui/input';
 import { X } from 'lucide-react';
 
 interface HeaderSearchBarProps {
-    onSuggestionClick: () => void;
+    onSuggestionClick?: () => void;
     className?: string;
 }
 
@@ -45,7 +45,7 @@ export function HeaderSearchBar({ onSuggestionClick, className }: HeaderSearchBa
 
     const handleSubmit = (searchTerm: string, cardId?: string) => {
         setIsFocused(false);
-        onSuggestionClick();
+        onSuggestionClick?.();
         if (cardId) {
             setFilters({ search: '' });
             setInputValue('');

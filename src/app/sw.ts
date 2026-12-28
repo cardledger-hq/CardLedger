@@ -4,7 +4,7 @@
 
 import { defaultCache } from "@serwist/turbopack/worker";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
-import { NetworkFirst, NetworkOnly, Serwist } from "serwist";
+import { NetworkFirst, Serwist } from "serwist";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -41,6 +41,15 @@ const serwist = new Serwist({
       },
     ],
   },
+});
+
+// Never intercept SSE event streams (/stream) — NetworkFirst would timeout or throw no-response errors.
+self.addEventListener("fetch", (event) => {
+  const url = new URL(event.request.url);
+  const accept = event.request.headers.get("accept") ?? "";
+  if (url.pathname === "/stream" || accept.includes("text/event-stream")) {
+    event.stopImmediatePropagation();
+  }
 });
 
 serwist.addEventListeners();

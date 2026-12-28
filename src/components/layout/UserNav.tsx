@@ -9,9 +9,10 @@ import {
 } from '@/src/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/src/components/ui/avatar';
 import { Button } from '@/src/components/ui/button';
-import { Bookmark, LayoutGrid, LineChart, LogOut } from 'lucide-react';
+import { Bookmark, BookOpen, LayoutGrid, LineChart, LogOut } from 'lucide-react';
 import Link from 'next/link';
 import { useAuthSession } from '@/src/providers/SessionProvider';
+import { useBinderStore } from '@/src/lib/store/binderStore';
 import { useWishlistStore } from '@/src/lib/store/wishlistStore';
 import { signOutAndClearLocalData } from '@/src/lib/logoutCleanup';
 
@@ -25,6 +26,8 @@ interface UserNavProps {
 
 export function UserNav({ user: _serverUser }: UserNavProps) {
     const { data: sessionData } = useAuthSession();
+    const binderCount = useBinderStore((s) => s.binders.length);
+    const setLastOpenedBinderId = useBinderStore((s) => s.setLastOpenedBinderId);
     const wishlistCount = useWishlistStore((s) => s.items.length);
     const activeUser = sessionData?.user;
 
@@ -67,6 +70,24 @@ export function UserNav({ user: _serverUser }: UserNavProps) {
                     >
                         <LineChart className='mr-2 h-4 w-4' />
                         <span>Portfolio</span>
+                    </Link>
+                </DropdownMenuItem>
+
+                <DropdownMenuItem asChild>
+                    <Link
+                        href='/dashboard/binders'
+                        onClick={() => setLastOpenedBinderId(null)}
+                        className='flex w-full cursor-pointer items-center justify-between'
+                    >
+                        <span className='flex items-center'>
+                            <BookOpen className='mr-2 h-4 w-4' />
+                            <span>Binders</span>
+                        </span>
+                        {binderCount > 0 && (
+                            <span className='rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground'>
+                                {binderCount}
+                            </span>
+                        )}
                     </Link>
                 </DropdownMenuItem>
 

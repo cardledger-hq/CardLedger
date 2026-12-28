@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { MobileNav } from './MobileNav';
@@ -22,43 +22,40 @@ export const navItems = [
     { href: '/about', label: 'About' }
 ];
 
+function ActiveNavLink({ href, label }: { href: string; label: string }) {
+    const pathname = usePathname();
+    const basePath = href.split('?')[0];
+    const isActive =
+        basePath === '/' ? pathname === '/' : pathname.startsWith(basePath);
+
+    return (
+        <Link
+            href={href}
+            className={`text-base font-medium transition-colors hover:text-primary ${
+                isActive ? 'text-foreground' : 'text-muted-foreground'
+            }`}
+        >
+            {label}
+        </Link>
+    );
+}
+
+function HeaderSearchSlot() {
+    const pathname = usePathname();
+    const isCardsPage = pathname === '/cards';
+    const isSetPage = pathname.startsWith('/sets/');
+
+    if (isCardsPage || isSetPage) {
+        return null;
+    }
+
+    return <HeaderSearchBar />;
+}
+
 export function Header() {
     const { data: session } = useAuthSession();
     const user = session?.user;
-    const [isMenuOpen, setIsMenuOpen] = useState(false);
-    const pathname = usePathname();
-
     const isOffline = useIsOffline();
-    const isCardsPage = pathname === '/cards';
-    const isSetPage = pathname.startsWith('/sets/');
-    const showHeaderSearch = !isCardsPage && !isSetPage;
-
-    const NavLink = ({
-        href,
-        label,
-        isMobile = false
-    }: {
-        href: string;
-        label: string;
-        isMobile?: boolean;
-    }) => {
-        const basePath = href.split('?')[0];
-        const isActive = basePath === '/' 
-            ? pathname === '/' 
-            : pathname.startsWith(basePath);
-
-        return (
-            <Link
-                href={href}
-                onClick={() => isMobile && setIsMenuOpen(false)}
-                className={`text-base font-medium transition-colors hover:text-primary ${
-                    isActive ? 'text-foreground' : 'text-muted-foreground'
-                }`}
-            >
-                {label}
-            </Link>
-        );
-    };
 
     return (
         <header className='sticky top-0 z-50 w-full border-b border-border bg-card'>
@@ -75,7 +72,19 @@ export function Header() {
                     {/* Desktop navigation */}
                     <nav className='hidden items-center gap-6 text-sm font-medium md:flex'>
                         {navItems.map((item) => (
-                            <NavLink key={item.href} href={item.href} label={item.label} />
+                            <Suspense
+                                key={item.href}
+                                fallback={
+                                    <Link
+                                        href={item.href}
+                                        className='text-base font-medium text-muted-foreground transition-colors hover:text-primary'
+                                    >
+                                        {item.label}
+                                    </Link>
+                                }
+                            >
+                                <ActiveNavLink href={item.href} label={item.label} />
+                            </Suspense>
                         ))}
                     </nav>
                 </div>
@@ -83,9 +92,9 @@ export function Header() {
                 {/* Desktop actions group */}
                 <div className='flex items-center gap-4'>
                     <div className='hidden w-full max-w-sm items-center space-x-2 md:flex'>
-                        {showHeaderSearch && (
-                            <HeaderSearchBar onSuggestionClick={() => setIsMenuOpen(false)} />
-                        )}
+                        <Suspense fallback={<HeaderSearchBar />}>
+                            <HeaderSearchSlot />
+                        </Suspense>
                     </div>
 
                     <div className='hidden items-center gap-2 md:flex'>
