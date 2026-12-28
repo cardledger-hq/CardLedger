@@ -165,7 +165,7 @@ function ShowcaseSlotCell({
     if (!meta) {
         const showDropHighlight = isOver && isDraggingAny;
         return (
-            <div ref={setDropRef} data-testid={`showcase-slot-${slotIndex}`}>
+            <div ref={setDropRef} data-testid={`showcase-slot-${slotIndex}`} className='flex h-full'>
                 <ShowcaseTooltip
                     suppressed={isDraggingAny}
                     label={`Pin a card to slot ${slotIndex + 1}`}
@@ -173,17 +173,20 @@ function ShowcaseSlotCell({
                     <button
                         type='button'
                         onClick={() => onOpenPicker(slotIndex)}
-                        className={`flex aspect-[2.5/3.5] w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-3 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                        className={`relative flex h-full w-full flex-col items-center justify-center rounded-lg border border-dashed p-3 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                             showDropHighlight
                                 ? 'border-primary bg-primary/10 text-primary ring-2 ring-primary ring-offset-2 ring-offset-card'
                                 : 'border-border bg-muted/20 text-muted-foreground hover:border-primary hover:text-foreground'
                         }`}
                     >
-                        <Plus className='h-5 w-5' aria-hidden='true' />
-                        <span className='text-xs font-medium'>Slot {slotIndex + 1}</span>
-                        <span className='text-[11px]'>
-                            {showDropHighlight ? 'Drop to move here' : 'Pin card'}
-                        </span>
+                        <div aria-hidden='true' className='aspect-[2.5/3.5] w-full' />
+                        <div className='absolute inset-0 flex flex-col items-center justify-center gap-2 p-3'>
+                            <Plus className='h-5 w-5' aria-hidden='true' />
+                            <span className='text-xs font-medium'>Slot {slotIndex + 1}</span>
+                            <span className='text-[11px]'>
+                                {showDropHighlight ? 'Drop to move here' : 'Pin card'}
+                            </span>
+                        </div>
                     </button>
                 </ShowcaseTooltip>
             </div>

@@ -125,7 +125,7 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                                           onClick={() =>
                                                               openShowcaseModal(slotIndex)
                                                           }
-                                                          className='flex aspect-[2.5/3.5] flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border bg-muted/20 p-2 text-center text-muted-foreground transition-colors hover:border-primary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                                                          className='flex aspect-[2.5/3.5] w-full flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border bg-muted/20 p-2 text-center text-muted-foreground transition-colors hover:border-primary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
                                                       >
                                                           <Plus className='h-4 w-4' />
                                                           <span className='text-[11px] font-medium'>
@@ -150,6 +150,7 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                                       gradingCompany={card.gradingCompany}
                                                       grade={card.grade}
                                                       density='compact'
+                                                      variant='artwork-only'
                                                       sizes='200px'
                                                   />
                                               );
@@ -167,6 +168,7 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                               gradingCompany={card.gradingCompany}
                                               grade={card.grade}
                                               density='compact'
+                                              variant='artwork-only'
                                               sizes='200px'
                                           />
                                       ))}

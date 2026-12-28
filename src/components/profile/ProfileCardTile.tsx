@@ -29,6 +29,7 @@ export interface ProfileCardTileProps {
     gradingCompany?: GradingCompany | null;
     grade?: string | null;
     density?: 'compact' | 'comfortable';
+    variant?: 'default' | 'artwork-only';
     sizes?: string;
 }
 
@@ -64,6 +65,7 @@ export function ProfileCardTile({
     gradingCompany,
     grade,
     density = 'compact',
+    variant = 'default',
     sizes = '200px'
 }: ProfileCardTileProps) {
     const isGraded = condition === CardCondition.graded && Boolean(gradingCompany) && Boolean(grade);
@@ -71,6 +73,51 @@ export function ProfileCardTile({
     const hasFooter = footerLeft !== undefined || footerRight !== undefined;
     const showTradeBadge = tradeStatus !== TradeStatus.NONE;
     const showWishlistBadge = !showTradeBadge && wishlistIntent !== WishlistIntent.NONE;
+
+    if (variant === 'artwork-only') {
+        return (
+            <Link
+                href={`/cards/${encodeURIComponent(cardId)}`}
+                className='group relative block aspect-[2.5/3.5] w-full overflow-hidden rounded-lg border border-border bg-muted shadow-sm transition-colors hover:border-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+            >
+                <ResilientImage
+                    loader={r2ImageLoader}
+                    src={imageKey}
+                    alt={cardName}
+                    fill
+                    sizes={sizes}
+                    className='object-cover transition-transform duration-300 group-hover:scale-[1.02]'
+                />
+                {isGraded && (
+                    <span
+                        className={`absolute left-1 top-1 z-10 rounded border px-1 py-0.5 text-[9px] font-bold shadow-sm ${getGradePillClassName(gradingCompany!, grade!)}`}
+                    >
+                        {formatGradeBadge(gradingCompany!, grade!)}
+                    </span>
+                )}
+                {showTradeBadge && (
+                    <span
+                        className={`absolute right-1 top-1 z-10 rounded border px-1 py-0.5 text-[9px] font-bold backdrop-blur-sm ${getTradeStatusOverlayClasses(tradeStatus)}`}
+                    >
+                        {TRADE_STATUS_BADGE_LABELS[tradeStatus]}
+                    </span>
+                )}
+                {showWishlistBadge && (
+                    <span
+                        className={`absolute right-1 top-1 z-10 rounded border px-1 py-0.5 text-[9px] font-bold backdrop-blur-sm ${getWishlistIntentOverlayClasses(wishlistIntent)}`}
+                    >
+                        {WISHLIST_INTENT_SHORT_LABELS[wishlistIntent]}
+                    </span>
+                )}
+                <div className='pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/55 to-transparent px-2 pb-2 pt-6 text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100'>
+                    <p className='truncate text-[11px] font-semibold leading-tight'>{cardName}</p>
+                    {subtitle !== undefined && (
+                        <p className='truncate text-[10px] text-white/80'>{subtitle}</p>
+                    )}
+                </div>
+            </Link>
+        );
+    }
 
     return (
         <Link

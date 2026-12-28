@@ -349,6 +349,11 @@ describe('UserAvatar & Profile Subpage Components', () => {
             within(wishlistSection).getByRole('link', { name: /See all/i }).getAttribute('href')
         ).toBe('/u/misty/wishlist');
 
+        const showcaseSection = screen.getByLabelText(/Collector showcase/i);
+        const showcaseLink = within(showcaseSection).getByRole('link', { name: /Charizard ex/i });
+        expect(showcaseLink.className).toContain('aspect-[2.5/3.5]');
+        expect(showcaseLink.innerHTML).toContain('group-hover:opacity-100');
+
         // Right-rail card renders real SVG sparkline + Browse / View Portfolio links
         const breakdown = screen.getByLabelText(/Collection breakdown/i);
         expect(
@@ -628,6 +633,11 @@ describe('ShowcaseEditor (DnD, Tooltips, A11y & Dark-Mode Contrast)', () => {
                 <ShowcaseEditor />
             </TooltipProvider>
         );
+
+        // Empty slot stretches to match filled row height
+        const emptySlot3 = screen.getByTestId('showcase-slot-2');
+        expect(emptySlot3.className).toContain('h-full');
+        expect(within(emptySlot3).getByRole('button').className).toContain('h-full');
 
         // Accessible draggable card trigger mentions both replace and drag/reorder
         const slot1Trigger = screen.getByRole('button', {
