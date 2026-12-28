@@ -50,8 +50,7 @@ type SortPreset = 'added-desc' | 'price-desc' | 'price-asc' | 'targetDelta-asc' 
 const INTENT_FILTER_CHIPS: readonly { label: string; value: WishlistIntent | 'ALL' }[] = [
     { label: 'All', value: 'ALL' },
     { label: 'WTB', value: WishlistIntent.WANT_TO_BUY },
-    { label: 'WTT', value: WishlistIntent.WANT_TO_TRADE },
-    { label: 'Saved', value: WishlistIntent.NONE }
+    { label: 'WTT', value: WishlistIntent.WANT_TO_TRADE }
 ];
 
 function getIntentBadgeClasses(intent: WishlistIntent): string {
@@ -516,11 +515,17 @@ export function WishlistPageView() {
                                                 </div>
 
                                                 <div className='flex shrink-0 flex-wrap items-center gap-1.5'>
-                                                    <span
-                                                        className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${getIntentBadgeClasses(row.intent)}`}
-                                                    >
-                                                        {WISHLIST_INTENT_SHORT_LABELS[row.intent]}
-                                                    </span>
+                                                    {row.intent !== WishlistIntent.NONE && (
+                                                        <span
+                                                            className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${getIntentBadgeClasses(row.intent)}`}
+                                                        >
+                                                            {
+                                                                WISHLIST_INTENT_SHORT_LABELS[
+                                                                    row.intent
+                                                                ]
+                                                            }
+                                                        </span>
+                                                    )}
                                                     {row.isAtTarget && (
                                                         <span className='badge-trend-up inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums'>
                                                             At target

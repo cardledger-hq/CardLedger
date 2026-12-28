@@ -1,13 +1,12 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
     Award,
     Layers,
     ListCheck,
     ListPlus,
-    Loader2,
     Minus,
     Plus,
     SlidersHorizontal
@@ -21,6 +20,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger
 } from '@/src/components/ui/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 import {
     CardCondition,
     CardVariant,
@@ -66,8 +66,8 @@ export function CardDetailActions({
     const addWishlistItem = useWishlistStore((s) => s.addItem);
 
     const marketVariants = useMarketStore((s) => s.prices[cardId]);
+    const pendingDeletesRef = useRef<Set<string>>(new Set());
 
-    const [isBusy, setIsBusy] = useState(false);
     const [managerOpen, setManagerOpen] = useState(false);
     const [addModalState, setAddModalState] = useState<{
         open: boolean;
@@ -109,6 +109,7 @@ export function CardDetailActions({
     );
 
     const ownedCount = myEntries.length;
+    const minusOpensManager = shouldOpenMinusManager(myEntries);
 
     const requireAuth = (): boolean => {
         if (!session) {
@@ -121,114 +122,123 @@ export function CardDetailActions({
 
     const handleQuickAdd = async (variant: CardVariant) => {
         if (!requireAuth()) return;
-        setIsBusy(true);
+        const variantPrice =
+            resolveVariantRawPrice(variant, marketVariants, initialPrice) ?? 0;
+        toast.success(`Added ${VARIANT_DISPLAY_LABELS[variant]} to collection`);
         try {
-            const variantPrice =
-                resolveVariantRawPrice(variant, marketVariants, initialPrice) ?? 0;
             await addEntry({ cardId, variant, purchasePrice: variantPrice });
-            toast.success(`Added ${VARIANT_DISPLAY_LABELS[variant]} to collection`);
         } catch {
             // Store rolls back and displays error toast
-        } finally {
-            setIsBusy(false);
         }
     };
 
     const handleMinus = async () => {
         if (!requireAuth() || ownedCount === 0) return;
-        if (shouldOpenMinusManager(myEntries)) {
+        if (minusOpensManager) {
             setManagerOpen(true);
             return;
         }
-        setIsBusy(true);
+        const candidate = myEntries.find((e) => !pendingDeletesRef.current.has(e.id));
+        if (!candidate) return;
+
+        pendingDeletesRef.current.add(candidate.id);
+        toast.success('Removed from collection');
         try {
-            await removeEntry(myEntries[0].id);
-            toast.success('Removed from collection');
+            await removeEntry(candidate.id);
         } catch {
             // Store rolls back and displays error toast
         } finally {
-            setIsBusy(false);
+            pendingDeletesRef.current.delete(candidate.id);
         }
     };
 
     const handleQuickWishlist = async (intent: WishlistIntent) => {
         if (!requireAuth()) return;
-        setIsBusy(true);
-        try {
-            const created = await addWishlistItem({ cardId, intent });
-            if (created) {
-                const label =
-                    intent === WishlistIntent.WANT_TO_BUY
-                        ? 'Added to wishlist (WTB)'
-                        : intent === WishlistIntent.WANT_TO_TRADE
-                          ? 'Added to wishlist (WTT)'
-                          : 'Added to wishlist';
-                toast.success(label);
-            }
-        } finally {
-            setIsBusy(false);
+        const created = await addWishlistItem({ cardId, intent });
+        if (created) {
+            const label =
+                intent === WishlistIntent.WANT_TO_BUY
+                    ? 'Added to wishlist (WTB)'
+                    : intent === WishlistIntent.WANT_TO_TRADE
+                      ? 'Added to wishlist (WTT)'
+                      : 'Added to wishlist';
+            toast.success(label);
         }
     };
 
     return (
         <>
-            <div className='flex flex-col gap-2 rounded-xl border border-border bg-card p-3 shadow-sm'>
+            <div className='flex flex-col gap-1.5 rounded-xl border border-border bg-card p-2 shadow-sm'>
                 <div className='flex items-center gap-2'>
                     {/* Owned Collection Counter */}
                     <div className='flex flex-1 items-center justify-between rounded-lg border border-border bg-background px-1 py-0.5'>
-                        <Button
-                            type='button'
-                            variant='ghost'
-                            size='icon'
-                            disabled={ownedCount === 0 || isBusy}
-                            onClick={() => void handleMinus()}
-                            aria-label={`Remove ${cardName} from collection`}
-                            className='h-8 w-8'
-                        >
-                            <Minus className='h-4 w-4' />
-                        </Button>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                    type='button'
+                                    variant='ghost'
+                                    size='icon'
+                                    disabled={ownedCount === 0}
+                                    onClick={() => void handleMinus()}
+                                    aria-label={`Remove ${cardName} from collection`}
+                                    className='h-7 w-7'
+                                >
+                                    <Minus className='h-3.5 w-3.5' />
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent side='top' className='px-2 py-1 text-xs'>
+                                {minusOpensManager ? 'Manage copies' : 'Remove from collection'}
+                            </TooltipContent>
+                        </Tooltip>
 
-                        <button
-                            type='button'
-                            onClick={() => {
-                                if (!requireAuth()) return;
-                                if (ownedCount > 0) {
-                                    setManagerOpen(true);
-                                } else {
-                                    setAddModalState({
-                                        open: true,
-                                        condition: CardCondition.nearMint
-                                    });
-                                }
-                            }}
-                            className='flex items-center gap-1.5 px-2 text-sm font-semibold tabular-nums hover:underline'
-                        >
-                            {isBusy ? (
-                                <Loader2 className='h-3.5 w-3.5 animate-spin' />
-                            ) : (
-                                <>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <button
+                                    type='button'
+                                    onClick={() => {
+                                        if (!requireAuth()) return;
+                                        if (ownedCount > 0) {
+                                            setManagerOpen(true);
+                                        } else {
+                                            setAddModalState({
+                                                open: true,
+                                                condition: CardCondition.nearMint
+                                            });
+                                        }
+                                    }}
+                                    className='flex items-center gap-1.5 px-2 text-sm font-semibold tabular-nums hover:underline'
+                                >
                                     <span>{ownedCount}</span>
                                     <span className='text-xs font-normal text-muted-foreground'>
                                         owned
                                     </span>
-                                </>
-                            )}
-                        </button>
+                                </button>
+                            </TooltipTrigger>
+                            <TooltipContent side='top' className='px-2 py-1 text-xs'>
+                                {ownedCount > 0 ? 'Manage collection copies' : 'Add with options'}
+                            </TooltipContent>
+                        </Tooltip>
 
                         {isMultiVariant ? (
                             <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button
-                                        type='button'
-                                        variant='ghost'
-                                        size='icon'
-                                        disabled={isBusy}
-                                        aria-label={`Add ${cardName} variant`}
-                                        className='h-8 w-8'
-                                    >
-                                        <Plus className='h-4 w-4' />
-                                    </Button>
-                                </DropdownMenuTrigger>
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button
+                                                type='button'
+                                                variant='ghost'
+                                                size='icon'
+                                                aria-label={`Add ${cardName} variant`}
+                                                className='h-7 w-7'
+                                            >
+                                                <Plus className='h-3.5 w-3.5' />
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                    </TooltipTrigger>
+                                    <TooltipContent side='top' className='px-2 py-1 text-xs'>
+                                        Add variant to collection
+                                    </TooltipContent>
+                                </Tooltip>
                                 <DropdownMenuContent align='end' className='w-56'>
                                     {availableVariants.map((v) => {
                                         const count = variantCounts[v] ?? 0;
@@ -282,44 +292,61 @@ export function CardDetailActions({
                                 </DropdownMenuContent>
                             </DropdownMenu>
                         ) : (
-                            <Button
-                                type='button'
-                                variant='ghost'
-                                size='icon'
-                                disabled={isBusy}
-                                onClick={() => void handleQuickAdd(availableVariants[0])}
-                                aria-label={`Add ${cardName} to collection`}
-                                className='h-8 w-8'
-                            >
-                                <Plus className='h-4 w-4' />
-                            </Button>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Button
+                                        type='button'
+                                        variant='ghost'
+                                        size='icon'
+                                        onClick={() => void handleQuickAdd(availableVariants[0])}
+                                        aria-label={`Add ${cardName} to collection`}
+                                        className='h-7 w-7'
+                                    >
+                                        <Plus className='h-3.5 w-3.5' />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent side='top' className='px-2 py-1 text-xs'>
+                                    Add to collection
+                                </TooltipContent>
+                            </Tooltip>
                         )}
                     </div>
 
                     {/* Lists / Wishlist Trigger */}
                     <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button
-                                type='button'
-                                variant={myWishlistCount > 0 ? 'default' : 'outline'}
-                                className='h-9 gap-1.5 px-3'
-                                aria-label={`Wishlist and lists for ${cardName}`}
-                            >
-                                {myWishlistCount > 0 ? (
-                                    <>
-                                        <ListCheck className='h-4 w-4' />
-                                        <span className='text-xs font-semibold tabular-nums'>
-                                            Wishlist ({myWishlistCount})
-                                        </span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <ListPlus className='h-4 w-4' />
-                                        <span className='text-xs font-semibold'>Wishlist</span>
-                                    </>
-                                )}
-                            </Button>
-                        </DropdownMenuTrigger>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <DropdownMenuTrigger asChild>
+                                    <Button
+                                        type='button'
+                                        variant={myWishlistCount > 0 ? 'default' : 'outline'}
+                                        className='h-8 gap-1.5 px-2.5'
+                                        aria-label={`Wishlist and lists for ${cardName}`}
+                                    >
+                                        {myWishlistCount > 0 ? (
+                                            <>
+                                                <ListCheck className='h-3.5 w-3.5' />
+                                                <span className='text-xs font-semibold tabular-nums'>
+                                                    Wishlist ({myWishlistCount})
+                                                </span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <ListPlus className='h-3.5 w-3.5' />
+                                                <span className='text-xs font-semibold'>
+                                                    Wishlist
+                                                </span>
+                                            </>
+                                        )}
+                                    </Button>
+                                </DropdownMenuTrigger>
+                            </TooltipTrigger>
+                            <TooltipContent side='top' className='px-2 py-1 text-xs'>
+                                {myWishlistCount > 0
+                                    ? 'Manage wishlist entries'
+                                    : 'Add to wishlist or set WTB / WTT'}
+                            </TooltipContent>
+                        </Tooltip>
                         <DropdownMenuContent align='end' className='w-56'>
                             <DropdownMenuLabel className='text-xs font-medium text-muted-foreground'>
                                 Wishlist
@@ -375,7 +402,7 @@ export function CardDetailActions({
                 </div>
 
                 {/* Secondary quick actions row */}
-                <div className='flex items-center justify-between gap-2 text-xs'>
+                <div className='flex items-center justify-between gap-2 px-1 text-xs'>
                     <button
                         type='button'
                         onClick={() => {

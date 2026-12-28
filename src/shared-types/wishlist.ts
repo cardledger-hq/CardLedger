@@ -30,14 +30,14 @@ export const VARIANT_SHORT_LABELS: Record<CardVariant, string> = {
 };
 
 export const WISHLIST_INTENT_LABELS: Record<WishlistIntent, string> = {
-    [WishlistIntent.NONE]: 'Saved',
+    [WishlistIntent.NONE]: 'General',
     [WishlistIntent.WANT_TO_BUY]: 'Want to Buy',
     [WishlistIntent.WANT_TO_TRADE]: 'Want to Trade',
     [WishlistIntent.WTB_OR_WTT]: 'WTB / WTT'
 };
 
 export const WISHLIST_INTENT_SHORT_LABELS: Record<WishlistIntent, string> = {
-    [WishlistIntent.NONE]: 'Saved',
+    [WishlistIntent.NONE]: 'General',
     [WishlistIntent.WANT_TO_BUY]: 'WTB',
     [WishlistIntent.WANT_TO_TRADE]: 'WTT',
     [WishlistIntent.WTB_OR_WTT]: 'WTB / WTT'

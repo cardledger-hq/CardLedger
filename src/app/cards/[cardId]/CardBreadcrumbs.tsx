@@ -4,7 +4,7 @@ import { DenormalizedCard } from '@/src/shared-types/card-index';
 
 export function CardBreadcrumbs({ card }: { card: DenormalizedCard }) {
     return (
-        <nav className='mb-6 flex items-center space-x-2 text-sm text-muted-foreground'>
+        <nav className='mb-3 flex items-center space-x-2 text-sm text-muted-foreground'>
             <Link href='/sets' className='hover:underline'>
                 Sets
             </Link>

@@ -134,28 +134,51 @@ describe('CardActionFooter (Smart Hybrid Collection + Lists)', () => {
         mockAddWishlistItem.mockResolvedValue({ id: 'w_1' });
     });
 
-    it('performs instant 1-tap add on single-variant cards without opening a dropdown', async () => {
-        render(
-            <CardActionFooter
-                cardId='sir-1'
-                cardName='Umbreon ex'
-                price={45}
-                variants={makePrices({ tcgHolo: 45 })}
-                capabilities={{ hasNormal: false, hasHolo: true, hasReverse: false, hasFirstEdition: false }}
-            />
+    it('performs instant 1-tap add on single-variant cards without opening a dropdown or showing a spinner', async () => {
+        // Keep the network promise pending to confirm optimistic UI never blocks or flashes a spinner
+        let resolveAdd!: () => void;
+        mockAddEntry.mockImplementationOnce(
+            () =>
+                new Promise<void>((resolve) => {
+                    resolveAdd = resolve;
+                })
         );
 
-        fireEvent.click(screen.getByRole('button', { name: /Add Umbreon ex to collection/i }));
+        render(
+            <TooltipProvider>
+                <CardActionFooter
+                    cardId='sir-1'
+                    cardName='Umbreon ex'
+                    price={45}
+                    variants={makePrices({ tcgHolo: 45 })}
+                    capabilities={{
+                        hasNormal: false,
+                        hasHolo: true,
+                        hasReverse: false,
+                        hasFirstEdition: false
+                    }}
+                />
+            </TooltipProvider>
+        );
 
-        await waitFor(() => {
-            expect(mockAddEntry).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    cardId: 'sir-1',
-                    variant: CardVariant.Holo,
-                    purchasePrice: 45
-                })
-            );
-        });
+        const addBtn = screen.getByRole('button', { name: /Add Umbreon ex to collection/i });
+        fireEvent.click(addBtn);
+
+        expect(mockAddEntry).toHaveBeenCalledWith(
+            expect.objectContaining({
+                cardId: 'sir-1',
+                variant: CardVariant.Holo,
+                purchasePrice: 45
+            })
+        );
+        // Count text stays visible (no spinner) and add button remains interactive
+        expect(screen.getByRole('button', { name: /0 copies of Umbreon ex/i }).textContent).toBe(
+            '0'
+        );
+        expect((addBtn as HTMLButtonElement).disabled).toBe(false);
+
+        resolveAdd();
+        await waitFor(() => expect(mockAddEntry).toHaveBeenCalledTimes(1));
     });
 
     it('opens variant dropdown on multi-variant cards and adds selected variant with its price', async () => {
@@ -171,13 +194,20 @@ describe('CardActionFooter (Smart Hybrid Collection + Lists)', () => {
         ];
 
         render(
-            <CardActionFooter
-                cardId='multi-1'
-                cardName='Surskit'
-                price={0.14}
-                variants={makePrices({ tcgNormal: 0.14, tcgReverse: 0.45 })}
-                capabilities={{ hasNormal: true, hasHolo: false, hasReverse: true, hasFirstEdition: false }}
-            />
+            <TooltipProvider>
+                <CardActionFooter
+                    cardId='multi-1'
+                    cardName='Surskit'
+                    price={0.14}
+                    variants={makePrices({ tcgNormal: 0.14, tcgReverse: 0.45 })}
+                    capabilities={{
+                        hasNormal: true,
+                        hasHolo: false,
+                        hasReverse: true,
+                        hasFirstEdition: false
+                    }}
+                />
+            </TooltipProvider>
         );
 
         // Radix DropdownMenuTrigger opens on pointerDown / click
@@ -213,13 +243,20 @@ describe('CardActionFooter (Smart Hybrid Collection + Lists)', () => {
         ];
 
         const { unmount } = render(
-            <CardActionFooter
-                cardId='multi-1'
-                cardName='Surskit'
-                price={0.14}
-                variants={makePrices({ tcgNormal: 0.14, tcgReverse: 0.45 })}
-                capabilities={{ hasNormal: true, hasHolo: false, hasReverse: true, hasFirstEdition: false }}
-            />
+            <TooltipProvider>
+                <CardActionFooter
+                    cardId='multi-1'
+                    cardName='Surskit'
+                    price={0.14}
+                    variants={makePrices({ tcgNormal: 0.14, tcgReverse: 0.45 })}
+                    capabilities={{
+                        hasNormal: true,
+                        hasHolo: false,
+                        hasReverse: true,
+                        hasFirstEdition: false
+                    }}
+                />
+            </TooltipProvider>
         );
 
         fireEvent.click(screen.getByRole('button', { name: /Remove Surskit from collection/i }));
@@ -257,7 +294,12 @@ describe('CardActionFooter (Smart Hybrid Collection + Lists)', () => {
                     cardName='Surskit'
                     price={0.14}
                     variants={makePrices({ tcgNormal: 0.14, tcgReverse: 0.45 })}
-                    capabilities={{ hasNormal: true, hasHolo: false, hasReverse: true, hasFirstEdition: false }}
+                    capabilities={{
+                        hasNormal: true,
+                        hasHolo: false,
+                        hasReverse: true,
+                        hasFirstEdition: false
+                    }}
                 />
             </TooltipProvider>
         );
@@ -270,13 +312,20 @@ describe('CardActionFooter (Smart Hybrid Collection + Lists)', () => {
 
     it('adds a Want to Buy wishlist item cleanly via the ListPlus menu', async () => {
         render(
-            <CardActionFooter
-                cardId='sir-1'
-                cardName='Umbreon ex'
-                price={45}
-                variants={makePrices({ tcgHolo: 45 })}
-                capabilities={{ hasNormal: false, hasHolo: true, hasReverse: false, hasFirstEdition: false }}
-            />
+            <TooltipProvider>
+                <CardActionFooter
+                    cardId='sir-1'
+                    cardName='Umbreon ex'
+                    price={45}
+                    variants={makePrices({ tcgHolo: 45 })}
+                    capabilities={{
+                        hasNormal: false,
+                        hasHolo: true,
+                        hasReverse: false,
+                        hasFirstEdition: false
+                    }}
+                />
+            </TooltipProvider>
         );
 
         const listBtn = screen.getByRole('button', { name: /Wishlist and lists for Umbreon ex/i });

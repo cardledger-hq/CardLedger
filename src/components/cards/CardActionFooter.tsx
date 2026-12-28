@@ -8,7 +8,6 @@ import {
     Layers,
     ListCheck,
     ListPlus,
-    Loader2,
     Minus,
     MoreVertical,
     Plus,
@@ -23,6 +22,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger
 } from '@/src/components/ui/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 import {
     CardCondition,
     CardVariant,
@@ -71,7 +71,6 @@ export function CardActionFooter({
     const wishlistItems = useWishlistStore((s) => s.items);
     const addWishlistItem = useWishlistStore((s) => s.addItem);
 
-    const [isBusy, setIsBusy] = useState(false);
     const pendingDeletesRef = useRef<Set<string>>(new Set());
 
     // Lazy modal states (only mounted when open to keep 21k virtualized grid at 60fps)
@@ -113,6 +112,7 @@ export function CardActionFooter({
     );
 
     const ownedCount = myEntries.length;
+    const minusOpensManager = shouldOpenMinusManager(myEntries);
 
     const requireAuth = (): boolean => {
         if (!session) {
@@ -125,19 +125,16 @@ export function CardActionFooter({
 
     const handleQuickAddVariant = async (variant: CardVariant) => {
         if (!requireAuth()) return;
-        setIsBusy(true);
+        const variantPrice = resolveVariantRawPrice(variant, variants, price) ?? 0;
+        toast.success(`Added ${VARIANT_DISPLAY_LABELS[variant]} to collection`);
         try {
-            const variantPrice = resolveVariantRawPrice(variant, variants, price) ?? 0;
             await addEntry({
                 cardId,
                 variant,
                 purchasePrice: variantPrice
             });
-            toast.success(`Added ${VARIANT_DISPLAY_LABELS[variant]} to collection`);
         } catch {
             // Store rolls back and toasts error
-        } finally {
-            setIsBusy(false);
         }
     };
 
@@ -145,7 +142,7 @@ export function CardActionFooter({
         if (!requireAuth() || ownedCount === 0) return;
 
         // Multiple variants or any graded slab -> open CollectionManagerModal for safe removal
-        if (shouldOpenMinusManager(myEntries)) {
+        if (minusOpensManager) {
             setManagerOpen(true);
             return;
         }
@@ -154,34 +151,27 @@ export function CardActionFooter({
         if (!candidate) return;
 
         pendingDeletesRef.current.add(candidate.id);
-        setIsBusy(true);
+        toast.success('Removed from collection');
         try {
             await removeEntry(candidate.id);
-            toast.success('Removed from collection');
         } catch {
             // Store handles rollback
         } finally {
             pendingDeletesRef.current.delete(candidate.id);
-            setIsBusy(false);
         }
     };
 
     const handleQuickWishlist = async (intent: WishlistIntent) => {
         if (!requireAuth()) return;
-        setIsBusy(true);
-        try {
-            const created = await addWishlistItem({ cardId, intent });
-            if (created) {
-                const label =
-                    intent === WishlistIntent.WANT_TO_BUY
-                        ? 'Added to wishlist (WTB)'
-                        : intent === WishlistIntent.WANT_TO_TRADE
-                          ? 'Added to wishlist (WTT)'
-                          : 'Added to wishlist';
-                toast.success(label);
-            }
-        } finally {
-            setIsBusy(false);
+        const created = await addWishlistItem({ cardId, intent });
+        if (created) {
+            const label =
+                intent === WishlistIntent.WANT_TO_BUY
+                    ? 'Added to wishlist (WTB)'
+                    : intent === WishlistIntent.WANT_TO_TRADE
+                      ? 'Added to wishlist (WTT)'
+                      : 'Added to wishlist';
+            toast.success(label);
         }
     };
 
@@ -209,28 +199,39 @@ export function CardActionFooter({
                     )}
 
                     <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button
-                                type='button'
-                                variant='ghost'
-                                size='sm'
-                                aria-label={`Wishlist and lists for ${cardName}`}
-                                className={`h-6 gap-1 rounded-md px-1.5 text-xs ${
-                                    myWishlistCount > 0
-                                        ? 'bg-primary/10 font-semibold text-primary hover:bg-primary/15'
-                                        : 'text-muted-foreground hover:text-foreground'
-                                }`}
-                            >
-                                {myWishlistCount > 0 ? (
-                                    <>
-                                        <ListCheck className='h-3.5 w-3.5' />
-                                        <span className='tabular-nums'>{myWishlistCount}</span>
-                                    </>
-                                ) : (
-                                    <ListPlus className='h-3.5 w-3.5' />
-                                )}
-                            </Button>
-                        </DropdownMenuTrigger>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <DropdownMenuTrigger asChild>
+                                    <Button
+                                        type='button'
+                                        variant='ghost'
+                                        size='sm'
+                                        aria-label={`Wishlist and lists for ${cardName}`}
+                                        className={`h-6 gap-1 rounded-md px-1.5 text-xs ${
+                                            myWishlistCount > 0
+                                                ? 'bg-primary/10 font-semibold text-primary hover:bg-primary/15'
+                                                : 'text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        {myWishlistCount > 0 ? (
+                                            <>
+                                                <ListCheck className='h-3.5 w-3.5' />
+                                                <span className='tabular-nums'>
+                                                    {myWishlistCount}
+                                                </span>
+                                            </>
+                                        ) : (
+                                            <ListPlus className='h-3.5 w-3.5' />
+                                        )}
+                                    </Button>
+                                </DropdownMenuTrigger>
+                            </TooltipTrigger>
+                            <TooltipContent side='top' className='px-2 py-1 text-xs'>
+                                {myWishlistCount > 0
+                                    ? `Wishlist (${myWishlistCount})`
+                                    : 'Add to wishlist'}
+                            </TooltipContent>
+                        </Tooltip>
                         <DropdownMenuContent align='end' className='w-52'>
                             <DropdownMenuLabel className='text-xs font-medium text-muted-foreground'>
                                 Wishlist
@@ -288,44 +289,77 @@ export function CardActionFooter({
                 {/* Row 2: Collection Counter (- N +) + Overflow (⋮) */}
                 <div className='flex items-center justify-between border-t border-border/60 px-1.5 py-1'>
                     <div className='flex items-center gap-0.5'>
-                        <Button
-                            type='button'
-                            variant='ghost'
-                            size='icon'
-                            disabled={ownedCount === 0 || isBusy}
-                            onClick={() => void handleMinusClick()}
-                            aria-label={`Remove ${cardName} from collection`}
-                            className='h-7 w-7 text-muted-foreground hover:text-foreground disabled:opacity-30'
-                        >
-                            <Minus className='h-3.5 w-3.5' />
-                        </Button>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                    type='button'
+                                    variant='ghost'
+                                    size='icon'
+                                    disabled={ownedCount === 0}
+                                    onClick={() => void handleMinusClick()}
+                                    aria-label={`Remove ${cardName} from collection`}
+                                    className='h-7 w-7 text-muted-foreground hover:text-foreground disabled:opacity-30'
+                                >
+                                    <Minus className='h-3.5 w-3.5' />
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent side='top' className='px-2 py-1 text-xs'>
+                                {minusOpensManager ? 'Manage copies' : 'Remove from collection'}
+                            </TooltipContent>
+                        </Tooltip>
 
-                        <span
-                            className={`min-w-[22px] text-center text-xs font-semibold tabular-nums ${
-                                ownedCount > 0 ? 'text-foreground' : 'text-muted-foreground'
-                            }`}
-                        >
-                            {isBusy ? (
-                                <Loader2 className='mx-auto h-3 w-3 animate-spin' />
-                            ) : (
-                                ownedCount
-                            )}
-                        </span>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <button
+                                    type='button'
+                                    onClick={() => {
+                                        if (!requireAuth()) return;
+                                        if (ownedCount > 0) {
+                                            setManagerOpen(true);
+                                        } else {
+                                            setAddModalState({
+                                                open: true,
+                                                condition: CardCondition.nearMint
+                                            });
+                                        }
+                                    }}
+                                    aria-label={`${ownedCount} copies of ${cardName} in collection`}
+                                    className={`min-w-[22px] rounded px-1 py-0.5 text-center text-xs font-semibold tabular-nums transition-colors hover:bg-accent ${
+                                        ownedCount > 0
+                                            ? 'text-foreground'
+                                            : 'text-muted-foreground'
+                                    }`}
+                                >
+                                    {ownedCount}
+                                </button>
+                            </TooltipTrigger>
+                            <TooltipContent side='top' className='px-2 py-1 text-xs'>
+                                {ownedCount > 0
+                                    ? `Manage collection (${ownedCount})`
+                                    : 'Add to collection with options'}
+                            </TooltipContent>
+                        </Tooltip>
 
                         {isMultiVariant ? (
                             <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button
-                                        type='button'
-                                        variant='ghost'
-                                        size='icon'
-                                        disabled={isBusy}
-                                        aria-label={`Add ${cardName} variant`}
-                                        className='h-7 w-7 text-muted-foreground hover:text-foreground'
-                                    >
-                                        <Plus className='h-3.5 w-3.5' />
-                                    </Button>
-                                </DropdownMenuTrigger>
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button
+                                                type='button'
+                                                variant='ghost'
+                                                size='icon'
+                                                aria-label={`Add ${cardName} variant`}
+                                                className='h-7 w-7 text-muted-foreground hover:text-foreground'
+                                            >
+                                                <Plus className='h-3.5 w-3.5' />
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                    </TooltipTrigger>
+                                    <TooltipContent side='top' className='px-2 py-1 text-xs'>
+                                        Add variant to collection
+                                    </TooltipContent>
+                                </Tooltip>
                                 <DropdownMenuContent align='start' className='w-52'>
                                     {availableVariants.map((v) => {
                                         const count = variantCounts[v] ?? 0;
@@ -379,32 +413,47 @@ export function CardActionFooter({
                                 </DropdownMenuContent>
                             </DropdownMenu>
                         ) : (
-                            <Button
-                                type='button'
-                                variant='ghost'
-                                size='icon'
-                                disabled={isBusy}
-                                onClick={() => void handleQuickAddVariant(availableVariants[0])}
-                                aria-label={`Add ${cardName} to collection`}
-                                className='h-7 w-7 text-muted-foreground hover:text-foreground'
-                            >
-                                <Plus className='h-3.5 w-3.5' />
-                            </Button>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Button
+                                        type='button'
+                                        variant='ghost'
+                                        size='icon'
+                                        onClick={() =>
+                                            void handleQuickAddVariant(availableVariants[0])
+                                        }
+                                        aria-label={`Add ${cardName} to collection`}
+                                        className='h-7 w-7 text-muted-foreground hover:text-foreground'
+                                    >
+                                        <Plus className='h-3.5 w-3.5' />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent side='top' className='px-2 py-1 text-xs'>
+                                    Add to collection
+                                </TooltipContent>
+                            </Tooltip>
                         )}
                     </div>
 
                     <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button
-                                type='button'
-                                variant='ghost'
-                                size='icon'
-                                aria-label={`More actions for ${cardName}`}
-                                className='h-7 w-7 text-muted-foreground hover:text-foreground'
-                            >
-                                <MoreVertical className='h-3.5 w-3.5' />
-                            </Button>
-                        </DropdownMenuTrigger>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <DropdownMenuTrigger asChild>
+                                    <Button
+                                        type='button'
+                                        variant='ghost'
+                                        size='icon'
+                                        aria-label={`More actions for ${cardName}`}
+                                        className='h-7 w-7 text-muted-foreground hover:text-foreground'
+                                    >
+                                        <MoreVertical className='h-3.5 w-3.5' />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                            </TooltipTrigger>
+                            <TooltipContent side='top' className='px-2 py-1 text-xs'>
+                                More options
+                            </TooltipContent>
+                        </Tooltip>
                         <DropdownMenuContent align='end' className='w-52'>
                             {ownedCount > 0 && (
                                 <DropdownMenuItem

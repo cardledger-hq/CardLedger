@@ -94,7 +94,7 @@ export default async function SingleCardPage({ params }: { params: Promise<{ car
     ];
 
     return (
-        <main className='container mx-auto max-w-6xl p-4 sm:p-6 lg:p-8'>
+        <main className='container mx-auto max-w-6xl px-4 pb-8 pt-4 sm:px-6 lg:px-8'>
             <script
                 type='application/ld+json'
                 dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd(crumbs)) }}
@@ -105,10 +105,10 @@ export default async function SingleCardPage({ params }: { params: Promise<{ car
             />
             <CardBreadcrumbs card={card} />
 
-            <div className='grid grid-cols-1 gap-8 md:grid-cols-3 lg:gap-12'>
+            <div className='grid grid-cols-1 gap-6 md:grid-cols-3 lg:gap-10'>
                 {/* --- LEFT COLUMN: Sticky on Desktop --- */}
                 <div className='md:col-span-1'>
-                    <div className='flex flex-col gap-4 md:sticky md:top-20'>
+                    <div className='flex flex-col gap-3 md:sticky md:top-16 md:mx-auto md:max-w-[296px]'>
                         <CardImageDisplay img={imagePath} name={card.n} id={cardId} />
 
                         {/* Collection & Wishlist Action Bar — visible on both mobile and desktop */}
@@ -125,7 +125,7 @@ export default async function SingleCardPage({ params }: { params: Promise<{ car
                         />
 
                         {/* Desktop-only PriceHero */}
-                        <div className='hidden px-2 md:block'>
+                        <div className='hidden px-1 md:block'>
                             <PriceHero
                                 cardId={cardId}
                                 initialPrice={card.price}
