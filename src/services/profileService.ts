@@ -186,6 +186,7 @@ export interface PublicPortfolioHolding {
     cardId: string;
     cardName: string;
     cardNumber: string;
+    setId: string;
     setName: string;
     imageKey: string;
     variant: CardVariant;
@@ -205,6 +206,8 @@ export interface PublicPortfolioData {
     showCostBasis: boolean;
     totalMarketValue: number;
     totalCards: number;
+    uniqueSetCount: number;
+    rawCount: number;
     gradedCount: number;
     unpricedGradedCount: number;
     totalCostBasis?: number;
@@ -322,7 +325,7 @@ const PUBLIC_CARD_SELECT = {
     number: true,
     imageKey: true,
     set: {
-        select: { name: true }
+        select: { id: true, name: true }
     },
     marketStats: {
         select: {
@@ -782,8 +785,10 @@ async function buildProfilePayload(
     if (showPortfolio) {
         let totalMarketValue = 0;
         let totalCostBasis = 0;
+        let rawCount = 0;
         let gradedCount = 0;
         let unpricedGradedCount = 0;
+        const uniqueSetIds = new Set<string>();
 
         const holdings: PublicPortfolioHolding[] = portfolioHoldingsRaw.map((entry) => {
             const marketValue = resolveEntryMarketValue(
@@ -795,8 +800,13 @@ async function buildProfilePayload(
                 mapMarketStats(entry.card.marketStats)
             );
 
+            const setId = entry.card.set.id ?? entry.card.set.name;
+            uniqueSetIds.add(setId);
+
             if (entry.condition === CardCondition.graded) {
                 gradedCount += 1;
+            } else {
+                rawCount += 1;
             }
             if (marketValue === null && entry.condition === CardCondition.graded) {
                 unpricedGradedCount += 1;
@@ -809,6 +819,7 @@ async function buildProfilePayload(
                 cardId: entry.cardId,
                 cardName: entry.card.name,
                 cardNumber: entry.card.number,
+                setId,
                 setName: entry.card.set.name,
                 imageKey: entry.card.imageKey ?? `cards/${entry.cardId}`,
                 variant: entry.variant,
@@ -846,6 +857,8 @@ async function buildProfilePayload(
             showCostBasis: includeCostBasis,
             totalMarketValue: Number(totalMarketValue.toFixed(2)),
             totalCards: holdings.length,
+            uniqueSetCount: uniqueSetIds.size,
+            rawCount,
             gradedCount,
             unpricedGradedCount,
             ...(includeCostBasis

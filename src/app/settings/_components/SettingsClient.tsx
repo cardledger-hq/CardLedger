@@ -77,7 +77,7 @@ function SectionConnectivityBadge({
         return (
             <span className='inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400'>
                 <Check className='h-3 w-3' aria-hidden='true' />
-                Works offline
+                Works offline · reconnect to sync
             </span>
         );
     }
@@ -317,7 +317,11 @@ function SettingsContent({
                 avatarCardId,
                 avatarCrop: avatarCardId ? avatarCrop : null
             });
-            if (ok) toast.success('Avatar saved');
+            if (ok) {
+                toast.success(
+                    isOffline ? 'Avatar saved locally — reconnect to sync' : 'Avatar saved'
+                );
+            }
         } finally {
             setSavingAvatar(false);
         }
@@ -356,7 +360,13 @@ function SettingsContent({
                     x: socials.x.trim() || null
                 }
             });
-            if (ok) toast.success('Profile info saved');
+            if (ok) {
+                toast.success(
+                    isOffline
+                        ? 'Profile info saved locally — reconnect to sync'
+                        : 'Profile info saved'
+                );
+            }
         } finally {
             setSavingInfo(false);
         }

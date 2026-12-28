@@ -38,9 +38,10 @@ import {
 } from '@/src/shared-types/binderView';
 import { useBinderStore, FrontendBinder } from '@/src/lib/store/binderStore';
 import { useProfileStore } from '@/src/lib/store/profileStore';
+import { useIsOffline } from '@/src/providers/OfflineProvider';
 import { CardArtCropEditor } from '@/src/components/cards/CardArtCropEditor';
 import { ClaimUsernameModal } from '@/src/components/profile/ClaimUsernameModal';
-import { Loader2, Trash2 } from 'lucide-react';
+import { ChevronDown, Loader2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { BinderResizeModal } from './BinderResizeModal';
 
@@ -141,6 +142,7 @@ function BinderFormModalContent({
     const resizeBinder = useBinderStore((s) => s.resizeBinder);
     const allBinderEntries = useBinderStore((s) => s.entries);
     const userProfile = useProfileStore((s) => s.profile);
+    const isOffline = useIsOffline();
 
     const [name, setName] = useState(editingBinder?.name ?? '');
     const [description, setDescription] = useState(editingBinder?.description ?? '');
@@ -157,6 +159,9 @@ function BinderFormModalContent({
     const [hidePrices, setHidePrices] = useState(Boolean(editingBinder?.hidePrices));
     const [coverCardId, setCoverCardId] = useState<string | null>(
         editingBinder?.coverCardId ?? null
+    );
+    const [coverSectionOpen, setCoverSectionOpen] = useState(
+        Boolean(editingBinder?.coverCardId)
     );
     const [coverCrop, setCoverCrop] = useState<BinderCoverCrop>({
         x: editingBinder?.coverCrop?.x ?? 50,
@@ -214,7 +219,11 @@ function BinderFormModalContent({
                 if (layoutChanged) {
                     if (resizeAnalysis?.kind === 'downsize_lossless') {
                         await resizeBinder(editingBinder.id, cols, rows, 'keep_pages');
-                        toast.success('Binder settings saved');
+                        toast.success(
+                            isOffline
+                                ? 'Binder saved locally — reconnect to sync across devices.'
+                                : 'Binder settings saved'
+                        );
                         onClose();
                     } else {
                         onRequestResize({
@@ -228,7 +237,11 @@ function BinderFormModalContent({
                         onClose();
                     }
                 } else {
-                    toast.success('Binder settings saved');
+                    toast.success(
+                        isOffline
+                            ? 'Binder saved locally — reconnect to sync across devices.'
+                            : 'Binder settings saved'
+                    );
                     onClose();
                 }
             } else {
@@ -244,7 +257,11 @@ function BinderFormModalContent({
                     coverCrop: coverCardId ? coverCrop : null
                 });
                 if (created) {
-                    toast.success('Binder created');
+                    toast.success(
+                        isOffline
+                            ? 'Binder saved locally — reconnect to sync across devices.'
+                            : 'Binder created'
+                    );
                     onCreated?.(created);
                     onClose();
                 }
@@ -268,8 +285,8 @@ function BinderFormModalContent({
     return (
         <>
             <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-                <DialogContent className='max-h-[90vh] overflow-y-auto overflow-x-hidden px-4 sm:max-w-lg sm:px-6'>
-                    <DialogHeader>
+                <DialogContent className='flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg'>
+                    <DialogHeader className='shrink-0 border-b border-border px-4 py-4 pr-10 sm:px-6'>
                         <DialogTitle>{isEdit ? 'Binder settings' : 'Create binder'}</DialogTitle>
                         <DialogDescription>
                             {isEdit
@@ -278,7 +295,8 @@ function BinderFormModalContent({
                         </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={handleSubmit} className='min-w-0 space-y-4'>
+                    <form onSubmit={handleSubmit} className='flex min-h-0 flex-1 flex-col'>
+                        <div className='min-w-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6'>
                         <div className='space-y-1.5'>
                             <Label htmlFor='binder-name-input'>Binder name</Label>
                             <Input
@@ -469,27 +487,52 @@ function BinderFormModalContent({
                             </div>
                         </div>
 
-                        {/* Optional custom cover card + pan/zoom/rotate */}
-                        <CardArtCropEditor
-                            cardId={coverCardId}
-                            crop={coverCrop}
-                            onChangeCardId={setCoverCardId}
-                            onChangeCrop={setCoverCrop}
-                            shape='card'
-                            groupLabel='Custom cover card (optional)'
-                            groupLabelId='binder-cover-group-label'
-                            searchPlaceholder='Search card art for cover…'
-                            searchAriaLabel='Search card art for cover'
-                            setFilterAriaLabel='Filter cover cards by set'
-                            emptyHint='Defaults to a 2×2 mosaic of your first 4 binder cards.'
-                            clearLabel='Use 2×2 mosaic'
-                            selectAriaLabel={(cardName, setName) =>
-                                `Select ${cardName} (${setName}) as cover`
-                            }
-                        />
+                        {/* Collapsible optional custom cover card + pan/zoom/rotate */}
+                        <div className='space-y-2 rounded-lg border border-border bg-muted/15 p-2.5'>
+                            <button
+                                type='button'
+                                aria-expanded={coverSectionOpen}
+                                onClick={() => setCoverSectionOpen((open) => !open)}
+                                className='flex w-full items-center justify-between gap-2 rounded-md px-1 py-0.5 text-left text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                            >
+                                <span>Custom cover card (optional)</span>
+                                <span className='flex items-center gap-2'>
+                                    <span className='rounded-full border border-border bg-card px-2 py-0.5 text-[10px] font-medium text-muted-foreground'>
+                                        {coverCardId ? 'Custom art' : '2×2 mosaic'}
+                                    </span>
+                                    <ChevronDown
+                                        className={`h-4 w-4 text-muted-foreground transition-transform ${
+                                            coverSectionOpen ? 'rotate-180' : ''
+                                        }`}
+                                        aria-hidden='true'
+                                    />
+                                </span>
+                            </button>
 
-                        <DialogFooter className='flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between'>
-                            <div>
+                            {coverSectionOpen && (
+                                <CardArtCropEditor
+                                    cardId={coverCardId}
+                                    crop={coverCrop}
+                                    onChangeCardId={setCoverCardId}
+                                    onChangeCrop={setCoverCrop}
+                                    shape='card'
+                                    groupLabel='Cover card artwork'
+                                    groupLabelId='binder-cover-group-label'
+                                    searchPlaceholder='Search card art for cover…'
+                                    searchAriaLabel='Search card art for cover'
+                                    setFilterAriaLabel='Filter cover cards by set'
+                                    emptyHint='Defaults to a 2×2 mosaic of your first 4 binder cards.'
+                                    clearLabel='Use 2×2 mosaic'
+                                    selectAriaLabel={(cardName, setName) =>
+                                        `Select ${cardName} (${setName}) as cover`
+                                    }
+                                />
+                            )}
+                        </div>
+                        </div>
+
+                        <DialogFooter className='shrink-0 flex-col-reverse gap-2 border-t border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6'>
+                            <div className='flex items-center gap-2'>
                                 {isEdit && (
                                     <Button
                                         type='button'
@@ -501,6 +544,11 @@ function BinderFormModalContent({
                                         <Trash2 className='mr-1.5 h-3.5 w-3.5' aria-hidden='true' />
                                         Delete binder
                                     </Button>
+                                )}
+                                {isOffline && (
+                                    <span className='text-[11px] text-amber-600 dark:text-amber-400'>
+                                        Saves locally · reconnect to sync
+                                    </span>
                                 )}
                             </div>
                             <div className='flex items-center justify-end gap-2'>

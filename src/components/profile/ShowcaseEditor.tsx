@@ -24,6 +24,7 @@ import { useBinderStore } from '@/src/lib/store/binderStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useCardStore } from '@/src/lib/store/cardStore';
 import { ShowcaseSlotInput, useProfileStore } from '@/src/lib/store/profileStore';
+import { useIsOffline } from '@/src/providers/OfflineProvider';
 import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
 import { formatGradeBadge, getGradePillClassName } from '@/src/shared-types/grading';
@@ -55,6 +56,7 @@ export function ShowcaseEditor({
     onChanged,
     initialPickerSlotIndex = null
 }: ShowcaseEditorProps = {}) {
+    const isOffline = useIsOffline();
     const profile = useProfileStore((s) => s.profile);
     const showcaseCards = useProfileStore((s) => s.showcaseCards);
     const updateDisplay = useProfileStore((s) => s.updateDisplay);
@@ -138,7 +140,11 @@ export function ShowcaseEditor({
         }
         const ok = await setShowcaseSlots(payload);
         if (ok) {
-            toast.success(successMessage);
+            toast.success(
+                isOffline
+                    ? `${successMessage} (saved locally — reconnect to sync)`
+                    : successMessage
+            );
             onChanged?.();
         }
     };
@@ -147,7 +153,8 @@ export function ShowcaseEditor({
         const nextId = value === NONE_BINDER_VALUE ? null : value;
         const ok = await updateDisplay({ showcaseBinderId: nextId });
         if (ok) {
-            toast.success(nextId ? 'Featured binder updated' : 'Featured binder cleared');
+            const base = nextId ? 'Featured binder updated' : 'Featured binder cleared';
+            toast.success(isOffline ? `${base} (saved locally — reconnect to sync)` : base);
             onChanged?.();
         }
     };

@@ -406,6 +406,10 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
             target: { value: 'Tilted Cover Binder' }
         });
 
+        const coverToggle = screen.getByRole('button', { name: /Custom cover card/i });
+        expect(coverToggle.getAttribute('aria-expanded')).toBe('false');
+        fireEvent.click(coverToggle);
+
         fireEvent.change(screen.getByPlaceholderText(/Search card art for cover/i), {
             target: { value: 'Umbreon' }
         });
@@ -572,6 +576,8 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
         );
 
         fireEvent.click(screen.getByRole('button', { name: /Create binder/i }));
+
+        fireEvent.click(await screen.findByRole('button', { name: /Custom cover card/i }));
 
         // Pick "Prismatic Evolutions" via uFuzzy typo ("prismtic") without needing card text search
         fireEvent.click(

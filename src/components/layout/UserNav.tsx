@@ -71,14 +71,14 @@ export function UserNav({ user: _serverUser }: UserNavProps) {
         <>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button
-                        variant='ghost'
+                    <button
+                        type='button'
                         aria-label={
                             activeDisplayUsername
                                 ? `Account menu (@${activeDisplayUsername})`
                                 : 'Account menu'
                         }
-                        className='relative h-9 gap-2 rounded-full p-0.5 lg:border lg:border-border/70 lg:bg-background/60 lg:pl-0.5 lg:pr-2.5 lg:hover:bg-accent'
+                        className='inline-flex h-9 shrink-0 items-center gap-2 rounded-full p-0.5 text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:border lg:border-border lg:bg-background/80 lg:pl-0.5 lg:pr-2.5'
                     >
                         <UserAvatar
                             name={activeUser.name}
@@ -99,7 +99,7 @@ export function UserNav({ user: _serverUser }: UserNavProps) {
                             className='hidden h-3.5 w-3.5 text-muted-foreground lg:inline'
                             aria-hidden='true'
                         />
-                    </Button>
+                    </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent className='w-56' align='end' forceMount>
                     <DropdownMenuLabel className='font-normal'>

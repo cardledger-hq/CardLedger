@@ -164,6 +164,8 @@ function makePublicProfile(overrides: Partial<PublicProfileFull> = {}): PublicPr
             showCostBasis: false,
             totalMarketValue: 500,
             totalCards: 2,
+            uniqueSetCount: 2,
+            rawCount: 1,
             gradedCount: 1,
             unpricedGradedCount: 0,
             history: [{ date: '2026-01-01', price: 500 }],
@@ -173,6 +175,7 @@ function makePublicProfile(overrides: Partial<PublicProfileFull> = {}): PublicPr
                     cardId: 'sv3-223',
                     cardName: 'Charizard ex',
                     cardNumber: '223',
+                    setId: 'sv3',
                     setName: 'Obsidian Flames',
                     imageKey: 'cards/sv3-223',
                     variant: CardVariant.Holo,
@@ -220,7 +223,7 @@ describe('UserAvatar & PublicProfileView', () => {
         expect(ownerLink.getAttribute('href')).toBe('/dashboard/binders/b_1');
     });
 
-    it('renders Letterboxd-style 2-column Overview with shelves, Portfolio snapshot, and See all navigation', () => {
+    it('renders Letterboxd-style 2-column Overview with shelves, Collection breakdown card, and tab navigation', () => {
         render(<PublicProfileView data={makePublicProfile({ isOwner: true })} />);
 
         expect(screen.getByRole('tab', { name: /^Overview$/i }).getAttribute('aria-selected')).toBe(
@@ -230,13 +233,29 @@ describe('UserAvatar & PublicProfileView', () => {
         expect(screen.getByLabelText(/Public binders preview/i)).toBeTruthy();
         expect(screen.getByLabelText(/For trade or sale preview/i)).toBeTruthy();
         expect(screen.getByLabelText(/Wishlist preview/i)).toBeTruthy();
-        expect(screen.getByLabelText(/Portfolio snapshot/i)).toBeTruthy();
+        expect(screen.getByLabelText(/Collection breakdown/i)).toBeTruthy();
+        expect(screen.getByRole('link', { name: /Manage binders/i }).getAttribute('href')).toBe(
+            '/dashboard/binders'
+        );
 
-        fireEvent.click(screen.getByRole('button', { name: /View full portfolio/i }));
+        // Browse switches to Collection gallery
+        fireEvent.click(screen.getByRole('button', { name: /^Browse$/i }));
+        expect(
+            screen.getByRole('tab', { name: /Collection/i }).getAttribute('aria-selected')
+        ).toBe('true');
+        expect(screen.getByLabelText(/Search public collection/i)).toBeTruthy();
+
+        // Go back to Overview and click View Portfolio
+        fireEvent.mouseDown(screen.getByRole('tab', { name: /^Overview$/i }));
+        fireEvent.click(screen.getByRole('tab', { name: /^Overview$/i }));
+        fireEvent.click(screen.getByRole('button', { name: /View Portfolio/i }));
         expect(screen.getByRole('tab', { name: /^Portfolio$/i }).getAttribute('aria-selected')).toBe(
             'true'
         );
         expect(screen.getByTestId('portfolio-chart').textContent).toBe('costBasis=false');
+        expect(screen.getByRole('link', { name: /^Settings$/i }).getAttribute('href')).toBe(
+            '/settings'
+        );
     });
 
     it('filters For Trade / Sale tab and hides Cost / Gain columns when spending toggle is OFF', () => {
@@ -274,6 +293,8 @@ describe('UserAvatar & PublicProfileView', () => {
                 totalProfit: 200,
                 profitPercent: 66.67,
                 totalCards: 1,
+                uniqueSetCount: 1,
+                rawCount: 0,
                 gradedCount: 1,
                 unpricedGradedCount: 0,
                 history: [{ date: '2026-01-01', price: 500, costBasis: 300 }],
@@ -283,6 +304,7 @@ describe('UserAvatar & PublicProfileView', () => {
                         cardId: 'sv3-223',
                         cardName: 'Charizard ex',
                         cardNumber: '223',
+                        setId: 'sv3',
                         setName: 'Obsidian Flames',
                         imageKey: 'cards/sv3-223',
                         variant: CardVariant.Holo,
@@ -340,9 +362,9 @@ describe('UserAvatar & PublicProfileView', () => {
         expect(screen.getByText(/Joined (Dec 2025|Jan 2026)/i)).toBeTruthy();
         expect(screen.getByRole('button', { name: /Edit showcase/i })).toBeTruthy();
         expect(screen.getByText(/Manage:/i)).toBeTruthy();
-        expect(screen.getByText(/graded slab/i)).toBeTruthy();
-        // Trade / Wishlist counts live on the tabs/shelves, not duplicated in the header stats row
         const headerSection = screen.getByRole('heading', { name: /Misty Waterflower/i }).closest('section');
+        expect(headerSection?.textContent).toMatch(/graded slab/i);
+        // Trade / Wishlist counts live on the tabs/shelves, not duplicated in the header stats row
         expect(headerSection?.textContent).not.toMatch(/for trade\/sale/i);
         expect(headerSection?.textContent).not.toMatch(/\d+\s*wishlist/i);
     });

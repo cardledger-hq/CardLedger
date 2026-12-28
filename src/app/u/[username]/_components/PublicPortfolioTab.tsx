@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import Link from 'next/link';
 import { Award, CircleDollarSign, EyeOff, Info, Layers, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import type { PublicPortfolioData } from '@/src/services/profileService';
 import { PortfolioChart } from '@/src/components/portfolio/PortfolioChart';
@@ -78,7 +79,11 @@ export function PublicPortfolioTab({
                     <EyeOff className='h-3.5 w-3.5 shrink-0' />
                     <span>
                         Card spending &amp; cost basis are hidden from visitors. You can toggle
-                        this in Settings.
+                        this in{' '}
+                        <Link href='/settings' className='font-medium text-primary hover:underline'>
+                            Settings
+                        </Link>
+                        .
                     </span>
                 </div>
             )}

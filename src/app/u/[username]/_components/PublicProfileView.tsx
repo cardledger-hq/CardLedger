@@ -51,13 +51,14 @@ import { useProfileStore } from '@/src/lib/store/profileStore';
 import { useBinderStore } from '@/src/lib/store/binderStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { PublicBinderPreviewCard } from './PublicBinderPreviewCard';
-import { PortfolioSparklineCard } from './PortfolioSparklineCard';
+import { CollectionBreakdownCard } from './CollectionBreakdownCard';
+import { PublicCollectionTab } from './PublicCollectionTab';
 import { PublicTradeListTab } from './PublicTradeListTab';
 import { PublicWishlistTab } from './PublicWishlistTab';
 import { PublicPortfolioTab } from './PublicPortfolioTab';
 import { toast } from 'sonner';
 
-type ProfileTab = 'overview' | 'binders' | 'trade' | 'wishlist' | 'portfolio';
+type ProfileTab = 'overview' | 'collection' | 'binders' | 'trade' | 'wishlist' | 'portfolio';
 
 function getWishlistIntentOverlayClasses(intent: WishlistIntent): string {
     switch (intent) {
@@ -343,6 +344,21 @@ export function PublicProfileView({ data }: { data: PublicProfileFull }) {
                 <TabsList className='flex h-auto w-full flex-wrap justify-start gap-1 bg-muted/50 p-1 sm:w-fit'>
                     <TabsTrigger value='overview'>Overview</TabsTrigger>
 
+                    {showPortfolioTab && data.portfolio && (
+                        <TabsTrigger value='collection' className='gap-1.5'>
+                            {isPortfolioPrivate && (
+                                <Lock
+                                    className='h-3 w-3 text-muted-foreground'
+                                    aria-hidden='true'
+                                />
+                            )}
+                            <span>Collection</span>
+                            <span className='rounded-full bg-background/80 px-1.5 py-0.5 text-[10px] tabular-nums'>
+                                {data.portfolio.totalCards}
+                            </span>
+                        </TabsTrigger>
+                    )}
+
                     <TabsTrigger value='binders' className='gap-1.5'>
                         <BookOpen className='h-3.5 w-3.5' aria-hidden='true' />
                         <span>Public Binders</span>
@@ -590,23 +606,40 @@ export function PublicProfileView({ data }: { data: PublicProfileFull }) {
                                                 ({data.binders.length})
                                             </span>
                                         </h2>
-                                        {data.binders.length > 0 && (
-                                            <button
-                                                type='button'
-                                                onClick={() => navigateToTab('binders')}
-                                                className='inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline'
-                                            >
-                                                See all
-                                                <ArrowRight
-                                                    className='h-3 w-3'
-                                                    aria-hidden='true'
-                                                />
-                                            </button>
-                                        )}
+                                        <div className='flex items-center gap-3'>
+                                            {data.isOwner && (
+                                                <Link
+                                                    href='/dashboard/binders'
+                                                    className='text-xs font-medium text-muted-foreground hover:text-primary hover:underline'
+                                                >
+                                                    Manage binders
+                                                </Link>
+                                            )}
+                                            {data.binders.length > 0 && (
+                                                <button
+                                                    type='button'
+                                                    onClick={() => navigateToTab('binders')}
+                                                    className='inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline'
+                                                >
+                                                    See all
+                                                    <ArrowRight
+                                                        className='h-3 w-3'
+                                                        aria-hidden='true'
+                                                    />
+                                                </button>
+                                            )}
+                                        </div>
                                     </div>
                                     {previewBinders.length === 0 ? (
-                                        <div className='rounded-xl border border-dashed border-border bg-card/40 px-4 py-8 text-center text-xs text-muted-foreground'>
-                                            No public binders yet.
+                                        <div className='flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-card/40 px-4 py-8 text-center text-xs text-muted-foreground'>
+                                            <p>No public binders yet.</p>
+                                            {data.isOwner && (
+                                                <Button asChild variant='outline' size='sm'>
+                                                    <Link href='/dashboard/binders'>
+                                                        Manage binders
+                                                    </Link>
+                                                </Button>
+                                            )}
                                         </div>
                                     ) : (
                                         <div className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
@@ -793,7 +826,7 @@ export function PublicProfileView({ data }: { data: PublicProfileFull }) {
                             )}
                         </div>
 
-                        {/* Right Rail (4/12): Featured Binder + Portfolio Snapshot (+ future #153 Following slot) */}
+                        {/* Right Rail (4/12): Compact Horizontal Featured Binder + Collection Breakdown (+ future #153 Following slot) */}
                         {hasSidebarContent && (
                             <aside className='min-w-0 space-y-5 lg:col-span-4'>
                                 {data.showcase.featuredBinder ? (
@@ -805,6 +838,7 @@ export function PublicProfileView({ data }: { data: PublicProfileFull }) {
                                             binder={data.showcase.featuredBinder}
                                             isOwner={data.isOwner}
                                             featured
+                                            layout='horizontal'
                                         />
                                     </div>
                                 ) : data.isOwner && data.showcase.ownerPrivateFeaturedBinder ? (
@@ -846,10 +880,11 @@ export function PublicProfileView({ data }: { data: PublicProfileFull }) {
                                 ) : null}
 
                                 {showPortfolioTab && data.portfolio !== null && (
-                                    <PortfolioSparklineCard
+                                    <CollectionBreakdownCard
                                         portfolio={data.portfolio}
                                         isPrivate={isPortfolioPrivate}
-                                        onViewFull={() => navigateToTab('portfolio')}
+                                        onViewCollection={() => navigateToTab('collection')}
+                                        onViewPortfolio={() => navigateToTab('portfolio')}
                                     />
                                 )}
                             </aside>
@@ -858,12 +893,50 @@ export function PublicProfileView({ data }: { data: PublicProfileFull }) {
                 </TabsContent>
 
                 {/* ─── FULL SECTION TABS ─────────────────────────────────────────────── */}
-                <TabsContent value='binders'>
+                {showPortfolioTab && data.portfolio && (
+                    <TabsContent value='collection' className='space-y-4'>
+                        {isPortfolioPrivate && (
+                            <div className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground'>
+                                <span className='flex items-center gap-2'>
+                                    <Lock className='h-3.5 w-3.5 shrink-0' aria-hidden='true' />
+                                    <span>
+                                        Your Collection &amp; Portfolio are set to Private — only
+                                        you can see this tab.
+                                    </span>
+                                </span>
+                                <Link
+                                    href='/settings'
+                                    className='font-medium text-primary hover:underline'
+                                >
+                                    Change privacy
+                                </Link>
+                            </div>
+                        )}
+                        <PublicCollectionTab holdings={data.portfolio.holdings} />
+                    </TabsContent>
+                )}
+
+                <TabsContent value='binders' className='space-y-4'>
+                    {data.isOwner && (
+                        <div className='flex items-center justify-between gap-2'>
+                            <p className='text-xs text-muted-foreground'>
+                                Set a binder to Public to display it on your profile.
+                            </p>
+                            <Button asChild variant='outline' size='sm'>
+                                <Link href='/dashboard/binders'>Manage binders</Link>
+                            </Button>
+                        </div>
+                    )}
                     {data.binders.length === 0 ? (
-                        <div className='rounded-xl border border-dashed border-border bg-card/40 px-6 py-12 text-center'>
+                        <div className='flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-card/40 px-6 py-12 text-center'>
                             <p className='text-sm text-muted-foreground'>
                                 No public binders yet.
                             </p>
+                            {data.isOwner && (
+                                <Button asChild size='sm'>
+                                    <Link href='/dashboard/binders'>Go to Binders</Link>
+                                </Button>
+                            )}
                         </div>
                     ) : (
                         <div className='grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4'>
