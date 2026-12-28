@@ -78,6 +78,7 @@ export function BinderHubCard({
                                         return (
                                             <div
                                                 key={idx}
+                                                aria-hidden='true'
                                                 className='aspect-[2.5/3.5] rounded border border-dashed border-border/80 bg-background/40'
                                             />
                                         );
@@ -135,9 +136,9 @@ export function BinderHubCard({
                                 }`}
                             >
                                 {isPublic ? (
-                                    <Globe className='h-3 w-3' />
+                                    <Globe className='h-3 w-3' aria-hidden='true' />
                                 ) : (
-                                    <Lock className='h-3 w-3' />
+                                    <Lock className='h-3 w-3' aria-hidden='true' />
                                 )}
                                 {isPublic ? 'Public' : 'Private'}
                             </span>
@@ -180,7 +181,7 @@ export function BinderHubCard({
                                 }}
                                 className='absolute right-2 top-2 z-10 h-7 w-7 rounded-md bg-card/85 text-muted-foreground backdrop-blur-sm hover:bg-accent hover:text-foreground'
                             >
-                                <Settings2 className='h-3.5 w-3.5' />
+                                <Settings2 className='h-3.5 w-3.5' aria-hidden='true' />
                             </Button>
                         </TooltipTrigger>
                         <TooltipContent side='top' className='px-2 py-1 text-xs'>

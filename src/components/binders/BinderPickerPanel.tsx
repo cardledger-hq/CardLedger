@@ -90,7 +90,7 @@ function DraggableTile({
     disabled?: boolean;
     children: React.ReactNode;
 }) {
-    const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    const { listeners, setNodeRef, isDragging } = useDraggable({
         id,
         data,
         disabled
@@ -100,7 +100,6 @@ function DraggableTile({
         <div
             ref={setNodeRef}
             {...listeners}
-            {...attributes}
             className={`${isDragging ? 'opacity-40' : ''} ${
                 disabled ? '' : 'cursor-grab touch-none active:cursor-grabbing'
             }`}
@@ -293,7 +292,7 @@ export function BinderPickerPanel({
                             : 'border-destructive/40 bg-background/70 text-destructive/80 backdrop-blur-[1px]'
                     }`}
                 >
-                    <Trash2 className='h-6 w-6' />
+                    <Trash2 className='h-6 w-6' aria-hidden='true' />
                     <span className='text-sm font-semibold'>
                         {isOverRemove ? 'Release to remove from binder' : 'Drop here to remove'}
                     </span>
@@ -330,7 +329,7 @@ export function BinderPickerPanel({
                         aria-label='Close add cards panel'
                         className='h-7 w-7 text-muted-foreground hover:text-foreground'
                     >
-                        <X className='h-4 w-4' />
+                        <X className='h-4 w-4' aria-hidden='true' />
                     </Button>
                 )}
             </div>
@@ -366,7 +365,10 @@ export function BinderPickerPanel({
                 >
                     <div className='space-y-2 border-b border-border/60 p-2.5'>
                         <div className='relative'>
-                            <Search className='pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground' />
+                            <Search
+                                className='pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground'
+                                aria-hidden='true'
+                            />
                             <Input
                                 value={collectionSearch}
                                 onChange={(e) => setCollectionSearch(e.target.value)}
@@ -389,7 +391,7 @@ export function BinderPickerPanel({
                                     type='button'
                                     aria-pressed={availabilityFilter === val}
                                     onClick={() => setAvailabilityFilter(val)}
-                                    className={`rounded border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                                    className={`rounded border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                                         availabilityFilter === val
                                             ? 'border-primary bg-primary text-primary-foreground'
                                             : 'border-border bg-background text-muted-foreground hover:text-foreground'
@@ -454,7 +456,7 @@ export function BinderPickerPanel({
 
                                             {inBinder && (
                                                 <span className='absolute inset-x-1 bottom-1 inline-flex items-center justify-center gap-0.5 rounded bg-black/80 px-1 py-0.5 text-[10px] font-semibold text-white'>
-                                                    <Check className='h-2.5 w-2.5' />
+                                                    <Check className='h-2.5 w-2.5' aria-hidden='true' />
                                                     In binder
                                                 </span>
                                             )}
@@ -490,7 +492,7 @@ export function BinderPickerPanel({
                                                     }
                                                     className='h-6 w-6 shrink-0 text-muted-foreground hover:bg-accent hover:text-foreground'
                                                 >
-                                                    <Plus className='h-3.5 w-3.5' />
+                                                    <Plus className='h-3.5 w-3.5' aria-hidden='true' />
                                                 </Button>
                                             )}
                                         </div>
@@ -520,7 +522,10 @@ export function BinderPickerPanel({
                 >
                     <div className='space-y-1.5 border-b border-border/60 p-2.5'>
                         <div className='relative'>
-                            <Search className='pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground' />
+                            <Search
+                                className='pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground'
+                                aria-hidden='true'
+                            />
                             <Input
                                 value={wishlistSearch}
                                 onChange={(e) => setWishlistSearch(e.target.value)}
@@ -530,7 +535,7 @@ export function BinderPickerPanel({
                             />
                         </div>
                         <p className='flex items-center gap-1 text-[10px] text-muted-foreground'>
-                            <Bookmark className='h-3 w-3 shrink-0' />
+                            <Bookmark className='h-3 w-3 shrink-0' aria-hidden='true' />
                             Drop wishlist cards as grayed-out chase slots.
                         </p>
                     </div>
@@ -580,7 +585,7 @@ export function BinderPickerPanel({
                                             )}
                                             {inChase && (
                                                 <span className='absolute inset-x-1 bottom-1 inline-flex items-center justify-center gap-0.5 rounded bg-black/75 px-1 py-0.5 text-[10px] font-medium text-white'>
-                                                    <Check className='h-2.5 w-2.5' />
+                                                    <Check className='h-2.5 w-2.5' aria-hidden='true' />
                                                     In chase
                                                 </span>
                                             )}
@@ -638,7 +643,10 @@ export function BinderPickerPanel({
                 >
                     <div className='space-y-1.5 border-b border-border/60 p-2.5'>
                         <div className='relative'>
-                            <Search className='pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground' />
+                            <Search
+                                className='pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground'
+                                aria-hidden='true'
+                            />
                             <Input
                                 value={catalogSearch}
                                 onChange={(e) => setCatalogSearch(e.target.value)}
@@ -648,7 +656,7 @@ export function BinderPickerPanel({
                             />
                         </div>
                         <p className='flex items-center gap-1 text-[10px] text-muted-foreground'>
-                            <Sparkles className='h-3 w-3 shrink-0' />
+                            <Sparkles className='h-3 w-3 shrink-0' aria-hidden='true' />
                             Placed grayed-out until fulfilled with an owned copy.
                         </p>
                     </div>

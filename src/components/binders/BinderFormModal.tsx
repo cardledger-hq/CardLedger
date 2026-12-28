@@ -271,8 +271,17 @@ function BinderFormModalContent({
 
                         {/* Layout preset selector (create only — editing uses safe BinderResizeModal) */}
                         {!isEdit && (
-                            <div className='space-y-1.5'>
-                                <Label>Page layout</Label>
+                            <div
+                                role='group'
+                                aria-labelledby='binder-layout-group-label'
+                                className='space-y-1.5'
+                            >
+                                <span
+                                    id='binder-layout-group-label'
+                                    className='block text-sm font-medium leading-none'
+                                >
+                                    Page layout
+                                </span>
                                 <div className='grid grid-cols-3 gap-2'>
                                     {BINDER_PRESETS.map((preset) => {
                                         const active = cols === preset.cols && rows === preset.rows;
@@ -285,7 +294,7 @@ function BinderFormModalContent({
                                                     setCols(preset.cols);
                                                     setRows(preset.rows);
                                                 }}
-                                                className={`rounded-lg border px-2 py-2 text-center text-xs font-medium transition-colors ${
+                                                className={`rounded-lg border px-2 py-2 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                                                     active
                                                         ? 'border-primary bg-primary text-primary-foreground'
                                                         : 'border-border bg-card text-muted-foreground hover:text-foreground'
@@ -311,8 +320,17 @@ function BinderFormModalContent({
                         )}
 
                         {/* 11-color vinyl spine accent picker */}
-                        <div className='space-y-1.5'>
-                            <Label>Spine color</Label>
+                        <div
+                            role='group'
+                            aria-labelledby='binder-color-group-label'
+                            className='space-y-1.5'
+                        >
+                            <span
+                                id='binder-color-group-label'
+                                className='block text-sm font-medium leading-none'
+                            >
+                                Spine color
+                            </span>
                             <div className='flex flex-wrap gap-2'>
                                 {BINDER_COLORS.map((c) => {
                                     const style = BINDER_COLOR_STYLES[c];
@@ -325,7 +343,7 @@ function BinderFormModalContent({
                                             aria-pressed={active}
                                             title={style.label}
                                             onClick={() => setColor(c)}
-                                            className={`flex h-7 w-7 items-center justify-center rounded-full border-2 transition-transform ${
+                                            className={`flex h-7 w-7 items-center justify-center rounded-full border-2 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                                                 active
                                                     ? 'scale-110 border-foreground ring-2 ring-ring/50'
                                                     : 'border-transparent hover:scale-105'
@@ -342,14 +360,23 @@ function BinderFormModalContent({
 
                         {/* Visibility & Hide Prices */}
                         <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
-                            <div className='space-y-1.5'>
-                                <Label>Visibility</Label>
+                            <div
+                                role='group'
+                                aria-labelledby='binder-visibility-group-label'
+                                className='space-y-1.5'
+                            >
+                                <span
+                                    id='binder-visibility-group-label'
+                                    className='block text-sm font-medium leading-none'
+                                >
+                                    Visibility
+                                </span>
                                 <div className='grid grid-cols-2 rounded-md border border-border bg-muted/40 p-0.5'>
                                     <button
                                         type='button'
                                         aria-pressed={visibility === BinderVisibility.PRIVATE}
                                         onClick={() => setVisibility(BinderVisibility.PRIVATE)}
-                                        className={`rounded-sm px-2 py-1.5 text-xs font-medium transition-colors ${
+                                        className={`rounded-sm px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                                             visibility === BinderVisibility.PRIVATE
                                                 ? 'bg-card text-foreground shadow-sm'
                                                 : 'text-muted-foreground hover:text-foreground'
@@ -361,7 +388,7 @@ function BinderFormModalContent({
                                         type='button'
                                         aria-pressed={visibility === BinderVisibility.PUBLIC}
                                         onClick={() => setVisibility(BinderVisibility.PUBLIC)}
-                                        className={`rounded-sm px-2 py-1.5 text-xs font-medium transition-colors ${
+                                        className={`rounded-sm px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                                             visibility === BinderVisibility.PUBLIC
                                                 ? 'bg-card text-foreground shadow-sm'
                                                 : 'text-muted-foreground hover:text-foreground'
@@ -386,9 +413,18 @@ function BinderFormModalContent({
                         </div>
 
                         {/* Optional custom cover card + pan/zoom */}
-                        <div className='space-y-2 rounded-lg border border-border bg-muted/20 p-3'>
+                        <div
+                            role='group'
+                            aria-labelledby='binder-cover-group-label'
+                            className='space-y-2 rounded-lg border border-border bg-muted/20 p-3'
+                        >
                             <div className='flex items-center justify-between'>
-                                <Label className='text-xs'>Custom cover card (optional)</Label>
+                                <span
+                                    id='binder-cover-group-label'
+                                    className='text-xs font-medium leading-none'
+                                >
+                                    Custom cover card (optional)
+                                </span>
                                 {coverCardId && (
                                     <div className='flex items-center gap-3'>
                                         {(coverCrop.x !== 50 ||
@@ -398,9 +434,9 @@ function BinderFormModalContent({
                                             <button
                                                 type='button'
                                                 onClick={resetCoverCrop}
-                                                className='inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground'
+                                                className='inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
                                             >
-                                                <RotateCcw className='h-3 w-3' />
+                                                <RotateCcw className='h-3 w-3' aria-hidden='true' />
                                                 Reset
                                             </button>
                                         )}
@@ -410,9 +446,9 @@ function BinderFormModalContent({
                                                 setCoverCardId(null);
                                                 resetCoverCrop();
                                             }}
-                                            className='inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground'
+                                            className='inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
                                         >
-                                            <X className='h-3 w-3' />
+                                            <X className='h-3 w-3' aria-hidden='true' />
                                             Use 2×2 mosaic
                                         </button>
                                     </div>
@@ -551,11 +587,15 @@ function BinderFormModalContent({
                             )}
 
                             <div className='relative'>
-                                <Search className='pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground' />
+                                <Search
+                                    className='pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground'
+                                    aria-hidden='true'
+                                />
                                 <Input
                                     value={coverSearch}
                                     onChange={(e) => setCoverSearch(e.target.value)}
                                     placeholder='Search card art for cover…'
+                                    aria-label='Search card art for cover'
                                     className='h-8 pl-8 text-xs'
                                 />
                             </div>
@@ -566,13 +606,14 @@ function BinderFormModalContent({
                                         <button
                                             key={card.id}
                                             type='button'
+                                            aria-label={`Select ${card.name} (${card.setName}) as cover`}
                                             onClick={() => {
                                                 setCoverCardId(card.id);
                                                 resetCoverCrop();
                                                 setCoverSearch('');
                                             }}
                                             title={`${card.name} (${card.setName})`}
-                                            className='relative aspect-[2.5/3.5] overflow-hidden rounded border border-border bg-muted transition-transform hover:scale-[1.03]'
+                                            className='relative aspect-[2.5/3.5] overflow-hidden rounded border border-border bg-muted transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
                                         >
                                             <ResilientImage
                                                 loader={r2ImageLoader}
@@ -598,7 +639,7 @@ function BinderFormModalContent({
                                         onClick={() => setConfirmDeleteOpen(true)}
                                         className='border-destructive/50 text-destructive hover:bg-destructive hover:text-destructive-foreground'
                                     >
-                                        <Trash2 className='mr-1.5 h-3.5 w-3.5' />
+                                        <Trash2 className='mr-1.5 h-3.5 w-3.5' aria-hidden='true' />
                                         Delete binder
                                     </Button>
                                 )}
@@ -609,7 +650,10 @@ function BinderFormModalContent({
                                 </Button>
                                 <Button type='submit' disabled={isSubmitting}>
                                     {isSubmitting && (
-                                        <Loader2 className='mr-2 h-4 w-4 animate-spin' />
+                                        <Loader2
+                                            className='mr-2 h-4 w-4 animate-spin'
+                                            aria-hidden='true'
+                                        />
                                     )}
                                     {isEdit ? 'Save changes' : 'Create binder'}
                                 </Button>

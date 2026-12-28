@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import {
     Dialog,
     DialogContent,
@@ -56,6 +56,7 @@ function BinderResizeModalContent({
         isClippedDownsize ? 'reflow' : 'keep_pages'
     );
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
     const handleSubmit = async () => {
         setIsSubmitting(true);
@@ -101,15 +102,37 @@ function BinderResizeModalContent({
               }
           ];
 
+    const handleOptionKeyDown = (
+        e: React.KeyboardEvent<HTMLButtonElement>,
+        currentIndex: number
+    ) => {
+        let nextIndex: number | null = null;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+            nextIndex = (currentIndex + 1) % options.length;
+        } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+            nextIndex = (currentIndex - 1 + options.length) % options.length;
+        }
+        if (nextIndex === null) return;
+        e.preventDefault();
+        setSelectedMode(options[nextIndex].value);
+        optionRefs.current[nextIndex]?.focus();
+    };
+
     return (
         <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
             <DialogContent className='sm:max-w-md'>
                 <DialogHeader>
                     <DialogTitle className='flex items-center gap-2'>
                         {isClippedDownsize ? (
-                            <AlertTriangle className='h-4 w-4 text-amber-500' />
+                            <AlertTriangle
+                                className='h-4 w-4 text-amber-500'
+                                aria-hidden='true'
+                            />
                         ) : (
-                            <LayoutGrid className='h-4 w-4 text-muted-foreground' />
+                            <LayoutGrid
+                                className='h-4 w-4 text-muted-foreground'
+                                aria-hidden='true'
+                            />
                         )}
                         <span>
                             Resize {binderName} ({oldCols}×{oldRows} → {newCols}×{newRows})
@@ -125,16 +148,21 @@ function BinderResizeModalContent({
                 </DialogHeader>
 
                 <div className='space-y-2' role='radiogroup' aria-label='Resize mode'>
-                    {options.map((opt) => {
+                    {options.map((opt, idx) => {
                         const active = selectedMode === opt.value;
                         return (
                             <button
                                 key={opt.value}
+                                ref={(el) => {
+                                    optionRefs.current[idx] = el;
+                                }}
                                 type='button'
                                 role='radio'
                                 aria-checked={active}
+                                tabIndex={active ? 0 : -1}
                                 onClick={() => setSelectedMode(opt.value)}
-                                className={`flex w-full flex-col gap-0.5 rounded-lg border p-3 text-left transition-colors ${
+                                onKeyDown={(e) => handleOptionKeyDown(e, idx)}
+                                className={`flex w-full flex-col gap-0.5 rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                                     active
                                         ? 'border-primary bg-primary/5 ring-1 ring-primary/40'
                                         : 'border-border bg-card hover:bg-accent/50'

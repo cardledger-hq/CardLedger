@@ -21,6 +21,7 @@ import {
 import { Button } from '@/src/components/ui/button';
 import { Input } from '@/src/components/ui/input';
 import { Label } from '@/src/components/ui/label';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 import { CardCondition, CardVariant, TradeStatus } from '@/prisma/generated/enums';
 import { getSlotCoordinates, getSlotIndexFromCoordinates } from '@/src/shared-types/binder';
 import {
@@ -254,7 +255,10 @@ function BinderSlotModalContent({
                                             </div>
                                             {acquiredLabel && (
                                                 <div className='flex items-center gap-1.5 border-t border-border/60 pt-1.5 text-[11px] text-muted-foreground'>
-                                                    <Calendar className='h-3 w-3 shrink-0' />
+                                                    <Calendar
+                                                        className='h-3 w-3 shrink-0'
+                                                        aria-hidden='true'
+                                                    />
                                                     <span>
                                                         Acquired{' '}
                                                         <strong className='font-medium text-foreground'>
@@ -287,7 +291,7 @@ function BinderSlotModalContent({
                                     className='mt-auto inline-flex w-fit items-center gap-1 font-medium text-primary hover:underline'
                                 >
                                     View card page
-                                    <ExternalLink className='h-3 w-3' />
+                                    <ExternalLink className='h-3 w-3' aria-hidden='true' />
                                 </Link>
                             </div>
                         </div>
@@ -298,7 +302,10 @@ function BinderSlotModalContent({
                                 <div className='flex items-start justify-between gap-2'>
                                     <div className='space-y-0.5'>
                                         <span className='flex items-center gap-1.5 text-xs font-semibold text-foreground'>
-                                            <Sparkles className='h-3.5 w-3.5 text-muted-foreground' />
+                                            <Sparkles
+                                                className='h-3.5 w-3.5 text-muted-foreground'
+                                                aria-hidden='true'
+                                            />
                                             Fulfill chase slot
                                         </span>
                                         <p className='text-[11px] text-muted-foreground'>
@@ -313,7 +320,7 @@ function BinderSlotModalContent({
                                         onClick={() => setAddAndFulfillOpen(true)}
                                         className='h-8 shrink-0 gap-1 bg-background px-2.5 text-xs'
                                     >
-                                        <Plus className='h-3 w-3' />
+                                        <Plus className='h-3 w-3' aria-hidden='true' />
                                         Add new copy
                                     </Button>
                                 </div>
@@ -334,25 +341,41 @@ function BinderSlotModalContent({
                                         ].map((placeholder) => (
                                             <div
                                                 key={placeholder.key}
-                                                className='flex items-center justify-between gap-2 rounded-md border border-dashed border-border/80 bg-background/50 px-2.5 py-2 text-xs opacity-65'
+                                                className='flex items-center justify-between gap-2 rounded-md border border-dashed border-muted-foreground/50 bg-card/75 px-2.5 py-2 text-xs'
                                             >
                                                 <div className='min-w-0'>
-                                                    <span className='block font-medium text-muted-foreground'>
+                                                    <span className='block font-medium text-foreground/85'>
                                                         {placeholder.title}
                                                     </span>
                                                     <span className='text-[11px] text-muted-foreground'>
                                                         {placeholder.subtitle}
                                                     </span>
                                                 </div>
-                                                <Button
-                                                    type='button'
-                                                    variant='outline'
-                                                    size='sm'
-                                                    disabled
-                                                    className='h-7 shrink-0 px-2.5 text-xs'
-                                                >
-                                                    Use copy
-                                                </Button>
+                                                <Tooltip>
+                                                    <TooltipTrigger asChild>
+                                                        <span
+                                                            tabIndex={0}
+                                                            className='inline-flex shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                                                        >
+                                                            <Button
+                                                                type='button'
+                                                                variant='outline'
+                                                                size='sm'
+                                                                disabled
+                                                                className='pointer-events-none h-7 shrink-0 px-2.5 text-xs'
+                                                            >
+                                                                Use copy
+                                                            </Button>
+                                                        </span>
+                                                    </TooltipTrigger>
+                                                    <TooltipContent
+                                                        side='top'
+                                                        className='max-w-[220px] text-center text-xs'
+                                                    >
+                                                        Add this card to your collection to complete
+                                                        this binder slot.
+                                                    </TooltipContent>
+                                                </Tooltip>
                                             </div>
                                         ))}
                                     </div>
@@ -461,7 +484,10 @@ function BinderSlotModalContent({
                         {/* Cross-Page Move / Swap */}
                         <div className='space-y-2 rounded-lg border border-border bg-muted/20 p-3'>
                             <span className='flex items-center gap-1.5 text-xs font-semibold text-foreground'>
-                                <ArrowRightLeft className='h-3.5 w-3.5 text-muted-foreground' />
+                                <ArrowRightLeft
+                                    className='h-3.5 w-3.5 text-muted-foreground'
+                                    aria-hidden='true'
+                                />
                                 Move to page / slot
                             </span>
                             <div className='grid grid-cols-3 gap-2'>
@@ -586,7 +612,7 @@ function BinderSlotModalContent({
                             onClick={() => void handleRemove()}
                             className='border-destructive/50 text-destructive hover:bg-destructive hover:text-destructive-foreground'
                         >
-                            <Trash2 className='mr-1.5 h-3.5 w-3.5' />
+                            <Trash2 className='mr-1.5 h-3.5 w-3.5' aria-hidden='true' />
                             Remove from binder
                         </Button>
                         <Button type='button' variant='outline' size='sm' onClick={onClose}>

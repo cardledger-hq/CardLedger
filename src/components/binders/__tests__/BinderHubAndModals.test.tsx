@@ -453,4 +453,37 @@ describe('BinderResizeModal (BDD)', () => {
             expect(onConfirm).toHaveBeenCalledWith('compact');
         });
     });
+
+    it('supports ArrowDown and ArrowUp keyboard navigation with roving tabIndex across resize mode radios', () => {
+        render(
+            <BinderResizeModal
+                isOpen
+                onClose={vi.fn()}
+                binderName='Trade Binder'
+                oldCols={3}
+                oldRows={3}
+                newCols={4}
+                newRows={3}
+                entries={[{ id: 'be0', slotIndex: 0 }]}
+                onConfirm={vi.fn()}
+            />
+        );
+
+        const keepRadio = screen.getByRole('radio', { name: /Keep pages intact/i });
+        const reflowRadio = screen.getByRole('radio', { name: /Reflow cards/i });
+
+        expect(keepRadio.getAttribute('aria-checked')).toBe('true');
+        expect(keepRadio.getAttribute('tabindex')).toBe('0');
+        expect(reflowRadio.getAttribute('tabindex')).toBe('-1');
+
+        fireEvent.keyDown(keepRadio, { key: 'ArrowDown' });
+        expect(reflowRadio.getAttribute('aria-checked')).toBe('true');
+        expect(reflowRadio.getAttribute('tabindex')).toBe('0');
+        expect(keepRadio.getAttribute('tabindex')).toBe('-1');
+        expect(document.activeElement).toBe(reflowRadio);
+
+        fireEvent.keyDown(reflowRadio, { key: 'ArrowUp' });
+        expect(keepRadio.getAttribute('aria-checked')).toBe('true');
+        expect(document.activeElement).toBe(keepRadio);
+    });
 });

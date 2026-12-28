@@ -347,35 +347,134 @@ describe('BinderSpreadEditor (BDD)', () => {
         const backLink = screen.getByRole('link', { name: /Back to binders/i });
         expect(backLink.className).toContain('border');
 
-        // Tall thin side Prev/Next rails are present and flip pages on click
+        // Tall thin side Prev/Next rails are present; on last page right rail turns into Add pages
         const prevRail = screen.getByTestId('page-turn-prev');
         const nextRail = screen.getByTestId('page-turn-next');
         expect(prevRail.hasAttribute('disabled')).toBe(true);
-        expect(nextRail.hasAttribute('disabled')).toBe(true);
+        expect(nextRail.hasAttribute('disabled')).toBe(false);
+        expect(nextRail.getAttribute('aria-label')).toBe('Add 2-page spread');
 
-        // Clicking an empty pocket targets & highlights it
+        // Live region announces initial spread (DndContext also mounts an assertive status region)
+        const liveStatus = screen
+            .getAllByRole('status')
+            .find((el) => el.getAttribute('aria-live') === 'polite');
+        expect(liveStatus).toBeTruthy();
+        expect(liveStatus?.textContent).toContain('Showing pages 1 to 2 of 2.');
+
+        // Clicking an empty pocket button targets & highlights it
         const emptyPocket = screen.getByTestId('binder-pocket-1');
         expect(emptyPocket.getAttribute('data-targeted')).toBeNull();
-        fireEvent.click(emptyPocket);
+        fireEvent.click(within(emptyPocket).getByRole('button', { name: /Add card to pocket 2/i }));
         expect(emptyPocket.getAttribute('data-targeted')).toBe('true');
+        expect(liveStatus?.textContent).toContain('Targeting pocket 2.');
 
-        // Remove page starts disabled, then enables after Add page and removes trailing extra pages
+        // Remove page starts disabled, then enables after Add pages via right rail
         const removePageBtn = screen.getByRole('button', { name: /Remove page/i });
         expect(removePageBtn.hasAttribute('disabled')).toBe(true);
 
-        fireEvent.click(screen.getByRole('button', { name: /Add page/i }));
+        fireEvent.click(nextRail);
         expect(screen.getByText('of 4')).toBeTruthy();
+        const pageInput = screen.getByLabelText('Go to page') as HTMLInputElement;
+        expect(pageInput.value).toBe('3');
+        expect(liveStatus?.textContent).toContain('Showing pages 3 to 4 of 4.');
         expect(removePageBtn.hasAttribute('disabled')).toBe(false);
         expect(prevRail.hasAttribute('disabled')).toBe(false);
+
         fireEvent.click(prevRail);
-        expect(screen.getByText('Pages 1–2')).toBeTruthy();
+        expect(pageInput.value).toBe('1');
+        expect(nextRail.getAttribute('aria-label')).toBe('Next page');
         expect(nextRail.hasAttribute('disabled')).toBe(false);
+
         fireEvent.click(nextRail);
-        expect(screen.getByText('Pages 3–4')).toBeTruthy();
+        expect(pageInput.value).toBe('3');
+        expect(nextRail.getAttribute('aria-label')).toBe('Add 2-page spread');
 
         fireEvent.click(removePageBtn);
         expect(screen.getByText('of 2')).toBeTruthy();
         expect(removePageBtn.hasAttribute('disabled')).toBe(true);
+    });
+
+    it('supports numeric page jump, First/Last buttons, footer last-page Add pages, and guarded Arrow key navigation', () => {
+        render(
+            <TooltipProvider>
+                <BinderSpreadEditor binderId='b_1' />
+            </TooltipProvider>
+        );
+
+        const nav = screen.getByRole('navigation', { name: 'Binder pages' });
+        const pageInput = within(nav).getByLabelText('Go to page') as HTMLInputElement;
+        const firstBtn = within(nav).getByRole('button', { name: 'First page' });
+        const lastBtn = within(nav).getByRole('button', { name: 'Last page' });
+        const footerAddBtn = within(nav).getByRole('button', { name: 'Add pages' });
+
+        // Add two spreads so we have 6 pages (1-2, 3-4, 5-6)
+        fireEvent.click(footerAddBtn);
+        expect(within(nav).getByText('of 4')).toBeTruthy();
+        fireEvent.click(within(nav).getByRole('button', { name: 'Add pages' }));
+        expect(within(nav).getByText('of 6')).toBeTruthy();
+        expect(pageInput.value).toBe('5');
+
+        // ArrowRight on last page does NOT auto-add pages
+        fireEvent.keyDown(window, { key: 'ArrowRight' });
+        expect(within(nav).getByText('of 6')).toBeTruthy();
+        expect(pageInput.value).toBe('5');
+
+        // ArrowLeft flips backward
+        fireEvent.keyDown(window, { key: 'ArrowLeft' });
+        expect(pageInput.value).toBe('3');
+
+        // Arrow keys inside the page input do NOT turn pages
+        fireEvent.focus(pageInput);
+        fireEvent.keyDown(pageInput, { key: 'ArrowLeft' });
+        expect(pageInput.value).toBe('3');
+
+        // Typing a page number and pressing Enter jumps & clamps out-of-range values
+        fireEvent.change(pageInput, { target: { value: '1' } });
+        fireEvent.keyDown(pageInput, { key: 'Enter' });
+        expect(pageInput.value).toBe('1');
+        expect(firstBtn.hasAttribute('disabled')).toBe(true);
+
+        fireEvent.focus(pageInput);
+        fireEvent.change(pageInput, { target: { value: '99' } });
+        fireEvent.keyDown(pageInput, { key: 'Enter' });
+        expect(pageInput.value).toBe('5');
+        expect(lastBtn.hasAttribute('disabled')).toBe(true);
+
+        // First / Last buttons jump to ends
+        fireEvent.click(firstBtn);
+        expect(pageInput.value).toBe('1');
+        fireEvent.click(lastBtn);
+        expect(pageInput.value).toBe('5');
+
+        // Arrow keys do NOT flip pages while a dialog is open
+        fireEvent.click(firstBtn);
+        expect(pageInput.value).toBe('1');
+        fireEvent.click(screen.getByRole('button', { name: /Umbreon ex, pocket 1/i }));
+        expect(screen.getByRole('dialog')).toBeTruthy();
+        fireEvent.keyDown(window, { key: 'ArrowRight' });
+        expect(pageInput.value).toBe('1');
+    });
+
+    it('opens BinderSlotModal on Enter for filled pockets without hijacking Space for keyboard dragging', async () => {
+        render(
+            <TooltipProvider>
+                <BinderSpreadEditor binderId='b_1' />
+            </TooltipProvider>
+        );
+
+        const filledPocketBtn = screen.getByRole('button', { name: /Umbreon ex, pocket 1/i });
+        fireEvent.keyDown(filledPocketBtn, { key: ' ' });
+        expect(screen.queryByRole('dialog')).toBeNull();
+
+        fireEvent.keyDown(filledPocketBtn, { key: 'Enter' });
+        fireEvent.keyUp(filledPocketBtn, { key: 'Enter' });
+        const dialog = await screen.findByRole('dialog');
+        expect(dialog).toBeTruthy();
+
+        fireEvent.keyDown(dialog, { key: 'Escape' });
+        await waitFor(() => {
+            expect(screen.queryByRole('dialog')).toBeNull();
+        });
     });
 
     it('supports 1-click add from Collection (with no multi-select checkboxes), placing chase slots from Wishlist, and searching Catalog', async () => {
@@ -390,8 +489,10 @@ describe('BinderSpreadEditor (BDD)', () => {
         // Already-placed copy is badged In binder
         expect(screen.getByText(/In binder/i)).toBeTruthy();
 
-        // Multi-select checkboxes are removed on desktop too
+        // Multi-select checkboxes are removed on desktop too, and no nested interactive button roles exist
         expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+        const pickerPanel = screen.getByTestId('binder-picker-panel');
+        expect(pickerPanel.querySelectorAll('[role="button"] button')).toHaveLength(0);
 
         // 1-click add Charizard ex copy from Collection
         fireEvent.click(screen.getByRole('button', { name: /Add Charizard ex copy to binder/i }));
@@ -454,7 +555,7 @@ describe('BinderSpreadEditor (BDD)', () => {
         );
 
         // Click owned slot 0 (Umbreon ex) — shows acquisition date below prices
-        fireEvent.click(screen.getByTestId('binder-pocket-0'));
+        fireEvent.click(screen.getByRole('button', { name: /Umbreon ex, pocket 1/i }));
         expect(await screen.findByText(/Page 1 · Row 1, Col 1/i)).toBeTruthy();
         expect(screen.getByText(/Dec 27, 2026/i)).toBeTruthy();
 
@@ -474,7 +575,7 @@ describe('BinderSpreadEditor (BDD)', () => {
         });
 
         // Click chase slot 2 (Base Set Charizard) — displays copy with acquired date & fulfills
-        fireEvent.click(screen.getByTestId('binder-pocket-2'));
+        fireEvent.click(screen.getByRole('button', { name: /Charizard \(Chase\), pocket 3/i }));
         expect(await screen.findByText(/Fulfill chase slot/i)).toBeTruthy();
         expect(screen.getByText(/Acquired Dec 20, 2026/i)).toBeTruthy();
 
@@ -485,7 +586,7 @@ describe('BinderSpreadEditor (BDD)', () => {
             });
         });
 
-        // When no matching owned copies exist, disabled preview rows communicate fulfillment affordance
+        // When no matching owned copies exist, unowned preview rows stay crisp with focusable tooltip triggers
         cleanup();
         mockCollectionEntries = [];
         render(
@@ -493,12 +594,19 @@ describe('BinderSpreadEditor (BDD)', () => {
                 <BinderSpreadEditor binderId='b_1' />
             </TooltipProvider>
         );
-        fireEvent.click(screen.getByTestId('binder-pocket-2'));
-        expect(await screen.findByText(/Raw \(Near Mint\)/i)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: /Charizard \(Chase\), pocket 3/i }));
+        const rawLabel = await screen.findByText(/Raw \(Near Mint\)/i);
+        const previewRow = rawLabel.closest('div')?.parentElement;
+        expect(previewRow?.className ?? '').not.toContain('opacity-65');
         const disabledUseButtons = screen.getAllByRole('button', { name: /^Use copy$/i });
         expect(disabledUseButtons).toHaveLength(2);
         disabledUseButtons.forEach((btn) => {
             expect(btn.hasAttribute('disabled')).toBe(true);
+            expect(btn.parentElement?.getAttribute('tabindex')).toBe('0');
+        });
+        fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+        await waitFor(() => {
+            expect(screen.queryByRole('dialog')).toBeNull();
         });
     });
 
