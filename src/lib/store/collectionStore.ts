@@ -389,6 +389,11 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     cleanUpdates.customMarketValue = null;
                 }
 
+                // Switching availability back to Personal Collection clears askingPrice atomically
+                if (cleanUpdates.tradeStatus === TradeStatus.NONE) {
+                    cleanUpdates.askingPrice = null;
+                }
+
                 // Switching tradeStatus back to NONE clears askingPrice atomically
                 if (cleanUpdates.tradeStatus === TradeStatus.NONE) {
                     cleanUpdates.askingPrice = null;
