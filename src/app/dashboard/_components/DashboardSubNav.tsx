@@ -1,22 +1,12 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Bookmark, BookOpen, LayoutGrid, LineChart } from 'lucide-react';
+import { SectionSubNav, type SectionSubNavItem } from '@/src/components/layout/SectionSubNav';
 import { useWishlistStore } from '@/src/lib/store/wishlistStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useBinderStore } from '@/src/lib/store/binderStore';
 import { resolveBindersNavState } from '@/src/shared-types/binderView';
-
-interface SubNavTab {
-    href: string;
-    matchPrefix?: string;
-    label: string;
-    icon: React.ElementType;
-    exact?: boolean;
-    count?: number;
-    onClick?: () => void;
-}
 
 export function DashboardSubNav() {
     const pathname = usePathname();
@@ -33,8 +23,9 @@ export function DashboardSubNav() {
         lastOpenedBinderId
     );
 
-    const tabs: SubNavTab[] = [
+    const tabs: SectionSubNavItem[] = [
         {
+            id: 'collection',
             href: '/dashboard',
             label: 'Collection',
             icon: LayoutGrid,
@@ -42,11 +33,13 @@ export function DashboardSubNav() {
             count: collectionCount > 0 ? collectionCount : undefined
         },
         {
+            id: 'portfolio',
             href: '/dashboard/portfolio',
             label: 'Portfolio',
             icon: LineChart
         },
         {
+            id: 'binders',
             href: bindersHref,
             matchPrefix: '/dashboard/binders',
             label: 'Binders',
@@ -55,6 +48,7 @@ export function DashboardSubNav() {
             onClick: isInsideSpecificBinder ? () => setLastOpenedBinderId(null) : undefined
         },
         {
+            id: 'wishlist',
             href: '/dashboard/wishlist',
             label: 'Wishlist',
             icon: Bookmark,
@@ -62,46 +56,5 @@ export function DashboardSubNav() {
         }
     ];
 
-    return (
-        <nav
-            aria-label='Dashboard sections'
-            className='flex items-center gap-0.5 overflow-x-auto border-b border-border pb-px sm:gap-1'
-        >
-            {tabs.map((tab) => {
-                const Icon = tab.icon;
-                const matchBase = tab.matchPrefix ?? tab.href;
-                const isActive = tab.exact
-                    ? pathname === matchBase
-                    : pathname === matchBase || pathname.startsWith(`${matchBase}/`);
-
-                return (
-                    <Link
-                        key={tab.label}
-                        href={tab.href}
-                        onClick={tab.onClick}
-                        aria-current={isActive ? 'page' : undefined}
-                        className={`relative inline-flex shrink-0 items-center gap-1.5 border-b-2 px-2 py-2.5 text-[13px] font-medium transition-colors sm:gap-2 sm:px-3.5 sm:text-sm ${
-                            isActive
-                                ? 'border-primary text-foreground'
-                                : 'border-transparent text-muted-foreground hover:border-border hover:text-foreground'
-                        }`}
-                    >
-                        <Icon className='hidden h-4 w-4 sm:block' />
-                        <span>{tab.label}</span>
-                        {tab.count !== undefined && (
-                            <span
-                                className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums leading-none ${
-                                    isActive
-                                        ? 'bg-primary text-primary-foreground'
-                                        : 'bg-muted text-muted-foreground'
-                                }`}
-                            >
-                                {tab.count}
-                            </span>
-                        )}
-                    </Link>
-                );
-            })}
-        </nav>
-    );
+    return <SectionSubNav ariaLabel='Dashboard sections' items={tabs} variant='standalone' />;
 }

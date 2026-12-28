@@ -32,8 +32,8 @@ export function PublicBinderPreviewCard({
         <>
             <div aria-hidden='true' className={`w-1.5 shrink-0 ${colorStyle.spineBg}`} />
             <div className='flex min-w-0 flex-1 items-stretch gap-3 p-2.5'>
-                {/* Compact left cover thumbnail */}
-                <div className='relative w-24 shrink-0 self-center'>
+                {/* Left cover artwork */}
+                <div className='relative w-[46%] min-w-[128px] max-w-[176px] shrink-0 self-center'>
                     {featured && (
                         <span className='absolute left-1 top-1 z-10 rounded-full border border-border/70 bg-background/90 px-1.5 py-0.5 text-[9px] font-semibold text-foreground backdrop-blur-sm'>
                             Featured
@@ -44,8 +44,8 @@ export function PublicBinderPreviewCard({
                         coverImageKey={binder.coverImageKey}
                         coverCrop={binder.coverCrop}
                         previewCards={binder.previewCards}
-                        coverSizes='192px'
-                        mosaicSizes='64px'
+                        coverSizes='240px'
+                        mosaicSizes='96px'
                     />
                 </div>
 

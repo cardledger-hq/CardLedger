@@ -1,12 +1,10 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import Link from 'next/link';
 import { Search, X } from 'lucide-react';
 import { CardCondition, TradeStatus } from '@/prisma/generated/enums';
 import type { PublicPortfolioHolding } from '@/src/services/profileService';
-import { ResilientImage } from '@/src/components/cards/ResilientImage';
-import r2ImageLoader from '@/src/lib/loader';
+import { ProfileCardTile } from '@/src/components/profile/ProfileCardTile';
 import { Input } from '@/src/components/ui/input';
 import {
     Select,
@@ -16,13 +14,7 @@ import {
     SelectValue
 } from '@/src/components/ui/select';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
-import { formatGradeBadge, getGradePillClassName } from '@/src/shared-types/grading';
-import {
-    getTradeStatusOverlayClasses,
-    matchesAvailabilityFilter,
-    TRADE_STATUS_BADGE_LABELS,
-    VARIANT_SHORT_LABELS
-} from '@/src/shared-types/wishlist';
+import { matchesAvailabilityFilter, VARIANT_SHORT_LABELS } from '@/src/shared-types/wishlist';
 
 type ConditionFilter = 'ALL' | 'RAW' | 'GRADED';
 type AvailabilityFilter = 'ALL' | 'FOR_TRADE' | 'FOR_SALE';
@@ -221,68 +213,33 @@ export function PublicCollectionTab({ holdings }: { holdings: PublicPortfolioHol
                 </div>
             ) : (
                 <div className='grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5'>
-                    {filtered.map((item) => {
-                        const isGraded =
-                            item.condition === CardCondition.graded &&
-                            item.gradingCompany &&
-                            item.grade;
-
-                        return (
-                            <Link
-                                key={item.id}
-                                href={`/cards/${encodeURIComponent(item.cardId)}`}
-                                className='group flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-colors hover:border-foreground/30'
-                            >
-                                <div className='relative aspect-[2.5/3.5] w-full overflow-hidden bg-muted'>
-                                    <ResilientImage
-                                        loader={r2ImageLoader}
-                                        src={item.imageKey}
-                                        alt={item.cardName}
-                                        fill
-                                        sizes='200px'
-                                        className='object-cover transition-transform duration-300 group-hover:scale-[1.02]'
-                                    />
-                                    {item.tradeStatus !== TradeStatus.NONE && (
-                                        <span
-                                            className={`absolute right-1.5 top-1.5 rounded border px-1.5 py-0.5 text-[10px] font-bold backdrop-blur-sm ${getTradeStatusOverlayClasses(item.tradeStatus)}`}
-                                        >
-                                            {TRADE_STATUS_BADGE_LABELS[item.tradeStatus]}
-                                        </span>
-                                    )}
-                                    {isGraded && (
-                                        <span
-                                            className={`absolute bottom-1.5 left-1.5 rounded border px-1.5 py-0.5 text-[10px] font-bold shadow-sm ${getGradePillClassName(item.gradingCompany!, item.grade!)}`}
-                                        >
-                                            {formatGradeBadge(item.gradingCompany!, item.grade!)}
-                                        </span>
-                                    )}
-                                </div>
-
-                                <div className='flex flex-1 flex-col gap-0.5 p-2.5'>
-                                    <p className='truncate text-xs font-semibold text-foreground'>
-                                        {item.cardName}
-                                    </p>
-                                    <p className='truncate text-[10px] text-muted-foreground'>
-                                        {item.setName} #{item.cardNumber}
-                                    </p>
-                                    <div className='mt-auto flex items-baseline justify-between gap-1 pt-1 text-[11px]'>
-                                        <span className='truncate text-[10px] text-muted-foreground'>
-                                            {VARIANT_SHORT_LABELS[item.variant]}
-                                        </span>
-                                        {item.marketValue !== null ? (
-                                            <span className='shrink-0 font-semibold tabular-nums text-foreground'>
-                                                {formatPrice(item.marketValue)}
-                                            </span>
-                                        ) : (
-                                            <span className='shrink-0 text-[10px] text-muted-foreground'>
-                                                Unpriced
-                                            </span>
-                                        )}
-                                    </div>
-                                </div>
-                            </Link>
-                        );
-                    })}
+                    {filtered.map((item) => (
+                        <ProfileCardTile
+                            key={item.id}
+                            cardId={item.cardId}
+                            imageKey={item.imageKey}
+                            cardName={item.cardName}
+                            subtitle={`${item.setName} #${item.cardNumber}`}
+                            footerLeft={VARIANT_SHORT_LABELS[item.variant]}
+                            footerRight={
+                                item.marketValue !== null ? (
+                                    <span className='font-semibold tabular-nums text-foreground'>
+                                        {formatPrice(item.marketValue)}
+                                    </span>
+                                ) : (
+                                    <span className='text-[10px] text-muted-foreground'>
+                                        Unpriced
+                                    </span>
+                                )
+                            }
+                            tradeStatus={item.tradeStatus}
+                            condition={item.condition}
+                            gradingCompany={item.gradingCompany}
+                            grade={item.grade}
+                            density='comfortable'
+                            sizes='200px'
+                        />
+                    ))}
                 </div>
             )}
         </div>

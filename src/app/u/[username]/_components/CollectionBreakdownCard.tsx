@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { ArrowRight, Award, Layers, LayoutGrid, Lock, TrendingDown, TrendingUp } from 'lucide-react';
 import type { PublicPortfolioData } from '@/src/services/profileService';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
@@ -7,8 +8,8 @@ import { useFormatPrice } from '@/src/lib/store/currencyStore';
 export interface CollectionBreakdownCardProps {
     portfolio: PublicPortfolioData;
     isPrivate?: boolean;
-    onViewCollection: () => void;
-    onViewPortfolio: () => void;
+    collectionHref: string;
+    portfolioHref: string;
 }
 
 /**
@@ -18,8 +19,8 @@ export interface CollectionBreakdownCardProps {
 export function CollectionBreakdownCard({
     portfolio,
     isPrivate = false,
-    onViewCollection,
-    onViewPortfolio
+    collectionHref,
+    portfolioHref
 }: CollectionBreakdownCardProps) {
     const formatPrice = useFormatPrice();
 
@@ -39,14 +40,13 @@ export function CollectionBreakdownCard({
                     )}
                     <h2 className='text-sm font-semibold text-foreground'>Collection</h2>
                 </div>
-                <button
-                    type='button'
-                    onClick={onViewCollection}
+                <Link
+                    href={collectionHref}
                     className='inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline'
                 >
                     Browse
                     <ArrowRight className='h-3 w-3' aria-hidden='true' />
-                </button>
+                </Link>
             </div>
 
             <div className='grid grid-cols-2 gap-2.5'>
@@ -114,14 +114,13 @@ export function CollectionBreakdownCard({
                     )}
                 </div>
 
-                <button
-                    type='button'
-                    onClick={onViewPortfolio}
+                <Link
+                    href={portfolioHref}
                     className='inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline'
                 >
                     View Portfolio
                     <ArrowRight className='h-3 w-3' aria-hidden='true' />
-                </button>
+                </Link>
             </div>
         </section>
     );
