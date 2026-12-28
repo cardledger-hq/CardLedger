@@ -2,7 +2,6 @@
 
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
-import { format } from 'date-fns';
 import {
     Dialog,
     DialogContent,
@@ -25,6 +24,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/too
 import { CardCondition, CardVariant, TradeStatus } from '@/prisma/generated/enums';
 import { getSlotCoordinates, getSlotIndexFromCoordinates } from '@/src/shared-types/binder';
 import {
+    formatBinderDate,
     getFulfillableCollectionCopies,
     ResolvedBinderSlot
 } from '@/src/shared-types/binderView';
@@ -62,13 +62,6 @@ export interface BinderSlotModalProps {
     cols: number;
     rows: number;
     totalPages: number;
-}
-
-function formatOptionalDate(raw: Date | string | null | undefined): string | null {
-    if (!raw) return null;
-    const d = raw instanceof Date ? raw : new Date(raw);
-    if (Number.isNaN(d.getTime())) return null;
-    return format(d, 'MMM d, yyyy');
 }
 
 export function BinderSlotModal(props: BinderSlotModalProps) {
@@ -167,7 +160,7 @@ function BinderSlotModalContent({
         slot.gradingCompany &&
         slot.grade;
 
-    const acquiredLabel = formatOptionalDate(slot.acquiredAt);
+    const acquiredLabel = formatBinderDate(slot.acquiredAt);
 
     return (
         <>
@@ -413,7 +406,7 @@ function BinderSlotModalContent({
                                                 copy.condition === CardCondition.graded &&
                                                 copy.gradingCompany &&
                                                 copy.grade;
-                                            const copyDate = formatOptionalDate(copy.createdAt);
+                                            const copyDate = formatBinderDate(copy.createdAt);
                                             const copyTrade =
                                                 copy.tradeStatus &&
                                                 copy.tradeStatus !== TradeStatus.NONE

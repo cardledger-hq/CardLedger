@@ -1,12 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { format } from 'date-fns';
 import { Globe, Lock, Settings2 } from 'lucide-react';
 import { BinderVisibility } from '@/prisma/generated/enums';
 import { FrontendBinder } from '@/src/lib/store/binderStore';
 import {
     BinderSummary,
+    formatBinderDate,
     getBinderCoverPreviewCards,
     resolveBinderColorStyle,
     ResolvedBinderSlot
@@ -38,16 +38,7 @@ export function BinderHubCard({
     const isPublic = binder.visibility === BinderVisibility.PUBLIC;
     const crop = binder.coverCrop ?? { x: 50, y: 50, zoom: 1, rotate: 0 };
     const coverRotate = crop.rotate ?? 0;
-    const createdDate =
-        binder.createdAt instanceof Date
-            ? binder.createdAt
-            : binder.createdAt
-              ? new Date(binder.createdAt)
-              : null;
-    const createdLabel =
-        createdDate && !Number.isNaN(createdDate.getTime())
-            ? format(createdDate, 'MMM d, yyyy')
-            : null;
+    const createdLabel = formatBinderDate(binder.createdAt);
 
     const binderHref = `/dashboard/binders/${encodeURIComponent(binder.id)}`;
 

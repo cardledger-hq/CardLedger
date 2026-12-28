@@ -39,7 +39,7 @@ import {
 } from '@/src/shared-types/binderView';
 import { FrontendBinder, useBinderStore } from '@/src/lib/store/binderStore';
 import { useCardStore } from '@/src/lib/store/cardStore';
-import { NormalizedCard } from '@/src/shared-types/card-index';
+import { searchCatalogCards } from '@/src/lib/catalogSearch';
 import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
 import { Loader2, RotateCcw, Search, Trash2, X } from 'lucide-react';
@@ -240,81 +240,22 @@ function BinderFormModalContent({
 
     const coverGridRef = useRef<VirtuosoGridHandle | null>(null);
 
-    const coverMatches = useMemo(() => {
-        const rawQuery = coverSearch.trim();
-        const lowerQuery = rawQuery.toLowerCase();
-        if (!rawQuery && coverSetId === 'ALL') return [];
-        const results: Array<{ id: string; name: string; setName: string; img: string }> = [];
-
-        const pushCard = (card: NormalizedCard) => {
-            const setInfo = sets[card.s];
-            const setId = setInfo?.id ?? '';
-            if (coverSetId !== 'ALL' && setId !== coverSetId) {
-                return;
-            }
-            results.push({
-                id: card.id,
-                name: names[card.n] ?? '',
-                setName: setInfo?.name ?? '',
-                img: card.img ?? `cards/${card.id}`
-            });
-        };
-
-        if (rawQuery && ufInstance && searchHaystack && searchHaystack.length > 0 && cards?.length) {
-            const [idxs, info, order] = ufInstance.search(searchHaystack, rawQuery);
-            if (order && info) {
-                for (let i = 0; i < order.length; i++) {
-                    const card = cards[info.idx[order[i]]];
-                    if (card) pushCard(card);
-                }
-            } else if (idxs) {
-                for (let i = 0; i < idxs.length; i++) {
-                    const card = cards[idxs[i]];
-                    if (card) pushCard(card);
-                }
-            }
-            return results;
-        }
-
-        const pushIfMatch = (card: NonNullable<ReturnType<typeof cardMap.get>>) => {
-            const setInfo = sets[card.s];
-            const setId = setInfo?.id ?? '';
-            if (coverSetId !== 'ALL' && setId !== coverSetId) {
-                return;
-            }
-            const cardName = names[card.n] ?? '';
-            const setName = setInfo?.name ?? '';
-            if (
-                lowerQuery &&
-                !cardName.toLowerCase().includes(lowerQuery) &&
-                !setName.toLowerCase().includes(lowerQuery) &&
-                !card.num.toLowerCase().includes(lowerQuery) &&
-                !card.id.toLowerCase().includes(lowerQuery)
-            ) {
-                return;
-            }
-            results.push({
-                id: card.id,
-                name: cardName,
-                setName,
-                img: card.img ?? `cards/${card.id}`
-            });
-        };
-
-        const indexedSetCardIds = coverSetId !== 'ALL' ? setIndex?.get(coverSetId) : undefined;
-        if (indexedSetCardIds && indexedSetCardIds.size > 0) {
-            for (const cardId of indexedSetCardIds) {
-                const card = cardMap.get(cardId);
-                if (card) pushIfMatch(card);
-            }
-        } else {
-            for (const card of cardMap.values()) {
-                pushIfMatch(card);
-            }
-        }
-
-        return results;
-    }, [coverSearch, coverSetId, cardMap, cards, names, sets, setIndex, ufInstance, searchHaystack]);
+    const coverMatches = useMemo(
+        () =>
+            searchCatalogCards({
+                query: coverSearch,
+                setId: coverSetId,
+                allowEmpty: false,
+                cardMap,
+                cards,
+                names,
+                sets,
+                setIndex,
+                ufInstance,
+                searchHaystack
+            }),
+        [coverSearch, coverSetId, cardMap, cards, names, sets, setIndex, ufInstance, searchHaystack]
+    );
 
     useEffect(() => {
         coverGridRef.current?.scrollTo({ top: 0 });
@@ -857,7 +798,7 @@ function BinderFormModalContent({
                                                         >
                                                             <ResilientImage
                                                                 loader={r2ImageLoader}
-                                                                src={card.img}
+                                                                src={card.imageKey}
                                                                 alt={card.name}
                                                                 fill
                                                                 sizes='80px'

@@ -6,6 +6,7 @@ import { Bookmark, BookOpen, LayoutGrid, LineChart } from 'lucide-react';
 import { useWishlistStore } from '@/src/lib/store/wishlistStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useBinderStore } from '@/src/lib/store/binderStore';
+import { resolveBindersNavState } from '@/src/shared-types/binderView';
 
 interface SubNavTab {
     href: string;
@@ -26,14 +27,11 @@ export function DashboardSubNav() {
     const binderCount = binders.length;
     const wishlistCount = useWishlistStore((s) => s.items.length);
 
-    const isInsideSpecificBinder =
-        pathname.startsWith('/dashboard/binders/') && pathname !== '/dashboard/binders';
-    const activeBinderExists =
-        lastOpenedBinderId !== null && binders.some((b) => b.id === lastOpenedBinderId);
-    const bindersHref =
-        !isInsideSpecificBinder && activeBinderExists
-            ? `/dashboard/binders/${lastOpenedBinderId}`
-            : '/dashboard/binders';
+    const { href: bindersHref, isInsideSpecificBinder } = resolveBindersNavState(
+        pathname,
+        binders,
+        lastOpenedBinderId
+    );
 
     const tabs: SubNavTab[] = [
         {

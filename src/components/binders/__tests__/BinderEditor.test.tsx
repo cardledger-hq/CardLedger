@@ -13,7 +13,6 @@ import {
 import { BinderSpreadEditor } from '../BinderSpreadEditor';
 
 const mockAddEntry = vi.fn();
-const mockBulkAddEntries = vi.fn();
 const mockMoveEntry = vi.fn();
 const mockUpdateEntry = vi.fn();
 const mockRemoveEntry = vi.fn();
@@ -52,7 +51,6 @@ vi.mock('@/src/lib/store/binderStore', () => ({
             lastOpenedBinderId: 'b_1',
             setLastOpenedBinderId: mockSetLastOpenedBinderId,
             addEntry: mockAddEntry,
-            bulkAddEntries: mockBulkAddEntries,
             moveEntry: mockMoveEntry,
             updateEntry: mockUpdateEntry,
             removeEntry: mockRemoveEntry,
@@ -267,7 +265,6 @@ describe('BinderSpreadEditor (BDD)', () => {
         mockExtraCatalogCards = [];
         mockExtraNames = [];
         mockAddEntry.mockResolvedValue({ id: 'be_new' });
-        mockBulkAddEntries.mockResolvedValue(undefined);
         mockMoveEntry.mockResolvedValue(undefined);
         mockUpdateEntry.mockResolvedValue(undefined);
         mockRemoveEntry.mockResolvedValue(undefined);

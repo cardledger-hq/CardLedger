@@ -8,6 +8,7 @@ import {
     FullCardData
 } from '@/src/shared-types/card-index';
 import uFuzzy from '@leeoniya/ufuzzy';
+import { CARD_UFUZZY_OPTIONS } from '@/src/lib/catalogSearch';
 
 const R2_PUBLIC_URL = process.env.NEXT_PUBLIC_R2_PUBLIC_URL || 'https://assets.cardledger.io';
 
@@ -49,37 +50,6 @@ export type CardStoreState = LookupTables & {
 
     ufInstance: uFuzzy | null;
     searchHaystack: string[];
-};
-
-// If search querying, use
-// Relevance sort: shortest matches first
-const customSort = (info: any, haystack: string[], needle: string) => {
-    const { idx, start } = info;
-    const order = new Array(idx.length);
-    for (let i = 0; i < idx.length; i++) order[i] = i;
-
-    order.sort((a, b) => {
-        // Prioritize starts-with (lower start index is better)
-        if (start[a] !== start[b]) {
-            return start[a] - start[b];
-        }
-
-        // If start is tied, prioritize shortest string (closer to exact match)
-        const lenA = haystack[idx[a]].length;
-        const lenB = haystack[idx[b]].length;
-
-        return lenA - lenB;
-    });
-
-    return order;
-};
-
-const ufOptions = {
-    // intraMode: 1 allows for partial matches inside words (crucial for IDs like 'sv1-001')
-    intraMode: 1,
-    // Optimize for standard latin characters + numbers
-    intraChars: '[a-z0-9]',
-    sort: customSort
 };
 
 // Helper function to build filtering indexes
@@ -145,7 +115,7 @@ function buildIndexes(fullData: FullCardData) {
     }
 
     //console.log('[CardStore]: Building uFuzzy index...');
-    const ufInstance = new uFuzzy(ufOptions);
+    const ufInstance = new uFuzzy(CARD_UFUZZY_OPTIONS);
     //console.log('[CardStore]: ✅ uFuzzy index built.');
 
     return {

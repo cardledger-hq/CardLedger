@@ -3,7 +3,6 @@
 import { useMemo, useState, useSyncExternalStore, useCallback, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { format } from 'date-fns';
 import {
     CollisionDetection,
     DndContext,
@@ -53,9 +52,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/too
 import { BinderVisibility, CardCondition, TradeStatus } from '@/prisma/generated/enums';
 import { getSlotCoordinates } from '@/src/shared-types/binder';
 import {
-    BinderCatalogCardLookup,
     buildBinderPageSlots,
     computeBinderSummary,
+    formatBinderDate,
     getBinderPageCount,
     resolveBinderColorStyle,
     resolveBinderSlots,
@@ -69,8 +68,6 @@ import {
 } from '@/src/shared-types/wishlist';
 import { useBinderStore } from '@/src/lib/store/binderStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
-import { useCardStore } from '@/src/lib/store/cardStore';
-import { useMarketStore } from '@/src/lib/store/marketStore';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
@@ -82,6 +79,7 @@ import {
     ChaseSlotDefaults
 } from './BinderPickerPanel';
 import { BinderSlotModal } from './BinderSlotModal';
+import { useBinderCardLookup } from './useBinderCardLookup';
 import { toast } from 'sonner';
 
 function useIsDesktopLg() {
@@ -476,10 +474,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
     const setLastOpenedBinderId = useBinderStore((s) => s.setLastOpenedBinderId);
 
     const collectionEntries = useCollectionStore((s) => s.entries);
-    const cardMap = useCardStore((s) => s.cardMap);
-    const names = useCardStore((s) => s.names);
-    const sets = useCardStore((s) => s.sets);
-    const prices = useMarketStore((s) => s.prices);
+    const cardLookup = useBinderCardLookup();
     const formatPrice = useFormatPrice();
 
     const binder = useMemo(
@@ -489,27 +484,6 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
     const binderEntries = useMemo(
         () => allBinderEntries.filter((e) => e.binderId === binderId),
         [allBinderEntries, binderId]
-    );
-
-    const cardLookup: BinderCatalogCardLookup = useMemo(
-        () => ({
-            getCard: (id: string) => {
-                const local = cardMap.get(id);
-                if (!local) return undefined;
-                const setInfo = sets[local.s];
-                return {
-                    id: local.id,
-                    name: names[local.n] ?? local.id,
-                    setId: setInfo?.id ?? '',
-                    setName: setInfo?.name ?? 'Unknown Set',
-                    number: local.num,
-                    printedTotal: setInfo?.printedTotal ?? 0,
-                    imageKey: local.img ?? `cards/${local.id}`
-                };
-            },
-            getPrices: (id: string) => prices[id]
-        }),
-        [cardMap, names, sets, prices]
     );
 
     const resolvedSlots = useMemo(
@@ -1003,16 +977,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
     const addPageLabel = isTwoPageSpread ? 'Add pages' : 'Add page';
     const addPageTooltip = isTwoPageSpread ? 'Add 2-page spread' : 'Add page';
 
-    const createdDate =
-        binder.createdAt instanceof Date
-            ? binder.createdAt
-            : binder.createdAt
-              ? new Date(binder.createdAt)
-              : null;
-    const createdLabel =
-        createdDate && !Number.isNaN(createdDate.getTime())
-            ? format(createdDate, 'MMM d, yyyy')
-            : null;
+    const createdLabel = formatBinderDate(binder.createdAt);
 
     const settingsButton = (
         <EditorTooltip suppressed={hasModalOpen} label='Binder settings'>
@@ -1639,7 +1604,6 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                     {isDesktop && pickerOpen && (
                         <aside className='sticky top-16 h-[calc(100vh-5rem)] w-[300px] shrink-0 xl:w-[320px]'>
                             <BinderPickerPanel
-                                binderId={binder.id}
                                 binderEntries={binderEntries}
                                 collectionEntries={collectionEntries}
                                 targetedSlotIndex={effectiveTargetedSlotIndex}
@@ -1687,7 +1651,6 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                         </DrawerHeader>
                         <div className='flex min-h-0 flex-1 flex-col overflow-hidden p-3'>
                             <BinderPickerPanel
-                                binderId={binder.id}
                                 binderEntries={binderEntries}
                                 collectionEntries={collectionEntries}
                                 targetedSlotIndex={effectiveTargetedSlotIndex}

@@ -9,14 +9,10 @@ import { useAuthSession } from '@/src/providers/SessionProvider';
 import { FrontendBinder, useBinderStore } from '@/src/lib/store/binderStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useCardStore } from '@/src/lib/store/cardStore';
-import { useMarketStore } from '@/src/lib/store/marketStore';
-import {
-    BinderCatalogCardLookup,
-    computeBinderSummary,
-    resolveBinderSlots
-} from '@/src/shared-types/binderView';
+import { computeBinderSummary, resolveBinderSlots } from '@/src/shared-types/binderView';
 import { BinderHubCard } from '@/src/components/binders/BinderHubCard';
 import { BinderFormModal } from '@/src/components/binders/BinderFormModal';
+import { useBinderCardLookup } from '@/src/components/binders/useBinderCardLookup';
 
 function BindersHubSkeleton() {
     return (
@@ -44,10 +40,8 @@ export function BindersHubView() {
     const initializeBinders = useBinderStore((s) => s.initialize);
 
     const collectionEntries = useCollectionStore((s) => s.entries);
-    const cardMap = useCardStore((s) => s.cardMap);
-    const names = useCardStore((s) => s.names);
-    const sets = useCardStore((s) => s.sets);
-    const prices = useMarketStore((s) => s.prices);
+    const cardMapSize = useCardStore((s) => s.cardMap.size);
+    const cardLookup = useBinderCardLookup();
 
     const [createOpen, setCreateOpen] = useState(false);
     const [editingBinder, setEditingBinder] = useState<FrontendBinder | null>(null);
@@ -63,27 +57,6 @@ export function BindersHubView() {
             void initializeBinders(session.user.id);
         }
     }, [session?.user?.id, initializeBinders]);
-
-    const cardLookup: BinderCatalogCardLookup = useMemo(
-        () => ({
-            getCard: (id: string) => {
-                const local = cardMap.get(id);
-                if (!local) return undefined;
-                const setInfo = sets[local.s];
-                return {
-                    id: local.id,
-                    name: names[local.n] ?? local.id,
-                    setId: setInfo?.id ?? '',
-                    setName: setInfo?.name ?? 'Unknown Set',
-                    number: local.num,
-                    printedTotal: setInfo?.printedTotal ?? 0,
-                    imageKey: local.img ?? `cards/${local.id}`
-                };
-            },
-            getPrices: (id: string) => prices[id]
-        }),
-        [cardMap, names, sets, prices]
-    );
 
     const binderCardsData = useMemo(() => {
         const entriesByBinder = new Map<string, typeof binderEntries>();
@@ -109,7 +82,7 @@ export function BindersHubView() {
 
     const isLoading =
         (status === 'loading' && binders.length === 0) ||
-        (binders.length > 0 && cardMap.size === 0);
+        (binders.length > 0 && cardMapSize === 0);
 
     if (isLoading) {
         return <BindersHubSkeleton />;

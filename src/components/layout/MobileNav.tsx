@@ -23,6 +23,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/src/components/ui/avatar'
 import { useAuthSession } from '@/src/providers/SessionProvider';
 import { useBinderStore } from '@/src/lib/store/binderStore';
 import { useWishlistStore } from '@/src/lib/store/wishlistStore';
+import { resolveBindersNavState } from '@/src/shared-types/binderView';
 import { signOutAndClearLocalData } from '@/src/lib/logoutCleanup';
 
 const NavLinkInner = ({
@@ -107,14 +108,11 @@ function BindersNavLinkInner({
     const lastOpenedBinderId = useBinderStore((s) => s.lastOpenedBinderId);
     const setLastOpenedBinderId = useBinderStore((s) => s.setLastOpenedBinderId);
 
-    const isInsideSpecificBinder =
-        pathname.startsWith('/dashboard/binders/') && pathname !== '/dashboard/binders';
-    const activeBinderExists =
-        lastOpenedBinderId !== null && binders.some((b) => b.id === lastOpenedBinderId);
-    const href =
-        !isInsideSpecificBinder && activeBinderExists
-            ? `/dashboard/binders/${lastOpenedBinderId}`
-            : '/dashboard/binders';
+    const { href, isInsideSpecificBinder } = resolveBindersNavState(
+        pathname,
+        binders,
+        lastOpenedBinderId
+    );
     const isActive =
         pathname === '/dashboard/binders' || pathname.startsWith('/dashboard/binders/');
 

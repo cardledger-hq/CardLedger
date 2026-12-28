@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { MobileNav } from './MobileNav';
@@ -22,17 +22,7 @@ export const navItems = [
     { href: '/about', label: 'About' }
 ];
 
-function ActiveNavLink({
-    href,
-    label,
-    isMobile = false,
-    onSelect
-}: {
-    href: string;
-    label: string;
-    isMobile?: boolean;
-    onSelect: () => void;
-}) {
+function ActiveNavLink({ href, label }: { href: string; label: string }) {
     const pathname = usePathname();
     const basePath = href.split('?')[0];
     const isActive =
@@ -41,7 +31,6 @@ function ActiveNavLink({
     return (
         <Link
             href={href}
-            onClick={() => isMobile && onSelect()}
             className={`text-base font-medium transition-colors hover:text-primary ${
                 isActive ? 'text-foreground' : 'text-muted-foreground'
             }`}
@@ -51,7 +40,7 @@ function ActiveNavLink({
     );
 }
 
-function HeaderSearchSlot({ onSuggestionClick }: { onSuggestionClick: () => void }) {
+function HeaderSearchSlot() {
     const pathname = usePathname();
     const isCardsPage = pathname === '/cards';
     const isSetPage = pathname.startsWith('/sets/');
@@ -60,16 +49,13 @@ function HeaderSearchSlot({ onSuggestionClick }: { onSuggestionClick: () => void
         return null;
     }
 
-    return <HeaderSearchBar onSuggestionClick={onSuggestionClick} />;
+    return <HeaderSearchBar />;
 }
 
 export function Header() {
     const { data: session } = useAuthSession();
     const user = session?.user;
-    const [isMenuOpen, setIsMenuOpen] = useState(false);
-
     const isOffline = useIsOffline();
-    void isMenuOpen;
 
     return (
         <header className='sticky top-0 z-50 w-full border-b border-border bg-card'>
@@ -97,11 +83,7 @@ export function Header() {
                                     </Link>
                                 }
                             >
-                                <ActiveNavLink
-                                    href={item.href}
-                                    label={item.label}
-                                    onSelect={() => setIsMenuOpen(false)}
-                                />
+                                <ActiveNavLink href={item.href} label={item.label} />
                             </Suspense>
                         ))}
                     </nav>
@@ -110,16 +92,8 @@ export function Header() {
                 {/* Desktop actions group */}
                 <div className='flex items-center gap-4'>
                     <div className='hidden w-full max-w-sm items-center space-x-2 md:flex'>
-                        <Suspense
-                            fallback={
-                                <HeaderSearchBar
-                                    onSuggestionClick={() => setIsMenuOpen(false)}
-                                />
-                            }
-                        >
-                            <HeaderSearchSlot
-                                onSuggestionClick={() => setIsMenuOpen(false)}
-                            />
+                        <Suspense fallback={<HeaderSearchBar />}>
+                            <HeaderSearchSlot />
                         </Suspense>
                     </div>
 

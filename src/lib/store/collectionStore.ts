@@ -396,11 +396,6 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     cleanUpdates.askingPrice = null;
                 }
 
-                // Switching tradeStatus back to NONE clears askingPrice atomically
-                if (cleanUpdates.tradeStatus === TradeStatus.NONE) {
-                    cleanUpdates.askingPrice = null;
-                }
-
                 const mutationRecord: OfflineMutation = {
                     type: 'UPDATE',
                     entryId,

@@ -1,3 +1,4 @@
+import { format } from 'date-fns';
 import {
     CardCondition,
     CardVariant,
@@ -370,4 +371,26 @@ export function getFulfillableCollectionCopies<T extends { id: string; cardId: s
             .filter((id): id is string => id !== null)
     );
     return collectionEntries.filter((c) => c.cardId === chaseCardId && !placedIds.has(c.id));
+}
+
+export function formatBinderDate(raw: Date | string | null | undefined): string | null {
+    const d = normalizeOptionalDate(raw);
+    return d ? format(d, 'MMM d, yyyy') : null;
+}
+
+export function resolveBindersNavState(
+    pathname: string,
+    binders: readonly { id: string }[],
+    lastOpenedBinderId: string | null
+): { href: string; isInsideSpecificBinder: boolean } {
+    const isInsideSpecificBinder =
+        pathname.startsWith('/dashboard/binders/') && pathname !== '/dashboard/binders';
+    const activeBinderExists =
+        lastOpenedBinderId !== null && binders.some((b) => b.id === lastOpenedBinderId);
+    const href =
+        !isInsideSpecificBinder && activeBinderExists
+            ? `/dashboard/binders/${lastOpenedBinderId}`
+            : '/dashboard/binders';
+
+    return { href, isInsideSpecificBinder };
 }
