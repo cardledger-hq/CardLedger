@@ -87,7 +87,7 @@ export function BinderHubCard({
                                             key={slot.id}
                                             className={`relative aspect-[2.5/3.5] overflow-hidden rounded border bg-muted ${
                                                 slot.isChase
-                                                    ? 'border-dashed border-border/80'
+                                                    ? 'border-dashed border-muted-foreground/65'
                                                     : 'border-border/60'
                                             }`}
                                         >
@@ -98,7 +98,7 @@ export function BinderHubCard({
                                                 fill
                                                 sizes='96px'
                                                 className={`object-cover ${
-                                                    slot.isChase ? 'opacity-50 grayscale-[70%]' : ''
+                                                    slot.isChase ? 'opacity-65 grayscale-[55%]' : ''
                                                 }`}
                                             />
                                         </div>

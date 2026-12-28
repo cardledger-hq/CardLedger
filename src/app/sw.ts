@@ -43,4 +43,13 @@ const serwist = new Serwist({
   },
 });
 
+// Never intercept SSE event streams (/stream) — NetworkFirst would timeout or throw no-response errors.
+self.addEventListener("fetch", (event) => {
+  const url = new URL(event.request.url);
+  const accept = event.request.headers.get("accept") ?? "";
+  if (url.pathname === "/stream" || accept.includes("text/event-stream")) {
+    event.stopImmediatePropagation();
+  }
+});
+
 serwist.addEventListeners();

@@ -336,9 +336,22 @@ describe('BinderSpreadEditor (BDD)', () => {
         expect(within(page1Grid).queryByText('Chase')).toBeNull();
         expect(within(page1Grid).queryByText('$500.00')).toBeNull();
 
-        // Chase pocket is still clearly marked via aria-label and dimmed/dashed treatment
+        // Chase pocket is still clearly marked via aria-label and standardized dimmed/dashed treatment
         const chasePocket = screen.getByRole('button', { name: /Charizard \(Chase\), pocket 3/i });
         expect(chasePocket).toBeTruthy();
+        const chaseImg = within(chasePocket).getByRole('img', { name: 'Charizard' });
+        expect(chaseImg.className).toContain('opacity-65');
+        expect(chaseImg.className).toContain('grayscale-[55%]');
+
+        // Back to binders button uses outlined border styling
+        const backLink = screen.getByRole('link', { name: /Back to binders/i });
+        expect(backLink.className).toContain('border');
+
+        // Tall thin side Prev/Next rails are present and flip pages on click
+        const prevRail = screen.getByTestId('page-turn-prev');
+        const nextRail = screen.getByTestId('page-turn-next');
+        expect(prevRail.hasAttribute('disabled')).toBe(true);
+        expect(nextRail.hasAttribute('disabled')).toBe(true);
 
         // Clicking an empty pocket targets & highlights it
         const emptyPocket = screen.getByTestId('binder-pocket-1');
@@ -353,6 +366,12 @@ describe('BinderSpreadEditor (BDD)', () => {
         fireEvent.click(screen.getByRole('button', { name: /Add page/i }));
         expect(screen.getByText('of 4')).toBeTruthy();
         expect(removePageBtn.hasAttribute('disabled')).toBe(false);
+        expect(prevRail.hasAttribute('disabled')).toBe(false);
+        fireEvent.click(prevRail);
+        expect(screen.getByText('Pages 1–2')).toBeTruthy();
+        expect(nextRail.hasAttribute('disabled')).toBe(false);
+        fireEvent.click(nextRail);
+        expect(screen.getByText('Pages 3–4')).toBeTruthy();
 
         fireEvent.click(removePageBtn);
         expect(screen.getByText('of 2')).toBeTruthy();

@@ -16,6 +16,7 @@ import {
     TouchSensor,
     closestCenter,
     pointerWithin,
+    rectIntersection,
     useDraggable,
     useDroppable,
     useSensor,
@@ -149,48 +150,56 @@ function BinderRemoveDropOverlay({
     );
 }
 
-function BinderEdgeTurnZone({
+function BinderSideNavRail({
     id,
     direction,
-    active
+    isDragging,
+    disabledWhenIdle,
+    onClick
 }: {
     id: 'page-turn-prev' | 'page-turn-next';
     direction: 'prev' | 'next';
-    active: boolean;
+    isDragging: boolean;
+    disabledWhenIdle: boolean;
+    onClick: () => void;
 }) {
+    const droppableEnabled = isDragging && (direction === 'next' || !disabledWhenIdle);
     const { setNodeRef, isOver } = useDroppable({
         id,
         data: { type: 'page-turn', direction },
-        disabled: !active
+        disabled: !droppableEnabled
     });
 
+    const isDisabled = !isDragging && disabledWhenIdle;
+
     return (
-        <div
+        <button
             ref={setNodeRef}
+            type='button'
             data-testid={id}
-            aria-hidden={!active}
-            aria-label={
-                direction === 'prev' ? 'Drag here for previous page' : 'Drag here for next page'
-            }
-            className={`absolute inset-y-2 z-20 flex w-10 items-center justify-center rounded-xl border transition-all ${
-                direction === 'prev' ? '-left-4' : '-right-4'
-            } ${active ? 'opacity-100' : 'pointer-events-none opacity-0'} ${
-                isOver
-                    ? 'border-primary bg-primary/25 text-primary shadow-md backdrop-blur-[2px]'
-                    : 'border-border/70 bg-background/75 text-muted-foreground/90 backdrop-blur-[1px]'
+            aria-label={direction === 'prev' ? 'Previous page' : 'Next page'}
+            disabled={isDisabled}
+            onClick={onClick}
+            className={`hidden w-8 shrink-0 self-stretch items-center justify-center rounded-xl border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex lg:w-9 ${
+                isOver && droppableEnabled
+                    ? 'border-primary bg-primary/20 text-primary shadow-sm'
+                    : droppableEnabled
+                      ? 'border-dashed border-primary/45 bg-primary/5 text-primary/80'
+                      : isDisabled
+                        ? 'cursor-not-allowed border-border/60 bg-card/50 text-muted-foreground/35'
+                        : 'border-border bg-card text-muted-foreground hover:border-foreground/40 hover:bg-accent/50 hover:text-foreground'
             }`}
         >
-            <div className='flex flex-col items-center gap-0.5'>
-                {direction === 'prev' ? (
-                    <ChevronLeft className={`h-5 w-5 ${isOver ? 'animate-pulse' : ''}`} />
-                ) : (
-                    <ChevronRight className={`h-5 w-5 ${isOver ? 'animate-pulse' : ''}`} />
-                )}
-                <span className='text-[9px] font-semibold uppercase tracking-tight'>
-                    {direction === 'prev' ? 'Prev' : 'Next'}
-                </span>
-            </div>
-        </div>
+            {direction === 'prev' ? (
+                <ChevronLeft
+                    className={`h-5 w-5 ${isOver && droppableEnabled ? 'animate-pulse' : ''}`}
+                />
+            ) : (
+                <ChevronRight
+                    className={`h-5 w-5 ${isOver && droppableEnabled ? 'animate-pulse' : ''}`}
+                />
+            )}
+        </button>
     );
 }
 
@@ -200,6 +209,7 @@ function BinderPocketCellView({
     isTargeted,
     isSidebarDragging,
     draggingSlotId,
+    swapPreviewSlot,
     onSelectFilled,
     onSelectEmpty
 }: {
@@ -208,6 +218,7 @@ function BinderPocketCellView({
     isTargeted: boolean;
     isSidebarDragging: boolean;
     draggingSlotId: string | null;
+    swapPreviewSlot: ResolvedBinderSlot | null;
     onSelectFilled: (slot: ResolvedBinderSlot) => void;
     onSelectEmpty: (slotIndex: number) => void;
 }) {
@@ -233,6 +244,7 @@ function BinderPocketCellView({
     const willSwapOccupant = Boolean(
         isOver && entry && draggingSlotId !== null && draggingSlotId !== entry.id
     );
+    const showingIncomingSwapPreview = Boolean(isDragging && swapPreviewSlot);
 
     return (
         <div
@@ -249,7 +261,7 @@ function BinderPocketCellView({
             className={`group relative aspect-[2.5/3.5] rounded-[7px] transition-all ${
                 willReplaceOccupant
                     ? 'ring-2 ring-amber-500 ring-offset-1 ring-offset-card'
-                    : isOver
+                    : willSwapOccupant || (isOver && !isDragging)
                       ? 'ring-2 ring-primary ring-offset-1 ring-offset-card'
                       : ''
             }`}
@@ -269,10 +281,23 @@ function BinderPocketCellView({
                         }
                     }}
                     className={`relative h-full w-full cursor-pointer touch-none transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                        isDragging ? 'opacity-35' : ''
+                        showingIncomingSwapPreview
+                            ? 'opacity-80 ring-1 ring-primary/40 rounded-[6px]'
+                            : isDragging
+                              ? 'opacity-35'
+                              : ''
                     }`}
                 >
-                    <BinderCard slot={entry} />
+                    <BinderCard
+                        key={
+                            showingIncomingSwapPreview && swapPreviewSlot
+                                ? `swap-${swapPreviewSlot.id}`
+                                : `entry-${entry.id}`
+                        }
+                        slot={
+                            showingIncomingSwapPreview && swapPreviewSlot ? swapPreviewSlot : entry
+                        }
+                    />
                     {willReplaceOccupant && (
                         <div className='pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-[6px] bg-amber-500/25 backdrop-blur-[1px]'>
                             <span className='rounded bg-amber-600 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow'>
@@ -320,6 +345,8 @@ function BinderPageGrid({
     targetedSlotIndex,
     isSidebarDragging,
     draggingSlotId,
+    draggingOriginSlotIndex,
+    swapPreviewSlot,
     onSelectFilled,
     onSelectEmpty
 }: {
@@ -330,6 +357,8 @@ function BinderPageGrid({
     targetedSlotIndex: number | null;
     isSidebarDragging: boolean;
     draggingSlotId: string | null;
+    draggingOriginSlotIndex: number | null;
+    swapPreviewSlot: ResolvedBinderSlot | null;
     onSelectFilled: (slot: ResolvedBinderSlot) => void;
     onSelectEmpty: (slotIndex: number) => void;
 }) {
@@ -362,6 +391,9 @@ function BinderPageGrid({
                         isTargeted={targetedSlotIndex === pocket.slotIndex}
                         isSidebarDragging={isSidebarDragging}
                         draggingSlotId={draggingSlotId}
+                        swapPreviewSlot={
+                            draggingOriginSlotIndex === pocket.slotIndex ? swapPreviewSlot : null
+                        }
                         onSelectFilled={onSelectFilled}
                         onSelectEmpty={onSelectEmpty}
                     />
@@ -440,6 +472,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
     const [pendingResize, setPendingResize] = useState<{ cols: number; rows: number } | null>(null);
     const [activeDrag, setActiveDrag] = useState<ActiveDragState | null>(null);
     const [hoveredEdge, setHoveredEdge] = useState<'prev' | 'next' | null>(null);
+    const [hoveredSlotIndex, setHoveredSlotIndex] = useState<number | null>(null);
 
     const spreadContainerRef = useRef<HTMLDivElement | null>(null);
     const activeSourceRef = useRef<PocketDragData | BinderPickerDragData | null>(null);
@@ -483,10 +516,17 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
 
     const collisionDetection: CollisionDetection = useCallback((args) => {
         const pointerHits = pointerWithin(args);
-        const activeType =
-            (args.active.data.current as { type?: string } | undefined)?.type ??
-            activeSourceRef.current?.type;
+        const source =
+            activeSourceRef.current ??
+            ((args.active.data.current as { type?: string } | undefined)?.type
+                ? (args.active.data.current as PocketDragData | BinderPickerDragData)
+                : null);
+        const activeType = source?.type;
+        const originSlotIndex =
+            source?.type === 'binder-entry' ? source.slot.slotIndex : null;
+        const originPocketId = originSlotIndex !== null ? `pocket-${originSlotIndex}` : null;
 
+        // 1. Prioritize tall side page-turn rails and remove zones under pointer
         if (pointerHits.length > 0) {
             const edgeHit = pointerHits.find(
                 (c) => c.id === 'page-turn-prev' || c.id === 'page-turn-next'
@@ -503,8 +543,31 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                 if (removeHit) return [removeHit];
             }
 
-            const pocketHit = pointerHits.find((c) => String(c.id).startsWith('pocket-'));
-            if (pocketHit) return [pocketHit];
+            // 2. Non-origin pocket directly under pointer
+            const otherPocketHit = pointerHits.find(
+                (c) => String(c.id).startsWith('pocket-') && c.id !== originPocketId
+            );
+            if (otherPocketHit) return [otherPocketHit];
+        }
+
+        // 3. Forgiving rect intersection with non-origin pockets so dragging a card body
+        //    onto another card triggers Swap/Replace even when the pointer is slightly off-center
+        const otherPocketContainers = args.droppableContainers.filter(
+            (c) => String(c.id).startsWith('pocket-') && c.id !== originPocketId
+        );
+        if (otherPocketContainers.length > 0) {
+            const rectHits = rectIntersection({
+                ...args,
+                droppableContainers: otherPocketContainers
+            });
+            if (rectHits.length > 0) {
+                return [rectHits[0]];
+            }
+        }
+
+        // 4. Fallback to origin pocket if pointer is still inside it (no-op drop back home)
+        if (originPocketId && pointerHits.some((c) => c.id === originPocketId)) {
+            return pointerHits.filter((c) => c.id === originPocketId);
         }
 
         // Only snap to closest pocket if pointer is inside the spread bounds
@@ -680,10 +743,18 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
         const overId = event.over?.id;
         if (overId === 'page-turn-prev') {
             setHoveredEdge('prev');
+            setHoveredSlotIndex(null);
         } else if (overId === 'page-turn-next') {
             setHoveredEdge('next');
-        } else if (hoveredEdge !== null) {
-            setHoveredEdge(null);
+            setHoveredSlotIndex(null);
+        } else {
+            if (hoveredEdge !== null) {
+                setHoveredEdge(null);
+            }
+            const overData = event.over?.data.current as { slotIndex?: number } | undefined;
+            const nextSlot =
+                typeof overData?.slotIndex === 'number' ? overData.slotIndex : null;
+            setHoveredSlotIndex(nextSlot);
         }
     };
 
@@ -692,6 +763,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
         lastDragEndedAtRef.current = Date.now();
         setActiveDrag(null);
         setHoveredEdge(null);
+        setHoveredSlotIndex(null);
     };
 
     const handleDragEnd = (event: DragEndEvent) => {
@@ -708,6 +780,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
         lastDragEndedAtRef.current = Date.now();
         setActiveDrag(null);
         setHoveredEdge(null);
+        setHoveredSlotIndex(null);
         if (!sourceData) return;
 
         // 1. Explicit drop onto remove zones (picker sidebar, top header overlay, bottom footer overlay)
@@ -795,6 +868,13 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
     const isPublic = binder.visibility === BinderVisibility.PUBLIC;
     const isDraggingSlot = activeDrag?.kind === 'slot';
     const draggingSlotId = activeDrag?.kind === 'slot' ? activeDrag.slot.id : null;
+    const draggingOriginSlotIndex = activeDrag?.kind === 'slot' ? activeDrag.slot.slotIndex : null;
+    const swapPreviewSlot =
+        activeDrag?.kind === 'slot' &&
+        hoveredSlotIndex !== null &&
+        hoveredSlotIndex !== activeDrag.slot.slotIndex
+            ? (resolvedSlots.find((s) => s.slotIndex === hoveredSlotIndex) ?? null)
+            : null;
     const isSidebarDragging = activeDrag?.kind === 'picker';
     const totalSelectPages = Math.max(totalPages, isDesktop ? 2 : 1);
     const pageOptions = isDesktop
@@ -831,9 +911,9 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                             <TooltipTrigger asChild>
                                 <Button
                                     asChild
-                                    variant='ghost'
+                                    variant='outline'
                                     size='icon'
-                                    className='h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground'
+                                    className='h-8 w-8 shrink-0 bg-background text-muted-foreground hover:text-foreground'
                                 >
                                     <Link
                                         href='/dashboard/binders'
@@ -1001,21 +1081,22 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                     <div className='min-w-0 flex-1 space-y-2.5'>
                         {viewMode === 'spread' ? (
                             <>
-                                {/* Open Physical Binder Spread (2 pages on desktop, 1 page on mobile) */}
-                                <div ref={spreadContainerRef} className='relative overflow-visible'>
-                                    {/* Outer edge page-turn wings — sit outside Col 1/Col 4 pockets so cards stay unobstructed */}
-                                    <BinderEdgeTurnZone
+                                {/* Open Physical Binder Spread flanked by tall, thin Prev/Next side rails on sm+ */}
+                                <div className='flex items-stretch gap-1.5 lg:gap-2'>
+                                    <BinderSideNavRail
                                         id='page-turn-prev'
                                         direction='prev'
-                                        active={Boolean(activeDrag && safeStartPage > 0)}
-                                    />
-                                    <BinderEdgeTurnZone
-                                        id='page-turn-next'
-                                        direction='next'
-                                        active={Boolean(activeDrag)}
+                                        isDragging={Boolean(activeDrag)}
+                                        disabledWhenIdle={safeStartPage === 0}
+                                        onClick={() =>
+                                            setCurrentPage((p) => Math.max(0, p - pageStep))
+                                        }
                                     />
 
-                                    <div className='flex overflow-hidden rounded-xl border border-border bg-card shadow-sm'>
+                                    <div
+                                        ref={spreadContainerRef}
+                                        className='flex min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-card shadow-sm'
+                                    >
                                         {/* Spine accent matching binder cover */}
                                         <div
                                             aria-hidden='true'
@@ -1031,6 +1112,8 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                                 targetedSlotIndex={targetedSlotIndex}
                                                 isSidebarDragging={isSidebarDragging}
                                                 draggingSlotId={draggingSlotId}
+                                                draggingOriginSlotIndex={draggingOriginSlotIndex}
+                                                swapPreviewSlot={swapPreviewSlot}
                                                 onSelectFilled={handleSelectFilledPocket}
                                                 onSelectEmpty={handleSelectEmptyPocket}
                                             />
@@ -1050,6 +1133,10 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                                         targetedSlotIndex={targetedSlotIndex}
                                                         isSidebarDragging={isSidebarDragging}
                                                         draggingSlotId={draggingSlotId}
+                                                        draggingOriginSlotIndex={
+                                                            draggingOriginSlotIndex
+                                                        }
+                                                        swapPreviewSlot={swapPreviewSlot}
                                                         onSelectFilled={handleSelectFilledPocket}
                                                         onSelectEmpty={handleSelectEmptyPocket}
                                                     />
@@ -1062,6 +1149,18 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                             className={`w-1 shrink-0 ${colorStyle.spineBg}`}
                                         />
                                     </div>
+
+                                    <BinderSideNavRail
+                                        id='page-turn-next'
+                                        direction='next'
+                                        isDragging={Boolean(activeDrag)}
+                                        disabledWhenIdle={safeStartPage >= maxStartPage}
+                                        onClick={() =>
+                                            setCurrentPage((p) =>
+                                                Math.min(maxStartPage, p + pageStep)
+                                            )
+                                        }
+                                    />
                                 </div>
 
                                 {/* Pagination Footer (also acts as Bottom Remove Drop Zone while dragging) */}
@@ -1072,8 +1171,8 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                         active={isDraggingSlot}
                                     />
 
-                                    {/* Row 1 (mobile) / Main group (desktop): Prev | Page Select | Next */}
-                                    <div className='flex flex-1 items-center justify-between gap-2'>
+                                    {/* Row 1 (mobile): Prev | Page Select | Next; Desktop: Page Select centered (side rails handle Prev/Next) */}
+                                    <div className='flex flex-1 items-center justify-between gap-2 sm:justify-center'>
                                         <Button
                                             type='button'
                                             variant='outline'
@@ -1082,7 +1181,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                             onClick={() =>
                                                 setCurrentPage((p) => Math.max(0, p - pageStep))
                                             }
-                                            className='h-8 gap-1 px-2.5 text-xs'
+                                            className='h-8 gap-1 px-2.5 text-xs sm:hidden'
                                         >
                                             <ChevronLeft className='h-3.5 w-3.5' />
                                             Prev
@@ -1130,7 +1229,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                                     Math.min(maxStartPage, p + pageStep)
                                                 )
                                             }
-                                            className='h-8 gap-1 px-2.5 text-xs'
+                                            className='h-8 gap-1 px-2.5 text-xs sm:hidden'
                                         >
                                             Next
                                             <ChevronRight className='h-3.5 w-3.5' />
@@ -1220,7 +1319,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                                             sizes='40px'
                                                             className={`object-cover ${
                                                                 slot.isChase
-                                                                    ? 'opacity-50 grayscale-[70%]'
+                                                                    ? 'opacity-65 grayscale-[55%]'
                                                                     : ''
                                                             }`}
                                                         />
@@ -1322,7 +1421,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                             fill
                             sizes='120px'
                             className={`object-cover ${
-                                activeDrag.isChase ? 'opacity-60 grayscale-[70%]' : ''
+                                activeDrag.isChase ? 'opacity-65 grayscale-[55%]' : ''
                             }`}
                         />
                     </div>

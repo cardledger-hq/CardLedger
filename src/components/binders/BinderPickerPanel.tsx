@@ -562,7 +562,7 @@ export function BinderPickerPanel({
                                 const specLabel = formatWishlistSpecLabel(item);
 
                                 const tileBody = (
-                                    <div className='overflow-hidden rounded-lg border border-dashed border-border bg-background transition-colors hover:border-foreground/40'>
+                                    <div className='overflow-hidden rounded-lg border border-dashed border-muted-foreground/65 bg-background transition-colors hover:border-foreground/50'>
                                         <div className='relative aspect-[2.5/3.5] w-full bg-muted'>
                                             <ResilientImage
                                                 loader={r2ImageLoader}
@@ -571,7 +571,7 @@ export function BinderPickerPanel({
                                                 fill
                                                 sizes='130px'
                                                 draggable={false}
-                                                className='pointer-events-none object-cover opacity-80'
+                                                className='pointer-events-none object-cover opacity-65 grayscale-[55%]'
                                             />
                                             {item.intent !== WishlistIntent.NONE && (
                                                 <span className='absolute left-1 top-1 rounded border border-border/80 bg-background/90 px-1 py-0.5 text-[9px] font-semibold leading-none text-foreground backdrop-blur-sm'>
@@ -668,7 +668,7 @@ export function BinderPickerPanel({
                                 };
 
                                 const tileBody = (
-                                    <div className='overflow-hidden rounded-lg border border-dashed border-border bg-background transition-colors hover:border-foreground/40'>
+                                    <div className='overflow-hidden rounded-lg border border-dashed border-muted-foreground/65 bg-background transition-colors hover:border-foreground/50'>
                                         <div className='relative aspect-[2.5/3.5] w-full bg-muted'>
                                             <ResilientImage
                                                 loader={r2ImageLoader}
@@ -677,7 +677,7 @@ export function BinderPickerPanel({
                                                 fill
                                                 sizes='130px'
                                                 draggable={false}
-                                                className='pointer-events-none object-cover opacity-80'
+                                                className='pointer-events-none object-cover opacity-65 grayscale-[55%]'
                                             />
                                         </div>
                                         <div className='flex items-center justify-between gap-1 px-1.5 py-1'>

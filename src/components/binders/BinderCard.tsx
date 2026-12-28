@@ -26,7 +26,7 @@ export function BinderCard({
         <div
             className={`relative aspect-[2.5/3.5] w-full overflow-hidden rounded-[6px] bg-muted select-none ${
                 slot.isChase
-                    ? 'border border-dashed border-muted-foreground/60'
+                    ? 'border border-dashed border-muted-foreground/65'
                     : 'border border-border/60'
             } ${isDraggingOverlay ? 'shadow-2xl ring-2 ring-primary' : 'shadow-sm'}`}
         >
@@ -38,7 +38,7 @@ export function BinderCard({
                 sizes={sizes}
                 draggable={false}
                 className={`pointer-events-none object-cover ${
-                    slot.isChase ? 'opacity-50 grayscale-[75%]' : ''
+                    slot.isChase ? 'opacity-65 grayscale-[55%]' : ''
                 }`}
             />
 

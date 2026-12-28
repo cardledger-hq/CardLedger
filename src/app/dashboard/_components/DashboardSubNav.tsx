@@ -14,6 +14,7 @@ interface SubNavTab {
     icon: React.ElementType;
     exact?: boolean;
     count?: number;
+    onClick?: () => void;
 }
 
 export function DashboardSubNav() {
@@ -21,14 +22,18 @@ export function DashboardSubNav() {
     const collectionCount = useCollectionStore((s) => s.entries.length);
     const binders = useBinderStore((s) => s.binders);
     const lastOpenedBinderId = useBinderStore((s) => s.lastOpenedBinderId);
+    const setLastOpenedBinderId = useBinderStore((s) => s.setLastOpenedBinderId);
     const binderCount = binders.length;
     const wishlistCount = useWishlistStore((s) => s.items.length);
 
+    const isInsideSpecificBinder =
+        pathname.startsWith('/dashboard/binders/') && pathname !== '/dashboard/binders';
     const activeBinderExists =
         lastOpenedBinderId !== null && binders.some((b) => b.id === lastOpenedBinderId);
-    const bindersHref = activeBinderExists
-        ? `/dashboard/binders/${lastOpenedBinderId}`
-        : '/dashboard/binders';
+    const bindersHref =
+        !isInsideSpecificBinder && activeBinderExists
+            ? `/dashboard/binders/${lastOpenedBinderId}`
+            : '/dashboard/binders';
 
     const tabs: SubNavTab[] = [
         {
@@ -48,7 +53,8 @@ export function DashboardSubNav() {
             matchPrefix: '/dashboard/binders',
             label: 'Binders',
             icon: BookOpen,
-            count: binderCount > 0 ? binderCount : undefined
+            count: binderCount > 0 ? binderCount : undefined,
+            onClick: isInsideSpecificBinder ? () => setLastOpenedBinderId(null) : undefined
         },
         {
             href: '/dashboard/wishlist',
@@ -72,8 +78,9 @@ export function DashboardSubNav() {
 
                 return (
                     <Link
-                        key={tab.href}
+                        key={tab.label}
                         href={tab.href}
+                        onClick={tab.onClick}
                         aria-current={isActive ? 'page' : undefined}
                         className={`relative inline-flex shrink-0 items-center gap-1.5 border-b-2 px-2 py-2.5 text-[13px] font-medium transition-colors sm:gap-2 sm:px-3.5 sm:text-sm ${
                             isActive

@@ -186,7 +186,9 @@ function BinderSlotModalContent({
                         <div className='flex gap-4'>
                             <div
                                 className={`relative aspect-[2.5/3.5] w-24 shrink-0 overflow-hidden rounded-lg border bg-muted sm:w-28 ${
-                                    slot.isChase ? 'border-dashed border-border' : 'border-border'
+                                    slot.isChase
+                                        ? 'border-dashed border-muted-foreground/65'
+                                        : 'border-border'
                                 }`}
                             >
                                 <ResilientImage
@@ -196,7 +198,7 @@ function BinderSlotModalContent({
                                     fill
                                     sizes='120px'
                                     className={`object-cover ${
-                                        slot.isChase ? 'opacity-60 grayscale-[70%]' : ''
+                                        slot.isChase ? 'opacity-65 grayscale-[55%]' : ''
                                     }`}
                                 />
                             </div>
