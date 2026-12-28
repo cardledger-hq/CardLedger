@@ -100,7 +100,7 @@ export function useDashboardCollectionData() {
     }, [entries, cardMap, lookups, prices]);
 
     const isHydratingCards = entries.length > 0 && cardMap.size === 0;
-    const isLoading = status === 'loading' || status === 'idle' || isHydratingCards;
+    const isLoading = (status === 'loading' && entries.length === 0) || isHydratingCards;
     const hasData = entries.length > 0 && !isHydratingCards;
 
     return {

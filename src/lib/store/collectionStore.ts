@@ -738,7 +738,10 @@ export const useCollectionStore = create<CollectionStoreState>()(
                         });
                     }
 
-                    if (state.entries && state.entries.length > 0) {
+                    if (
+                        state.lastSynced !== null ||
+                        (state.entries && state.entries.length > 0)
+                    ) {
                         useCollectionStore.setState({ status: 'ready_from_cache' });
                     }
 
