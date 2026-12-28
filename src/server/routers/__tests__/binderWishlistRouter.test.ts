@@ -494,4 +494,115 @@ describe('binderRouter, wishlistRouter & collectionRouter integrity', () => {
             })
         ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     });
+
+    it('fulfills a chase slot with direct scalar fields (collectionEntryId + cardId: null) in one atomic UPDATE', async () => {
+        const { appRouter } = await import('@/src/server');
+        const caller = appRouter.createCaller({
+            prisma: mockPrisma as never,
+            user: authedUser,
+            headers: new Headers()
+        });
+
+        const now = Date.UTC(2026, 11, 27, 21, 0, 0);
+        mockPrisma.binderEntry.findFirst
+            .mockResolvedValueOnce({
+                id: 'chase_1',
+                binderId: 'binder_1',
+                slotIndex: 5,
+                collectionEntryId: null,
+                cardId: 'sv3-223',
+                desiredVariant: CardVariant.Holo,
+                desiredCondition: CardCondition.nearMint,
+                desiredGradingCompany: null,
+                desiredGrade: null,
+                note: 'Grail',
+                updatedAt: new Date(now - 5000)
+            })
+            .mockResolvedValueOnce(null); // no duplicate in binder
+        mockPrisma.collectionEntry.findFirst.mockResolvedValueOnce({ id: 'copy_owned_1' });
+        mockPrisma.binderEntry.update.mockResolvedValueOnce({
+            id: 'chase_1',
+            binderId: 'binder_1',
+            slotIndex: 5,
+            collectionEntryId: 'copy_owned_1',
+            cardId: null,
+            desiredVariant: null,
+            desiredCondition: null,
+            desiredGradingCompany: null,
+            desiredGrade: null,
+            note: 'Grail'
+        });
+
+        const res = await caller.binder.updateEntry({
+            entryId: 'chase_1',
+            fulfillWithCollectionEntryId: 'copy_owned_1',
+            clientTimestamp: now
+        });
+
+        expect(res.success).toBe(true);
+        expect(mockPrisma.binderEntry.update).toHaveBeenCalledWith({
+            where: { id: 'chase_1' },
+            data: {
+                collectionEntryId: 'copy_owned_1',
+                cardId: null,
+                desiredVariant: null,
+                desiredCondition: null,
+                desiredGradingCompany: null,
+                desiredGrade: null
+            }
+        });
+    });
+
+    it('replaces an occupied pocket in-place when addEntry receives replaceOccupant: true', async () => {
+        const { appRouter } = await import('@/src/server');
+        const caller = appRouter.createCaller({
+            prisma: mockPrisma as never,
+            user: authedUser,
+            headers: new Headers()
+        });
+
+        const now = Date.UTC(2026, 11, 27, 21, 5, 0);
+        mockPrisma.binderEntry.findFirst.mockResolvedValueOnce(null);
+        mockPrisma.binder.findFirst.mockResolvedValueOnce({ id: 'binder_1' });
+        mockPrisma.collectionEntry.findFirst.mockResolvedValueOnce({ id: 'copy_new' });
+        mockTx.binderEntry.findMany.mockResolvedValueOnce([
+            {
+                id: 'entry_old',
+                slotIndex: 3,
+                collectionEntryId: 'copy_old',
+                updatedAt: new Date(now - 5000)
+            }
+        ]);
+        mockTx.binderEntry.create.mockResolvedValueOnce({
+            id: 'entry_new',
+            binderId: 'binder_1',
+            slotIndex: 3,
+            collectionEntryId: 'copy_new',
+            cardId: null
+        });
+
+        const res = await caller.binder.addEntry({
+            id: 'entry_new',
+            binderId: 'binder_1',
+            slotIndex: 3,
+            collectionEntryId: 'copy_new',
+            replaceOccupant: true,
+            clientTimestamp: now
+        });
+
+        expect(res.needsPull).toBe(false);
+        expect(mockTx.binderEntry.update).toHaveBeenCalledWith({
+            where: { id: 'entry_old' },
+            data: { deletedAt: new Date(now) }
+        });
+        expect(mockTx.binderEntry.create).toHaveBeenCalledWith(
+            expect.objectContaining({
+                data: expect.objectContaining({
+                    id: 'entry_new',
+                    slotIndex: 3,
+                    collectionEntryId: 'copy_new'
+                })
+            })
+        );
+    });
 });

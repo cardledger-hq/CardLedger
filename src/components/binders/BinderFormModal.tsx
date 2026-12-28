@@ -27,9 +27,7 @@ import {
     BINDER_COLORS,
     BINDER_PRESETS,
     BinderColor,
-    BinderCoverCrop,
-    isValidCustomSlug,
-    slugifyBinderName
+    BinderCoverCrop
 } from '@/src/shared-types/binder';
 import {
     BINDER_COLOR_STYLES,
@@ -75,7 +73,6 @@ function BinderFormModalContent({
     const sets = useCardStore((s) => s.sets);
 
     const [name, setName] = useState(editingBinder?.name ?? '');
-    const [slug, setSlug] = useState(editingBinder?.slug ?? '');
     const [description, setDescription] = useState(editingBinder?.description ?? '');
     const [cols, setCols] = useState(editingBinder?.cols ?? DEFAULT_NEW_BINDER_COLS);
     const [rows, setRows] = useState(editingBinder?.rows ?? DEFAULT_NEW_BINDER_ROWS);
@@ -142,20 +139,11 @@ function BinderFormModalContent({
             return;
         }
 
-        const cleanedSlug = slug.trim().toLowerCase();
-        if (isEdit && cleanedSlug !== editingBinder!.slug && !isValidCustomSlug(cleanedSlug)) {
-            toast.error('Slug must use lowercase letters, numbers, and hyphens.');
-            return;
-        }
-
         setIsSubmitting(true);
         try {
             if (isEdit && editingBinder) {
                 await updateBinder(editingBinder.id, {
                     name: trimmedName,
-                    ...(cleanedSlug && cleanedSlug !== editingBinder.slug
-                        ? { slug: cleanedSlug }
-                        : {}),
                     description: description.trim() || null,
                     visibility,
                     hidePrices,
@@ -199,8 +187,6 @@ function BinderFormModalContent({
         onDeleted?.();
     };
 
-    const previewSlug = slug.trim() || slugifyBinderName(name);
-
     return (
         <>
             <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -224,25 +210,9 @@ function BinderFormModalContent({
                                 placeholder='e.g. Trade Binder, 151 Master Set'
                                 maxLength={80}
                                 autoFocus
+                                className='bg-background'
                             />
                         </div>
-
-                        {isEdit && (
-                            <div className='space-y-1.5'>
-                                <Label htmlFor='binder-slug-input'>URL slug</Label>
-                                <Input
-                                    id='binder-slug-input'
-                                    value={slug}
-                                    onChange={(e) => setSlug(e.target.value)}
-                                    placeholder={previewSlug}
-                                    maxLength={60}
-                                    className='font-mono text-xs'
-                                />
-                                <p className='text-[11px] text-muted-foreground'>
-                                    Kept stable when renaming unless edited here.
-                                </p>
-                            </div>
-                        )}
 
                         <div className='space-y-1.5'>
                             <Label htmlFor='binder-desc-input'>Description (optional)</Label>
@@ -252,6 +222,7 @@ function BinderFormModalContent({
                                 onChange={(e) => setDescription(e.target.value)}
                                 placeholder='Short note about what this binder holds'
                                 maxLength={500}
+                                className='bg-background'
                             />
                         </div>
 
@@ -515,10 +486,10 @@ function BinderFormModalContent({
                                 {isEdit && (
                                     <Button
                                         type='button'
-                                        variant='ghost'
+                                        variant='outline'
                                         size='sm'
                                         onClick={() => setConfirmDeleteOpen(true)}
-                                        className='text-destructive hover:bg-destructive/10 hover:text-destructive'
+                                        className='border-destructive/50 text-destructive hover:bg-destructive hover:text-destructive-foreground'
                                     >
                                         <Trash2 className='mr-1.5 h-3.5 w-3.5' />
                                         Delete binder
@@ -526,7 +497,7 @@ function BinderFormModalContent({
                                 )}
                             </div>
                             <div className='flex items-center justify-end gap-2'>
-                                <Button type='button' variant='ghost' onClick={onClose}>
+                                <Button type='button' variant='outline' onClick={onClose}>
                                     Cancel
                                 </Button>
                                 <Button type='submit' disabled={isSubmitting}>

@@ -152,7 +152,7 @@ function BinderResizeModalContent({
                 </div>
 
                 <DialogFooter className='gap-2 sm:gap-0'>
-                    <Button type='button' variant='ghost' onClick={onClose}>
+                    <Button type='button' variant='outline' onClick={onClose}>
                         Cancel
                     </Button>
                     <Button type='button' disabled={isSubmitting} onClick={() => void handleSubmit()}>

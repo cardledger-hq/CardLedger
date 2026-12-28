@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { format } from 'date-fns';
 import {
     Dialog,
     DialogContent,
@@ -10,6 +11,13 @@ import {
     DialogDescription,
     DialogFooter
 } from '@/src/components/ui/dialog';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue
+} from '@/src/components/ui/select';
 import { Button } from '@/src/components/ui/button';
 import { Input } from '@/src/components/ui/input';
 import { Label } from '@/src/components/ui/label';
@@ -31,7 +39,7 @@ import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { AddToCollectionModal } from '@/src/components/portfolio/AddToCollectionModal';
 import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
-import { ArrowRightLeft, ExternalLink, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowRightLeft, Calendar, ExternalLink, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 export interface BinderSlotModalProps {
@@ -46,9 +54,22 @@ export interface BinderSlotModalProps {
     totalPages: number;
 }
 
+function formatOptionalDate(raw: Date | string | null | undefined): string | null {
+    if (!raw) return null;
+    const d = raw instanceof Date ? raw : new Date(raw);
+    if (Number.isNaN(d.getTime())) return null;
+    return format(d, 'MMM d, yyyy');
+}
+
 export function BinderSlotModal(props: BinderSlotModalProps) {
     if (!props.isOpen || !props.slot) return null;
-    return <BinderSlotModalContent key={`${props.slot.id}-${props.slot.slotIndex}`} {...props} slot={props.slot} />;
+    return (
+        <BinderSlotModalContent
+            key={`${props.slot.id}-${props.slot.slotIndex}`}
+            {...props}
+            slot={props.slot}
+        />
+    );
 }
 
 function BinderSlotModalContent({
@@ -94,8 +115,12 @@ function BinderSlotModalContent({
     }, [slot.isChase, slot.cardId, collectionEntries, binderEntries]);
 
     const handleSaveNote = async () => {
-        await updateEntry(slot.id, { note: note.trim() || null });
-        toast.success('Slot note saved');
+        try {
+            await updateEntry(slot.id, { note: note.trim() || null });
+            toast.success('Slot note saved');
+        } catch {
+            // Store rolls back and displays error toast
+        }
     };
 
     const handleMove = async () => {
@@ -116,9 +141,13 @@ function BinderSlotModalContent({
     };
 
     const handleFulfillWithCopy = async (collectionEntryId: string) => {
-        await updateEntry(slot.id, { fulfillWithCollectionEntryId: collectionEntryId });
-        toast.success('Chase slot fulfilled');
-        onClose();
+        try {
+            await updateEntry(slot.id, { fulfillWithCollectionEntryId: collectionEntryId });
+            toast.success('Chase slot fulfilled');
+            onClose();
+        } catch {
+            // Store rolls back and displays error toast
+        }
     };
 
     const isGraded =
@@ -126,6 +155,8 @@ function BinderSlotModalContent({
         slot.condition === CardCondition.graded &&
         slot.gradingCompany &&
         slot.grade;
+
+    const acquiredLabel = formatOptionalDate(slot.acquiredAt);
 
     return (
         <>
@@ -196,27 +227,40 @@ function BinderSlotModalContent({
                                             )}
                                         </div>
 
-                                        <div className='grid grid-cols-2 gap-2 rounded-lg border border-border/70 bg-muted/20 p-2.5'>
-                                            <div>
-                                                <span className='block text-[10px] text-muted-foreground'>
-                                                    Market
-                                                </span>
-                                                <span className='text-sm font-semibold tabular-nums text-foreground'>
-                                                    {slot.marketPrice !== null
-                                                        ? formatPrice(slot.marketPrice)
-                                                        : 'Unpriced'}
-                                                </span>
+                                        <div className='space-y-2 rounded-lg border border-border/70 bg-muted/20 p-2.5'>
+                                            <div className='grid grid-cols-2 gap-2'>
+                                                <div>
+                                                    <span className='block text-[10px] text-muted-foreground'>
+                                                        Market
+                                                    </span>
+                                                    <span className='text-sm font-semibold tabular-nums text-foreground'>
+                                                        {slot.marketPrice !== null
+                                                            ? formatPrice(slot.marketPrice)
+                                                            : 'Unpriced'}
+                                                    </span>
+                                                </div>
+                                                <div>
+                                                    <span className='block text-[10px] text-muted-foreground'>
+                                                        Cost paid
+                                                    </span>
+                                                    <span className='text-sm font-medium tabular-nums text-foreground'>
+                                                        {slot.purchasePrice !== null
+                                                            ? formatPrice(slot.purchasePrice)
+                                                            : '—'}
+                                                    </span>
+                                                </div>
                                             </div>
-                                            <div>
-                                                <span className='block text-[10px] text-muted-foreground'>
-                                                    Cost paid
-                                                </span>
-                                                <span className='text-sm font-medium tabular-nums text-foreground'>
-                                                    {slot.purchasePrice !== null
-                                                        ? formatPrice(slot.purchasePrice)
-                                                        : '—'}
-                                                </span>
-                                            </div>
+                                            {acquiredLabel && (
+                                                <div className='flex items-center gap-1.5 border-t border-border/60 pt-1.5 text-[11px] text-muted-foreground'>
+                                                    <Calendar className='h-3 w-3 shrink-0' />
+                                                    <span>
+                                                        Acquired{' '}
+                                                        <strong className='font-medium text-foreground'>
+                                                            {acquiredLabel}
+                                                        </strong>
+                                                    </span>
+                                                </div>
+                                            )}
                                         </div>
 
                                         {slot.askingPrice !== null && (
@@ -248,18 +292,24 @@ function BinderSlotModalContent({
 
                         {/* Chase Slot Fulfillment */}
                         {slot.isChase && (
-                            <div className='space-y-2 rounded-lg border border-border bg-muted/20 p-3'>
-                                <div className='flex items-center justify-between gap-2'>
-                                    <span className='flex items-center gap-1.5 text-xs font-semibold text-foreground'>
-                                        <Sparkles className='h-3.5 w-3.5 text-muted-foreground' />
-                                        Fulfill chase slot
-                                    </span>
+                            <div className='space-y-2.5 rounded-lg border border-border bg-muted/20 p-3'>
+                                <div className='flex items-start justify-between gap-2'>
+                                    <div className='space-y-0.5'>
+                                        <span className='flex items-center gap-1.5 text-xs font-semibold text-foreground'>
+                                            <Sparkles className='h-3.5 w-3.5 text-muted-foreground' />
+                                            Fulfill chase slot
+                                        </span>
+                                        <p className='text-[11px] text-muted-foreground'>
+                                            Swap this placeholder with an owned copy from your
+                                            collection, or add a new copy.
+                                        </p>
+                                    </div>
                                     <Button
                                         type='button'
                                         variant='outline'
                                         size='sm'
                                         onClick={() => setAddAndFulfillOpen(true)}
-                                        className='h-7 gap-1 px-2 text-xs'
+                                        className='h-8 shrink-0 gap-1 bg-background px-2.5 text-xs'
                                     >
                                         <Plus className='h-3 w-3' />
                                         Add new copy
@@ -267,9 +317,43 @@ function BinderSlotModalContent({
                                 </div>
 
                                 {fulfillableCopies.length === 0 ? (
-                                    <p className='text-xs text-muted-foreground'>
-                                        No unused copies in your collection yet.
-                                    </p>
+                                    <div className='space-y-1.5'>
+                                        {[
+                                            {
+                                                key: 'raw',
+                                                title: 'Raw (Near Mint)',
+                                                subtitle: 'Not in collection yet'
+                                            },
+                                            {
+                                                key: 'graded',
+                                                title: 'Graded slab (PSA / BGS / CGC)',
+                                                subtitle: 'Not in collection yet'
+                                            }
+                                        ].map((placeholder) => (
+                                            <div
+                                                key={placeholder.key}
+                                                className='flex items-center justify-between gap-2 rounded-md border border-dashed border-border/80 bg-background/50 px-2.5 py-2 text-xs opacity-65'
+                                            >
+                                                <div className='min-w-0'>
+                                                    <span className='block font-medium text-muted-foreground'>
+                                                        {placeholder.title}
+                                                    </span>
+                                                    <span className='text-[11px] text-muted-foreground'>
+                                                        {placeholder.subtitle}
+                                                    </span>
+                                                </div>
+                                                <Button
+                                                    type='button'
+                                                    variant='outline'
+                                                    size='sm'
+                                                    disabled
+                                                    className='h-7 shrink-0 px-2.5 text-xs'
+                                                >
+                                                    Use copy
+                                                </Button>
+                                            </div>
+                                        ))}
+                                    </div>
                                 ) : (
                                     <div className='space-y-1.5'>
                                         {fulfillableCopies.map((copy) => {
@@ -277,28 +361,56 @@ function BinderSlotModalContent({
                                                 copy.condition === CardCondition.graded &&
                                                 copy.gradingCompany &&
                                                 copy.grade;
+                                            const copyDate = formatOptionalDate(copy.createdAt);
+                                            const copyTrade =
+                                                copy.tradeStatus &&
+                                                copy.tradeStatus !== TradeStatus.NONE
+                                                    ? copy.tradeStatus
+                                                    : null;
                                             return (
                                                 <div
                                                     key={copy.id}
-                                                    className='flex items-center justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs'
+                                                    className='flex items-center justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-2 text-xs'
                                                 >
-                                                    <div className='flex flex-wrap items-center gap-1.5'>
-                                                        <span className='font-medium text-foreground'>
-                                                            {
-                                                                VARIANT_DISPLAY_LABELS[
-                                                                    copy.variant ??
-                                                                        CardVariant.Normal
-                                                                ]
-                                                            }
-                                                        </span>
-                                                        <span className='text-muted-foreground'>
-                                                            {copyGraded
-                                                                ? formatGradeBadge(
-                                                                      copy.gradingCompany,
-                                                                      copy.grade
-                                                                  )
-                                                                : 'Raw (NM)'}
-                                                        </span>
+                                                    <div className='min-w-0 space-y-0.5'>
+                                                        <div className='flex flex-wrap items-center gap-1.5'>
+                                                            <span className='font-medium text-foreground'>
+                                                                {
+                                                                    VARIANT_DISPLAY_LABELS[
+                                                                        copy.variant ??
+                                                                            CardVariant.Normal
+                                                                    ]
+                                                                }
+                                                            </span>
+                                                            <span className='text-muted-foreground'>
+                                                                {copyGraded
+                                                                    ? formatGradeBadge(
+                                                                          copy.gradingCompany,
+                                                                          copy.grade
+                                                                      )
+                                                                    : 'Raw (NM)'}
+                                                            </span>
+                                                            {copyTrade && (
+                                                                <span
+                                                                    className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${getTradeStatusPillClasses(copyTrade)}`}
+                                                                >
+                                                                    {
+                                                                        TRADE_STATUS_BADGE_LABELS[
+                                                                            copyTrade
+                                                                        ]
+                                                                    }
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <div className='flex flex-wrap items-center gap-x-2 text-[11px] tabular-nums text-muted-foreground'>
+                                                            {copyDate && (
+                                                                <span>Acquired {copyDate}</span>
+                                                            )}
+                                                            <span>
+                                                                Paid{' '}
+                                                                {formatPrice(copy.purchasePrice)}
+                                                            </span>
+                                                        </div>
                                                     </div>
                                                     <Button
                                                         type='button'
@@ -306,7 +418,7 @@ function BinderSlotModalContent({
                                                         onClick={() =>
                                                             void handleFulfillWithCopy(copy.id)
                                                         }
-                                                        className='h-7 px-2.5 text-xs'
+                                                        className='h-8 shrink-0 px-3 text-xs'
                                                     >
                                                         Use this copy
                                                     </Button>
@@ -330,14 +442,14 @@ function BinderSlotModalContent({
                                     onChange={(e) => setNote(e.target.value)}
                                     placeholder='e.g. Clean swirl, reserved for Alex'
                                     maxLength={280}
-                                    className='h-8 text-xs'
+                                    className='h-9 bg-background text-xs'
                                 />
                                 <Button
                                     type='button'
-                                    variant='secondary'
+                                    variant='outline'
                                     size='sm'
                                     onClick={() => void handleSaveNote()}
-                                    className='h-8 shrink-0 text-xs'
+                                    className='h-9 shrink-0 px-3 text-xs'
                                 >
                                     Save note
                                 </Button>
@@ -358,19 +470,31 @@ function BinderSlotModalContent({
                                     >
                                         Target page
                                     </Label>
-                                    <select
-                                        id='move-target-page'
-                                        aria-label='Target page'
-                                        value={targetPage}
-                                        onChange={(e) => setTargetPage(Number(e.target.value))}
-                                        className='h-8 w-full rounded-md border border-border bg-card px-2 text-xs text-foreground'
+                                    <Select
+                                        value={String(targetPage)}
+                                        onValueChange={(val) => setTargetPage(Number(val))}
                                     >
-                                        {Array.from({ length: totalPages + 1 }).map((_, idx) => (
-                                            <option key={idx + 1} value={idx + 1}>
-                                                Page {idx + 1}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        <SelectTrigger
+                                            id='move-target-page'
+                                            aria-label='Target page'
+                                            size='sm'
+                                            className='w-full bg-background text-xs'
+                                        >
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {Array.from({ length: totalPages + 1 }).map(
+                                                (_, idx) => (
+                                                    <SelectItem
+                                                        key={idx + 1}
+                                                        value={String(idx + 1)}
+                                                    >
+                                                        Page {idx + 1}
+                                                    </SelectItem>
+                                                )
+                                            )}
+                                        </SelectContent>
+                                    </Select>
                                 </div>
                                 <div className='space-y-1'>
                                     <Label
@@ -379,19 +503,26 @@ function BinderSlotModalContent({
                                     >
                                         Row
                                     </Label>
-                                    <select
-                                        id='move-target-row'
-                                        aria-label='Target row'
-                                        value={targetRow}
-                                        onChange={(e) => setTargetRow(Number(e.target.value))}
-                                        className='h-8 w-full rounded-md border border-border bg-card px-2 text-xs text-foreground'
+                                    <Select
+                                        value={String(targetRow)}
+                                        onValueChange={(val) => setTargetRow(Number(val))}
                                     >
-                                        {Array.from({ length: rows }).map((_, idx) => (
-                                            <option key={idx + 1} value={idx + 1}>
-                                                Row {idx + 1}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        <SelectTrigger
+                                            id='move-target-row'
+                                            aria-label='Target row'
+                                            size='sm'
+                                            className='w-full bg-background text-xs'
+                                        >
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {Array.from({ length: rows }).map((_, idx) => (
+                                                <SelectItem key={idx + 1} value={String(idx + 1)}>
+                                                    Row {idx + 1}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
                                 </div>
                                 <div className='space-y-1'>
                                     <Label
@@ -400,19 +531,26 @@ function BinderSlotModalContent({
                                     >
                                         Column
                                     </Label>
-                                    <select
-                                        id='move-target-col'
-                                        aria-label='Target column'
-                                        value={targetCol}
-                                        onChange={(e) => setTargetCol(Number(e.target.value))}
-                                        className='h-8 w-full rounded-md border border-border bg-card px-2 text-xs text-foreground'
+                                    <Select
+                                        value={String(targetCol)}
+                                        onValueChange={(val) => setTargetCol(Number(val))}
                                     >
-                                        {Array.from({ length: cols }).map((_, idx) => (
-                                            <option key={idx + 1} value={idx + 1}>
-                                                Col {idx + 1}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        <SelectTrigger
+                                            id='move-target-col'
+                                            aria-label='Target column'
+                                            size='sm'
+                                            className='w-full bg-background text-xs'
+                                        >
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {Array.from({ length: cols }).map((_, idx) => (
+                                                <SelectItem key={idx + 1} value={String(idx + 1)}>
+                                                    Col {idx + 1}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
                                 </div>
                             </div>
 
@@ -430,7 +568,7 @@ function BinderSlotModalContent({
                                     size='sm'
                                     disabled={targetSlotIndex === slot.slotIndex}
                                     onClick={() => void handleMove()}
-                                    className='h-7 text-xs'
+                                    className='h-8 bg-background px-3 text-xs'
                                 >
                                     Move card
                                 </Button>
@@ -441,15 +579,15 @@ function BinderSlotModalContent({
                     <DialogFooter className='flex-row items-center justify-between sm:justify-between'>
                         <Button
                             type='button'
-                            variant='ghost'
+                            variant='outline'
                             size='sm'
                             onClick={() => void handleRemove()}
-                            className='text-destructive hover:bg-destructive/10 hover:text-destructive'
+                            className='border-destructive/50 text-destructive hover:bg-destructive hover:text-destructive-foreground'
                         >
                             <Trash2 className='mr-1.5 h-3.5 w-3.5' />
                             Remove from binder
                         </Button>
-                        <Button type='button' variant='ghost' size='sm' onClick={onClose}>
+                        <Button type='button' variant='outline' size='sm' onClick={onClose}>
                             Done
                         </Button>
                     </DialogFooter>

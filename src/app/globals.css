@@ -64,6 +64,7 @@
 
         /* Color for borders and dividers */
         --border: 0.8524 0.0084 264.2; /* zinc-300 */
+        --input: 0.78 0.01 264.2; /* crisp visible form field border */
 
         /* Color for focus rings */
         --ring: 0.6273 0.1703 259.51; /* blue-600 */
@@ -106,6 +107,7 @@
 
         /* Dark mode borders */
         --border: 0.3591 0.018 263.93; /* zinc-800 */
+        --input: 0.42 0.018 263.93; /* crisp visible dark form border */
 
         /* Dark mode focus rings */
         --ring: 0.6273 0.1703 259.51; /* blue-600 */

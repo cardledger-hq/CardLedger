@@ -122,7 +122,8 @@ describe('resolveBinderSlots & computeBinderSummary (BDD)', () => {
                 purchasePrice: 40,
                 tradeStatus: TradeStatus.FOR_SALE,
                 askingPrice: 65,
-                tradeNote: 'Clean back'
+                tradeNote: 'Clean back',
+                createdAt: new Date('2026-12-27T12:00:00Z')
             },
             {
                 id: 'col_slab_priced',
@@ -213,6 +214,8 @@ describe('resolveBinderSlots & computeBinderSummary (BDD)', () => {
             tradeStatus: TradeStatus.FOR_SALE,
             note: 'Corner slot'
         });
+        expect(resolved[0].acquiredAt?.toISOString()).toBe('2026-12-27T12:00:00.000Z');
+        expect(resolved[3].acquiredAt).toBeNull();
         expect(resolved[1]).toMatchObject({
             id: 'be_2',
             isChase: false,

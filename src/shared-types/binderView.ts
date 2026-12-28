@@ -135,6 +135,7 @@ export interface CollectionEntryLike {
     tradeStatus?: TradeStatus | null;
     askingPrice?: number | null;
     tradeNote?: string | null;
+    createdAt?: Date | string | null;
 }
 
 export interface ResolvedBinderSlot {
@@ -160,7 +161,15 @@ export interface ResolvedBinderSlot {
     purchasePrice: number | null;
     /** Raw market value or custom slab estimate; always `null` for chase slots and unpriced slabs. */
     marketPrice: number | null;
+    /** Acquisition timestamp of the linked CollectionEntry; `null` for chase slots. */
+    acquiredAt: Date | null;
     note: string | null;
+}
+
+function normalizeOptionalDate(raw: Date | string | null | undefined): Date | null {
+    if (!raw) return null;
+    const d = raw instanceof Date ? raw : new Date(raw);
+    return Number.isNaN(d.getTime()) ? null : d;
 }
 
 /**
@@ -215,6 +224,7 @@ export function resolveBinderSlots(
                 tradeNote: owned.tradeNote ?? null,
                 purchasePrice: Number(owned.purchasePrice),
                 marketPrice,
+                acquiredAt: normalizeOptionalDate(owned.createdAt),
                 note: entry.note
             });
             continue;
@@ -244,6 +254,7 @@ export function resolveBinderSlots(
                 tradeNote: null,
                 purchasePrice: null,
                 marketPrice: null,
+                acquiredAt: null,
                 note: entry.note
             });
         }

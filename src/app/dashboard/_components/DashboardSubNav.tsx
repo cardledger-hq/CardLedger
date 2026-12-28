@@ -9,6 +9,7 @@ import { useBinderStore } from '@/src/lib/store/binderStore';
 
 interface SubNavTab {
     href: string;
+    matchPrefix?: string;
     label: string;
     icon: React.ElementType;
     exact?: boolean;
@@ -18,8 +19,16 @@ interface SubNavTab {
 export function DashboardSubNav() {
     const pathname = usePathname();
     const collectionCount = useCollectionStore((s) => s.entries.length);
-    const binderCount = useBinderStore((s) => s.binders.length);
+    const binders = useBinderStore((s) => s.binders);
+    const lastOpenedBinderId = useBinderStore((s) => s.lastOpenedBinderId);
+    const binderCount = binders.length;
     const wishlistCount = useWishlistStore((s) => s.items.length);
+
+    const activeBinderExists =
+        lastOpenedBinderId !== null && binders.some((b) => b.id === lastOpenedBinderId);
+    const bindersHref = activeBinderExists
+        ? `/dashboard/binders/${lastOpenedBinderId}`
+        : '/dashboard/binders';
 
     const tabs: SubNavTab[] = [
         {
@@ -35,7 +44,8 @@ export function DashboardSubNav() {
             icon: LineChart
         },
         {
-            href: '/dashboard/binders',
+            href: bindersHref,
+            matchPrefix: '/dashboard/binders',
             label: 'Binders',
             icon: BookOpen,
             count: binderCount > 0 ? binderCount : undefined
@@ -55,9 +65,10 @@ export function DashboardSubNav() {
         >
             {tabs.map((tab) => {
                 const Icon = tab.icon;
+                const matchBase = tab.matchPrefix ?? tab.href;
                 const isActive = tab.exact
-                    ? pathname === tab.href
-                    : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+                    ? pathname === matchBase
+                    : pathname === matchBase || pathname.startsWith(`${matchBase}/`);
 
                 return (
                     <Link

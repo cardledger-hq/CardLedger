@@ -67,6 +67,8 @@ export type AddBinderEntryInput = {
     desiredGradingCompany?: GradingCompany | null;
     desiredGrade?: string | null;
     note?: string | null;
+    /** When true, drops on an occupied pocket replace the existing entry instead of displacing it. */
+    replaceOccupant?: boolean;
 };
 
 export type UpdateBinderEntryInput = {
@@ -200,6 +202,9 @@ const indexedDbStorage: PersistStorage<PersistedState> = {
 
 export type BinderStoreState = PersistedState & {
     status: 'idle' | 'loading' | 'ready_from_cache' | 'ready_from_network' | 'error';
+    /** Session-scoped active binder ID so switching dashboard tabs resumes the open binder. */
+    lastOpenedBinderId: string | null;
+    setLastOpenedBinderId: (binderId: string | null) => void;
     initialize: (userId: string) => Promise<void>;
     createBinder: (input: CreateBinderInput) => Promise<FrontendBinder | null>;
     updateBinder: (binderId: string, updates: UpdateBinderInput) => Promise<void>;
@@ -231,6 +236,11 @@ export const useBinderStore = create<BinderStoreState>()(
             lastSynced: null,
             offline_mutations: [],
             status: 'idle',
+            lastOpenedBinderId: null,
+
+            setLastOpenedBinderId: (binderId) => {
+                set({ lastOpenedBinderId: binderId });
+            },
 
             clearStore: () => {
                 set({
@@ -239,7 +249,8 @@ export const useBinderStore = create<BinderStoreState>()(
                     entries: [],
                     lastSynced: null,
                     offline_mutations: [],
-                    status: 'idle'
+                    status: 'idle',
+                    lastOpenedBinderId: null
                 });
             },
 
@@ -456,7 +467,9 @@ export const useBinderStore = create<BinderStoreState>()(
 
                 set((state) => ({
                     binders: state.binders.filter((b) => b.id !== binderId),
-                    entries: state.entries.filter((e) => e.binderId !== binderId)
+                    entries: state.entries.filter((e) => e.binderId !== binderId),
+                    lastOpenedBinderId:
+                        state.lastOpenedBinderId === binderId ? null : state.lastOpenedBinderId
                 }));
 
                 const mutation: BinderOfflineMutation = {
@@ -612,17 +625,28 @@ export const useBinderStore = create<BinderStoreState>()(
                     updatedAt: new Date(timestamp)
                 });
 
-                // Optimistically handle local collision displacement cleanly
+                // Optimistically handle local collision (replace in-place or displace to next free pocket)
                 const occupant = binderEntries.find((e) => e.slotIndex === slotIndex);
-                const displacedSlot = occupant ? findNextAvailableSlotIndex(occupied) : null;
+                const shouldReplace = Boolean(input.replaceOccupant && occupant);
+                const displacedSlot =
+                    occupant && !shouldReplace ? findNextAvailableSlotIndex(occupied) : null;
 
                 set((state) => ({
                     entries: [
-                        ...state.entries.map((e) =>
-                            occupant && e.id === occupant.id && displacedSlot !== null
-                                ? { ...e, slotIndex: displacedSlot, updatedAt: new Date(timestamp) }
-                                : e
-                        ),
+                        ...state.entries
+                            .filter((e) => !(shouldReplace && occupant && e.id === occupant.id))
+                            .map((e) =>
+                                occupant &&
+                                !shouldReplace &&
+                                e.id === occupant.id &&
+                                displacedSlot !== null
+                                    ? {
+                                          ...e,
+                                          slotIndex: displacedSlot,
+                                          updatedAt: new Date(timestamp)
+                                      }
+                                    : e
+                            ),
                         optimistic
                     ]
                 }));
@@ -653,6 +677,7 @@ export const useBinderStore = create<BinderStoreState>()(
                         desiredGradingCompany: desired.desiredGradingCompany,
                         desiredGrade: desired.desiredGrade,
                         note: optimistic.note,
+                        replaceOccupant: Boolean(input.replaceOccupant),
                         clientTimestamp: timestamp
                     });
                     if (result.needsPull) {

@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useAuthSession } from '@/src/providers/SessionProvider';
 import { useBinderStore } from '@/src/lib/store/binderStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
+import { useWishlistStore } from '@/src/lib/store/wishlistStore';
 import { useCardStore } from '@/src/lib/store/cardStore';
 import { BinderSpreadEditor } from '@/src/components/binders/BinderSpreadEditor';
 import { Skeleton } from '@/src/components/ui/skeleton';
@@ -15,17 +16,26 @@ export function BinderEditorRouteClient({ binderId: propBinderId }: { binderId?:
 
     const { data: session } = useAuthSession();
     const initializeBinders = useBinderStore((s) => s.initialize);
+    const setLastOpenedBinderId = useBinderStore((s) => s.setLastOpenedBinderId);
     const binderStatus = useBinderStore((s) => s.status);
     const bindersCount = useBinderStore((s) => s.binders.length);
     const initializeCollection = useCollectionStore((s) => s.initialize);
+    const initializeWishlist = useWishlistStore((s) => s.initialize);
     const cardMapSize = useCardStore((s) => s.cardMap.size);
+
+    useEffect(() => {
+        if (resolvedId) {
+            setLastOpenedBinderId(resolvedId);
+        }
+    }, [resolvedId, setLastOpenedBinderId]);
 
     useEffect(() => {
         if (session?.user?.id) {
             void initializeBinders(session.user.id);
             void initializeCollection(session.user.id);
+            void initializeWishlist(session.user.id);
         }
-    }, [session?.user?.id, initializeBinders, initializeCollection]);
+    }, [session?.user?.id, initializeBinders, initializeCollection, initializeWishlist]);
 
     if (
         (binderStatus === 'loading' && bindersCount === 0) ||

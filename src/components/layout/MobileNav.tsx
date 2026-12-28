@@ -98,9 +98,15 @@ const NavLink = (props: {
 export function MobileNav() {
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const { data: session, isPending } = useAuthSession();
-    const binderCount = useBinderStore((s) => s.binders.length);
+    const binders = useBinderStore((s) => s.binders);
+    const lastOpenedBinderId = useBinderStore((s) => s.lastOpenedBinderId);
+    const binderCount = binders.length;
     const wishlistCount = useWishlistStore((s) => s.items.length);
     const isSignedIn = !isPending && Boolean(session?.user);
+    const bindersHref =
+        lastOpenedBinderId && binders.some((b) => b.id === lastOpenedBinderId)
+            ? `/dashboard/binders/${lastOpenedBinderId}`
+            : '/dashboard/binders';
 
     return (
         <div className='md:hidden'>
@@ -156,7 +162,7 @@ export function MobileNav() {
                                             onClick={() => setIsMenuOpen(false)}
                                         />
                                         <NavLink
-                                            href='/dashboard/binders'
+                                            href={bindersHref}
                                             label='Binders'
                                             indented
                                             badge={binderCount}

@@ -6,7 +6,8 @@ import {
     CardCondition,
     CardVariant,
     GradingCompany,
-    TradeStatus
+    TradeStatus,
+    WishlistIntent
 } from '@/prisma/generated/enums';
 import { BinderSpreadEditor } from '../BinderSpreadEditor';
 
@@ -18,10 +19,12 @@ const mockRemoveEntry = vi.fn();
 const mockResizeBinder = vi.fn();
 const mockUpdateBinder = vi.fn();
 const mockDeleteBinder = vi.fn();
+const mockSetLastOpenedBinderId = vi.fn();
 
 let mockBinders: Array<Record<string, unknown>> = [];
 let mockBinderEntries: Array<Record<string, unknown>> = [];
 let mockCollectionEntries: Array<Record<string, unknown>> = [];
+let mockWishlistItems: Array<Record<string, unknown>> = [];
 
 vi.mock('next/navigation', () => ({
     useRouter: () => ({ push: vi.fn() })
@@ -33,6 +36,8 @@ vi.mock('@/src/lib/store/binderStore', () => ({
             binders: mockBinders,
             entries: mockBinderEntries,
             status: 'ready_from_network',
+            lastOpenedBinderId: 'b_1',
+            setLastOpenedBinderId: mockSetLastOpenedBinderId,
             addEntry: mockAddEntry,
             bulkAddEntries: mockBulkAddEntries,
             moveEntry: mockMoveEntry,
@@ -55,7 +60,7 @@ vi.mock('@/src/lib/store/collectionStore', () => ({
 vi.mock('@/src/lib/store/wishlistStore', () => ({
     useWishlistStore: (selector: (s: Record<string, unknown>) => unknown) =>
         selector({
-            items: [],
+            items: mockWishlistItems,
             removeItem: vi.fn()
         })
 }));
@@ -240,7 +245,7 @@ describe('BinderSpreadEditor (BDD)', () => {
                 tradeStatus: TradeStatus.FOR_SALE,
                 askingPrice: 550,
                 tradeNote: null,
-                createdAt: new Date()
+                createdAt: new Date('2026-12-27T12:00:00Z')
             },
             {
                 id: 'col_zard_ex',
@@ -254,7 +259,7 @@ describe('BinderSpreadEditor (BDD)', () => {
                 tradeStatus: TradeStatus.NONE,
                 askingPrice: null,
                 tradeNote: null,
-                createdAt: new Date()
+                createdAt: new Date('2026-12-26T12:00:00Z')
             },
             {
                 id: 'col_base_zard',
@@ -268,7 +273,22 @@ describe('BinderSpreadEditor (BDD)', () => {
                 tradeStatus: TradeStatus.NONE,
                 askingPrice: null,
                 tradeNote: null,
-                createdAt: new Date()
+                createdAt: new Date('2026-12-20T12:00:00Z')
+            }
+        ];
+        mockWishlistItems = [
+            {
+                id: 'wish_1',
+                userId: 'user_1',
+                cardId: 'sv3-223',
+                desiredVariant: CardVariant.Holo,
+                desiredCondition: CardCondition.nearMint,
+                desiredGradingCompany: null,
+                desiredGrade: null,
+                intent: WishlistIntent.WANT_TO_BUY,
+                note: 'Clean centering',
+                targetPrice: 50,
+                notifyEmail: false
             }
         ];
         mockBinderEntries = [
@@ -299,7 +319,7 @@ describe('BinderSpreadEditor (BDD)', () => {
         ];
     });
 
-    it('renders a non-collapsing 4x3 fixed grid with image-only BinderCard pills and Chase badge', () => {
+    it('renders an unobstructed 4x3 fixed grid without corner pills, highlights targeted empty pockets, and supports adding/removing pages', () => {
         render(
             <TooltipProvider>
                 <BinderSpreadEditor binderId='b_1' />
@@ -310,16 +330,36 @@ describe('BinderSpreadEditor (BDD)', () => {
         expect(page1Grid.style.gridTemplateColumns).toBe('repeat(4, minmax(0, 1fr))');
         expect(within(page1Grid).getAllByTestId(/^binder-pocket-/).length).toBe(12);
 
-        // Owned PSA 10 For Sale pocket shows grade + FT/FS badges without price footer text
-        expect(within(page1Grid).getByText('PSA 10')).toBeTruthy();
-        expect(within(page1Grid).getByText('For Sale')).toBeTruthy();
+        // BinderCard stays pure artwork: no PSA 10, For Sale, price, or Chase badge pills over card faces
+        expect(within(page1Grid).queryByText('PSA 10')).toBeNull();
+        expect(within(page1Grid).queryByText('For Sale')).toBeNull();
+        expect(within(page1Grid).queryByText('Chase')).toBeNull();
         expect(within(page1Grid).queryByText('$500.00')).toBeNull();
 
-        // Chase pocket shows Chase pill & grayed-out art
-        expect(within(page1Grid).getByText('Chase')).toBeTruthy();
+        // Chase pocket is still clearly marked via aria-label and dimmed/dashed treatment
+        const chasePocket = screen.getByRole('button', { name: /Charizard \(Chase\), pocket 3/i });
+        expect(chasePocket).toBeTruthy();
+
+        // Clicking an empty pocket targets & highlights it
+        const emptyPocket = screen.getByTestId('binder-pocket-1');
+        expect(emptyPocket.getAttribute('data-targeted')).toBeNull();
+        fireEvent.click(emptyPocket);
+        expect(emptyPocket.getAttribute('data-targeted')).toBe('true');
+
+        // Remove page starts disabled, then enables after Add page and removes trailing extra pages
+        const removePageBtn = screen.getByRole('button', { name: /Remove page/i });
+        expect(removePageBtn.hasAttribute('disabled')).toBe(true);
+
+        fireEvent.click(screen.getByRole('button', { name: /Add page/i }));
+        expect(screen.getByText('of 4')).toBeTruthy();
+        expect(removePageBtn.hasAttribute('disabled')).toBe(false);
+
+        fireEvent.click(removePageBtn);
+        expect(screen.getByText('of 2')).toBeTruthy();
+        expect(removePageBtn.hasAttribute('disabled')).toBe(true);
     });
 
-    it('supports adding owned copies (bulk add) and searching Catalog for Chase slots via Add Cards picker', async () => {
+    it('supports bulk adding from Collection, placing chase slots from Wishlist, and searching Catalog', async () => {
         render(
             <TooltipProvider>
                 <BinderSpreadEditor binderId='b_1' />
@@ -341,8 +381,29 @@ describe('BinderSpreadEditor (BDD)', () => {
             ]);
         });
 
-        // Switch to Catalog (Chase) tab and add a chase slot (Radix Tabs listens to mouseDown)
-        const catalogTab = screen.getByRole('tab', { name: /Catalog \(Chase\)/i });
+        // Switch to Wishlist tab and place wishlist item as chase slot carrying desired specs
+        const wishlistTab = screen.getByRole('tab', { name: /Wishlist/i });
+        fireEvent.mouseDown(wishlistTab, { button: 0, ctrlKey: false });
+        fireEvent.click(wishlistTab);
+
+        fireEvent.click(
+            await screen.findByRole('button', { name: /Add Charizard ex from wishlist as chase/i })
+        );
+
+        await waitFor(() => {
+            expect(mockAddEntry).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    binderId: 'b_1',
+                    cardId: 'sv3-223',
+                    desiredVariant: CardVariant.Holo,
+                    desiredCondition: CardCondition.nearMint,
+                    note: 'Clean centering'
+                })
+            );
+        });
+
+        // Switch to Catalog tab and add a chase slot
+        const catalogTab = screen.getByRole('tab', { name: /^Catalog$/i });
         fireEvent.mouseDown(catalogTab, { button: 0, ctrlKey: false });
         fireEvent.click(catalogTab);
         fireEvent.change(await screen.findByPlaceholderText(/Search catalog/i), {
@@ -361,16 +422,17 @@ describe('BinderSpreadEditor (BDD)', () => {
         });
     });
 
-    it('opens BinderSlotModal on pocket click for note edit, cross-page move, remove, and chase fulfillment', async () => {
+    it('opens BinderSlotModal showing acquisition date, note edit, remove, and chase fulfillment (including disabled preview when unowned)', async () => {
         render(
             <TooltipProvider>
                 <BinderSpreadEditor binderId='b_1' />
             </TooltipProvider>
         );
 
-        // Click owned slot 0 (Umbreon ex)
+        // Click owned slot 0 (Umbreon ex) — shows acquisition date below prices
         fireEvent.click(screen.getByTestId('binder-pocket-0'));
         expect(await screen.findByText(/Page 1 · Row 1, Col 1/i)).toBeTruthy();
+        expect(screen.getByText(/Dec 27, 2026/i)).toBeTruthy();
 
         // Save slot note
         fireEvent.change(screen.getByLabelText(/Slot note/i), {
@@ -381,29 +443,38 @@ describe('BinderSpreadEditor (BDD)', () => {
             expect(mockUpdateEntry).toHaveBeenCalledWith('be_0', { note: 'NFS unless grail' });
         });
 
-        // Cross-page move to Page 2, Row 1, Col 1 -> slotIndex 12 (closes modal)
-        fireEvent.change(screen.getByLabelText(/Target page/i), { target: { value: '2' } });
-        fireEvent.click(screen.getByRole('button', { name: /Move card/i }));
-        await waitFor(() => {
-            expect(mockMoveEntry).toHaveBeenCalledWith('be_0', 12, true);
-        });
-
-        // Re-open pocket 0 and remove from binder
-        fireEvent.click(screen.getByTestId('binder-pocket-0'));
-        fireEvent.click(await screen.findByRole('button', { name: /Remove from binder/i }));
+        // Remove from binder
+        fireEvent.click(screen.getByRole('button', { name: /Remove from binder/i }));
         await waitFor(() => {
             expect(mockRemoveEntry).toHaveBeenCalledWith('be_0');
         });
 
-        // Close modal and click chase slot 2 (Base Set Charizard)
+        // Click chase slot 2 (Base Set Charizard) — displays copy with acquired date & fulfills
         fireEvent.click(screen.getByTestId('binder-pocket-2'));
         expect(await screen.findByText(/Fulfill chase slot/i)).toBeTruthy();
+        expect(screen.getByText(/Acquired Dec 20, 2026/i)).toBeTruthy();
 
         fireEvent.click(screen.getByRole('button', { name: /Use this copy/i }));
         await waitFor(() => {
             expect(mockUpdateEntry).toHaveBeenCalledWith('be_2', {
                 fulfillWithCollectionEntryId: 'col_base_zard'
             });
+        });
+
+        // When no matching owned copies exist, disabled preview rows communicate fulfillment affordance
+        cleanup();
+        mockCollectionEntries = [];
+        render(
+            <TooltipProvider>
+                <BinderSpreadEditor binderId='b_1' />
+            </TooltipProvider>
+        );
+        fireEvent.click(screen.getByTestId('binder-pocket-2'));
+        expect(await screen.findByText(/Raw \(Near Mint\)/i)).toBeTruthy();
+        const disabledUseButtons = screen.getAllByRole('button', { name: /^Use copy$/i });
+        expect(disabledUseButtons).toHaveLength(2);
+        disabledUseButtons.forEach((btn) => {
+            expect(btn.hasAttribute('disabled')).toBe(true);
         });
     });
 
