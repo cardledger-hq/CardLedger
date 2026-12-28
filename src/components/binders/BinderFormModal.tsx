@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, HTMLAttributes, useEffect, useMemo, useRef, useState } from 'react';
+import { VirtuosoGrid, VirtuosoGridHandle, VirtuosoGridProps } from 'react-virtuoso';
 import {
     Dialog,
     DialogContent,
@@ -38,6 +39,7 @@ import {
 } from '@/src/shared-types/binderView';
 import { FrontendBinder, useBinderStore } from '@/src/lib/store/binderStore';
 import { useCardStore } from '@/src/lib/store/cardStore';
+import { NormalizedCard } from '@/src/shared-types/card-index';
 import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
 import { Loader2, RotateCcw, Search, Trash2, X } from 'lucide-react';
@@ -45,7 +47,24 @@ import { toast } from 'sonner';
 import { BinderResizeModal } from './BinderResizeModal';
 import { BinderSetFilter } from './BinderSetFilter';
 
-const COVER_BATCH_SIZE = 24;
+const CoverGridList = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
+    ({ children, ...props }, ref) => (
+        <div ref={ref} {...props} className='grid grid-cols-4 gap-1.5 py-0.5 pr-1'>
+            {children}
+        </div>
+    )
+);
+CoverGridList.displayName = 'CoverGridList';
+
+const CoverGridItem = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>((props, ref) => (
+    <div ref={ref} {...props} className='w-full min-w-0' />
+));
+CoverGridItem.displayName = 'CoverGridItem';
+
+const coverGridComponents: VirtuosoGridProps<unknown, undefined>['components'] = {
+    List: CoverGridList,
+    Item: CoverGridItem
+};
 
 export interface BinderFormModalProps {
     isOpen: boolean;
@@ -145,9 +164,12 @@ function BinderFormModalContent({
     const allBinderEntries = useBinderStore((s) => s.entries);
 
     const cardMap = useCardStore((s) => s.cardMap);
+    const cards = useCardStore((s) => s.cards);
     const names = useCardStore((s) => s.names);
     const sets = useCardStore((s) => s.sets);
     const setIndex = useCardStore((s) => s.setIndex);
+    const ufInstance = useCardStore((s) => s.ufInstance);
+    const searchHaystack = useCardStore((s) => s.searchHaystack);
 
     const [name, setName] = useState(editingBinder?.name ?? '');
     const [description, setDescription] = useState(editingBinder?.description ?? '');
@@ -216,21 +238,43 @@ function BinderFormModalContent({
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
-    const coverScrollRef = useRef<HTMLDivElement | null>(null);
-    const coverSentinelRef = useRef<HTMLDivElement | null>(null);
-
-    const coverQueryKey = `${coverSearch}::${coverSetId}`;
-    const [coverLimitState, setCoverLimitState] = useState({
-        key: coverQueryKey,
-        count: COVER_BATCH_SIZE
-    });
-    const visibleCoverCount =
-        coverLimitState.key === coverQueryKey ? coverLimitState.count : COVER_BATCH_SIZE;
+    const coverGridRef = useRef<VirtuosoGridHandle | null>(null);
 
     const coverMatches = useMemo(() => {
-        const query = coverSearch.trim().toLowerCase();
-        if (!query && coverSetId === 'ALL') return [];
+        const rawQuery = coverSearch.trim();
+        const lowerQuery = rawQuery.toLowerCase();
+        if (!rawQuery && coverSetId === 'ALL') return [];
         const results: Array<{ id: string; name: string; setName: string; img: string }> = [];
+
+        const pushCard = (card: NormalizedCard) => {
+            const setInfo = sets[card.s];
+            const setId = setInfo?.id ?? '';
+            if (coverSetId !== 'ALL' && setId !== coverSetId) {
+                return;
+            }
+            results.push({
+                id: card.id,
+                name: names[card.n] ?? '',
+                setName: setInfo?.name ?? '',
+                img: card.img ?? `cards/${card.id}`
+            });
+        };
+
+        if (rawQuery && ufInstance && searchHaystack && searchHaystack.length > 0 && cards?.length) {
+            const [idxs, info, order] = ufInstance.search(searchHaystack, rawQuery);
+            if (order && info) {
+                for (let i = 0; i < order.length; i++) {
+                    const card = cards[info.idx[order[i]]];
+                    if (card) pushCard(card);
+                }
+            } else if (idxs) {
+                for (let i = 0; i < idxs.length; i++) {
+                    const card = cards[idxs[i]];
+                    if (card) pushCard(card);
+                }
+            }
+            return results;
+        }
 
         const pushIfMatch = (card: NonNullable<ReturnType<typeof cardMap.get>>) => {
             const setInfo = sets[card.s];
@@ -241,11 +285,11 @@ function BinderFormModalContent({
             const cardName = names[card.n] ?? '';
             const setName = setInfo?.name ?? '';
             if (
-                query &&
-                !cardName.toLowerCase().includes(query) &&
-                !setName.toLowerCase().includes(query) &&
-                !card.num.toLowerCase().includes(query) &&
-                !card.id.toLowerCase().includes(query)
+                lowerQuery &&
+                !cardName.toLowerCase().includes(lowerQuery) &&
+                !setName.toLowerCase().includes(lowerQuery) &&
+                !card.num.toLowerCase().includes(lowerQuery) &&
+                !card.id.toLowerCase().includes(lowerQuery)
             ) {
                 return;
             }
@@ -270,44 +314,11 @@ function BinderFormModalContent({
         }
 
         return results;
-    }, [coverSearch, coverSetId, cardMap, names, sets, setIndex]);
-
-    const visibleCoverMatches = useMemo(
-        () => coverMatches.slice(0, visibleCoverCount),
-        [coverMatches, visibleCoverCount]
-    );
-    const hasMoreCoverMatches = visibleCoverCount < coverMatches.length;
+    }, [coverSearch, coverSetId, cardMap, cards, names, sets, setIndex, ufInstance, searchHaystack]);
 
     useEffect(() => {
-        coverScrollRef.current?.scrollTo?.({ top: 0 });
-    }, [coverQueryKey]);
-
-    useEffect(() => {
-        if (!hasMoreCoverMatches) return;
-        if (typeof IntersectionObserver === 'undefined') return;
-        const sentinel = coverSentinelRef.current;
-        if (!sentinel) return;
-
-        const observer = new IntersectionObserver(
-            (entries) => {
-                if (entries.some((e) => e.isIntersecting)) {
-                    setCoverLimitState((prev) => ({
-                        key: coverQueryKey,
-                        count:
-                            (prev.key === coverQueryKey ? prev.count : COVER_BATCH_SIZE) +
-                            COVER_BATCH_SIZE
-                    }));
-                }
-            },
-            {
-                root: coverScrollRef.current,
-                rootMargin: '160px'
-            }
-        );
-
-        observer.observe(sentinel);
-        return () => observer.disconnect();
-    }, [hasMoreCoverMatches, coverQueryKey, visibleCoverCount]);
+        coverGridRef.current?.scrollTo({ top: 0 });
+    }, [coverSearch, coverSetId]);
 
     const selectedCoverImg = useMemo(() => {
         if (!coverCardId) return null;
@@ -820,42 +831,42 @@ function BinderFormModalContent({
                                             No matching cards.
                                         </p>
                                     ) : (
-                                        <div
-                                            ref={coverScrollRef}
-                                            className='grid max-h-44 grid-cols-4 gap-1.5 overflow-y-auto pt-0.5'
-                                        >
-                                            {visibleCoverMatches.map((card) => (
-                                                <button
-                                                    key={card.id}
-                                                    type='button'
-                                                    aria-label={`Select ${card.name} (${card.setName}) as cover`}
-                                                    onClick={() => {
-                                                        setCoverCardId(card.id);
-                                                        resetCoverCrop();
-                                                        setCoverSearch('');
-                                                        setCoverSetId('ALL');
-                                                    }}
-                                                    title={`${card.name} (${card.setName})`}
-                                                    className='relative aspect-[2.5/3.5] overflow-hidden rounded border border-border bg-muted transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                                                >
-                                                    <ResilientImage
-                                                        loader={r2ImageLoader}
-                                                        src={card.img}
-                                                        alt={card.name}
-                                                        fill
-                                                        sizes='80px'
-                                                        className='object-cover'
-                                                    />
-                                                </button>
-                                            ))}
-                                            {hasMoreCoverMatches && (
-                                                <div
-                                                    ref={coverSentinelRef}
-                                                    data-testid='cover-scroll-sentinel'
-                                                    aria-hidden='true'
-                                                    className='col-span-4 h-3'
-                                                />
-                                            )}
+                                        <div className='h-48 w-full'>
+                                            <VirtuosoGrid
+                                                ref={coverGridRef}
+                                                style={{ height: '100%' }}
+                                                totalCount={coverMatches.length}
+                                                increaseViewportBy={{ top: 180, bottom: 320 }}
+                                                components={coverGridComponents}
+                                                itemContent={(index) => {
+                                                    const card = coverMatches[index];
+                                                    if (!card) return null;
+                                                    return (
+                                                        <button
+                                                            key={card.id}
+                                                            type='button'
+                                                            aria-label={`Select ${card.name} (${card.setName}) as cover`}
+                                                            onClick={() => {
+                                                                setCoverCardId(card.id);
+                                                                resetCoverCrop();
+                                                                setCoverSearch('');
+                                                                setCoverSetId('ALL');
+                                                            }}
+                                                            title={`${card.name} (${card.setName})`}
+                                                            className='relative block aspect-[2.5/3.5] w-full box-border overflow-hidden rounded border border-border bg-muted transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                                                        >
+                                                            <ResilientImage
+                                                                loader={r2ImageLoader}
+                                                                src={card.img}
+                                                                alt={card.name}
+                                                                fill
+                                                                sizes='80px'
+                                                                className='object-cover'
+                                                            />
+                                                        </button>
+                                                    );
+                                                }}
+                                            />
                                         </div>
                                     )}
                                 </div>

@@ -1637,7 +1637,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
 
                     {/* Desktop Collapsible Side Card Picker */}
                     {isDesktop && pickerOpen && (
-                        <aside className='sticky top-16 w-[300px] shrink-0 xl:w-[320px]'>
+                        <aside className='sticky top-16 h-[calc(100vh-5rem)] w-[300px] shrink-0 xl:w-[320px]'>
                             <BinderPickerPanel
                                 binderId={binder.id}
                                 binderEntries={binderEntries}

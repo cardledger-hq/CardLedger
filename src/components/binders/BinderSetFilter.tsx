@@ -1,10 +1,30 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
+import uFuzzy from '@leeoniya/ufuzzy';
 import { Check, ChevronsUpDown, Layers, Search, X } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/src/components/ui/popover';
 import { Input } from '@/src/components/ui/input';
 import { cn } from '@/src/lib/utils';
+
+const setUfOptions: uFuzzy.Options = {
+    intraMode: 1,
+    intraChars: '[a-z0-9]',
+    sort: (info, haystack) => {
+        const { idx, start } = info;
+        const order = new Array<number>(idx.length);
+        for (let i = 0; i < idx.length; i++) order[i] = i;
+        order.sort((a, b) => {
+            if (start[a] !== start[b]) {
+                return start[a] - start[b];
+            }
+            return haystack[idx[a]].length - haystack[idx[b]].length;
+        });
+        return order;
+    }
+};
+
+const setUfInstance = new uFuzzy(setUfOptions);
 
 export interface BinderSetOption {
     id: string;
@@ -46,13 +66,34 @@ export function BinderSetFilter({
         });
     }, [sets, allowedSetIds]);
 
+    const setHaystack = useMemo(
+        () => availableSets.map((s) => `${s.name} ${s.id}`),
+        [availableSets]
+    );
+
     const filteredSets = useMemo(() => {
-        const q = search.trim().toLowerCase();
+        const q = search.trim();
         if (!q) return availableSets;
-        return availableSets.filter(
-            (s) => s.name.toLowerCase().includes(q) || s.id.toLowerCase().includes(q)
-        );
-    }, [availableSets, search]);
+
+        const [idxs, info, order] = setUfInstance.search(setHaystack, q);
+        if (order && info) {
+            const matched: BinderSetOption[] = [];
+            for (let i = 0; i < order.length; i++) {
+                const option = availableSets[info.idx[order[i]]];
+                if (option) matched.push(option);
+            }
+            return matched;
+        }
+        if (idxs) {
+            const matched: BinderSetOption[] = [];
+            for (let i = 0; i < idxs.length; i++) {
+                const option = availableSets[idxs[i]];
+                if (option) matched.push(option);
+            }
+            return matched;
+        }
+        return [];
+    }, [availableSets, setHaystack, search]);
 
     const selectedSet = useMemo(
         () => (value === 'ALL' ? null : (availableSets.find((s) => s.id === value) ?? null)),

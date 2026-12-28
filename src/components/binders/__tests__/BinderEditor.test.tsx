@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
+import { VirtuosoGridMockContext } from 'react-virtuoso';
 import { TooltipProvider } from '@/src/components/ui/tooltip';
 import {
     BinderVisibility,
@@ -209,6 +210,25 @@ function makeBaseBinder() {
         updatedAt: new Date('2026-12-27T12:00:00Z'),
         deletedAt: null
     };
+}
+
+const mockVirtuosoGridValue = {
+    viewportHeight: 1000,
+    viewportWidth: 300,
+    itemHeight: 160,
+    itemWidth: 130
+};
+
+function renderWithProviders(
+    ui: React.ReactElement,
+    virtuosoOverrides?: Partial<typeof mockVirtuosoGridValue>
+) {
+    const mockValue = { ...mockVirtuosoGridValue, ...virtuosoOverrides };
+    return render(
+        <VirtuosoGridMockContext.Provider value={mockValue}>
+            <TooltipProvider>{ui}</TooltipProvider>
+        </VirtuosoGridMockContext.Provider>
+    );
 }
 
 describe('BinderSpreadEditor (BDD)', () => {
@@ -500,11 +520,7 @@ describe('BinderSpreadEditor (BDD)', () => {
     });
 
     it('supports 1-click add from Collection (with no multi-select checkboxes), placing chase slots from Wishlist, and searching Catalog', async () => {
-        render(
-            <TooltipProvider>
-                <BinderSpreadEditor binderId='b_1' />
-            </TooltipProvider>
-        );
+        renderWithProviders(<BinderSpreadEditor binderId='b_1' />);
 
         fireEvent.click(screen.getByRole('button', { name: /Add cards/i }));
 
@@ -700,11 +716,7 @@ describe('BinderSpreadEditor (BDD)', () => {
             }))
         });
 
-        render(
-            <TooltipProvider>
-                <BinderSpreadEditor binderId='b_1' />
-            </TooltipProvider>
-        );
+        renderWithProviders(<BinderSpreadEditor binderId='b_1' />);
 
         const viewGroup = screen.getByRole('group', { name: 'View mode' });
         expect(within(viewGroup).queryByRole('button', { name: /^Spread$/i })).toBeNull();
@@ -823,7 +835,7 @@ describe('BinderSpreadEditor (BDD)', () => {
         }
     });
 
-    it('filters Catalog by set and streams beyond the old 60-card cap seamlessly via IntersectionObserver', async () => {
+    it('filters Catalog by set using uFuzzy and virtualizes beyond the old 60-card cap via VirtuosoGrid', async () => {
         // Add 75 Pikachu cards across sets so total matching > 60
         mockExtraNames = Array.from({ length: 75 }, (_, i) => `Pikachu #${i + 1}`);
         mockExtraCatalogCards = Array.from({ length: 75 }, (_, i) => ({
@@ -838,75 +850,45 @@ describe('BinderSpreadEditor (BDD)', () => {
             hasFirstEdition: false
         }));
 
-        const observerCallbacks: Array<IntersectionObserverCallback> = [];
-        const originalIO = globalThis.IntersectionObserver;
-        globalThis.IntersectionObserver = class {
-            private cb: IntersectionObserverCallback;
-            constructor(cb: IntersectionObserverCallback) {
-                this.cb = cb;
-                observerCallbacks.push(cb);
-            }
-            observe() {}
-            unobserve() {}
-            disconnect() {}
-            takeRecords() {
-                return [];
-            }
-            readonly root = null;
-            readonly rootMargin = '';
-            readonly thresholds = [];
-        };
+        renderWithProviders(<BinderSpreadEditor binderId='b_1' />, {
+            viewportHeight: 8000,
+            viewportWidth: 300,
+            itemHeight: 160,
+            itemWidth: 130
+        });
 
-        try {
-            render(
-                <TooltipProvider>
-                    <BinderSpreadEditor binderId='b_1' />
-                </TooltipProvider>
-            );
+        fireEvent.click(screen.getByRole('button', { name: /Add cards/i }));
+        const catalogTab = screen.getByRole('tab', { name: /^Catalog$/i });
+        fireEvent.mouseDown(catalogTab, { button: 0, ctrlKey: false });
+        fireEvent.click(catalogTab);
 
-            fireEvent.click(screen.getByRole('button', { name: /Add cards/i }));
-            const catalogTab = screen.getByRole('tab', { name: /^Catalog$/i });
-            fireEvent.mouseDown(catalogTab, { button: 0, ctrlKey: false });
-            fireEvent.click(catalogTab);
+        // Search "Pikachu" -> VirtuosoGrid shows all 75 cards (uncapped past old 60 limit), zero Load more button
+        fireEvent.change(await screen.findByPlaceholderText(/Search catalog/i), {
+            target: { value: 'Pikachu' }
+        });
+        expect(screen.getByText('75 cards')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Load more/i })).toBeNull();
+        expect(screen.getByRole('button', { name: /Add Pikachu #1 as chase/i })).toBeTruthy();
+        expect(screen.getByRole('button', { name: /Add Pikachu #75 as chase/i })).toBeTruthy();
 
-            // Search "Pikachu" -> shows full 75 count, renders first batch (48), no Load more button
-            fireEvent.change(await screen.findByPlaceholderText(/Search catalog/i), {
-                target: { value: 'Pikachu' }
-            });
-            expect(screen.getByText('75 cards')).toBeTruthy();
-            expect(screen.queryByRole('button', { name: /Load more/i })).toBeNull();
-            expect(screen.getByRole('button', { name: /Add Pikachu #1 as chase/i })).toBeTruthy();
-            expect(screen.queryByRole('button', { name: /Add Pikachu #75 as chase/i })).toBeNull();
+        // Filter Catalog by Set using uFuzzy typo ("obsidan" -> "Obsidian Flames") and "Base"
+        fireEvent.change(screen.getByPlaceholderText(/Search catalog/i), {
+            target: { value: '' }
+        });
+        fireEvent.click(screen.getByRole('combobox', { name: /Filter catalog by set/i }));
+        const setSearchInput = await screen.findByLabelText(/Search sets/i);
+        fireEvent.change(setSearchInput, { target: { value: 'obsidan' } });
+        expect(await screen.findByRole('option', { name: /Obsidian Flames/i })).toBeTruthy();
 
-            // Trigger scroll sentinel intersection -> streams remaining cards including #75
-            const latestCb = observerCallbacks[observerCallbacks.length - 1];
-            latestCb(
-                [{ isIntersecting: true } as IntersectionObserverEntry],
-                {} as IntersectionObserver
-            );
-            expect(
-                await screen.findByRole('button', { name: /Add Pikachu #75 as chase/i })
-            ).toBeTruthy();
+        fireEvent.change(setSearchInput, { target: { value: 'Base' } });
+        fireEvent.click(await screen.findByRole('option', { name: /Base Set/i }));
 
-            // Filter Catalog by Set ("Base Set") -> clears search and narrows to Base Set only
-            fireEvent.change(screen.getByPlaceholderText(/Search catalog/i), {
-                target: { value: '' }
-            });
-            fireEvent.click(screen.getByRole('combobox', { name: /Filter catalog by set/i }));
-            fireEvent.change(await screen.findByLabelText(/Search sets/i), {
-                target: { value: 'Base' }
-            });
-            fireEvent.click(await screen.findByRole('option', { name: /Base Set/i }));
+        expect(screen.getByText('1 card')).toBeTruthy();
+        expect(screen.getByRole('button', { name: /Add Charizard as chase/i })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Add Umbreon ex as chase/i })).toBeNull();
 
-            expect(screen.getByText('1 card')).toBeTruthy();
-            expect(screen.getByRole('button', { name: /Add Charizard as chase/i })).toBeTruthy();
-            expect(screen.queryByRole('button', { name: /Add Umbreon ex as chase/i })).toBeNull();
-
-            // Clear set filter restores all 78 catalog cards
-            fireEvent.click(screen.getByRole('button', { name: /Clear set filter/i }));
-            expect(screen.getByText('78 cards')).toBeTruthy();
-        } finally {
-            globalThis.IntersectionObserver = originalIO;
-        }
+        // Clear set filter restores all 78 catalog cards
+        fireEvent.click(screen.getByRole('button', { name: /Clear set filter/i }));
+        expect(screen.getByText('78 cards')).toBeTruthy();
     });
 });

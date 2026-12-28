@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { VirtuosoGridMockContext } from 'react-virtuoso';
 import { TooltipProvider } from '@/src/components/ui/tooltip';
 import {
     BinderVisibility,
@@ -383,9 +384,13 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
 
     it('Given a custom cover card, When adjusting Rotate/Pan/Zoom via live number inputs, Then createBinder receives coverCrop with rotate', async () => {
         render(
-            <TooltipProvider>
-                <BindersHubView />
-            </TooltipProvider>
+            <VirtuosoGridMockContext.Provider
+                value={{ viewportHeight: 400, viewportWidth: 400, itemHeight: 100, itemWidth: 90 }}
+            >
+                <TooltipProvider>
+                    <BindersHubView />
+                </TooltipProvider>
+            </VirtuosoGridMockContext.Provider>
         );
 
         fireEvent.click(screen.getByRole('button', { name: /Create binder/i }));
@@ -534,7 +539,7 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
         });
     });
 
-    it('filters custom cover art by set without requiring text and uncaps matches past 16 via infinite scroll', async () => {
+    it('filters custom cover art by set using uFuzzy without requiring text and virtualizes past 16 via VirtuosoGrid', async () => {
         mockExtraCoverNames = Array.from({ length: 28 }, (_, i) => `Pikachu Cover ${i + 1}`);
         mockExtraCoverCards = Array.from({ length: 28 }, (_, i) => ({
             id: `sv8pt5-pika-${i + 1}`,
@@ -548,61 +553,35 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
             hasFirstEdition: false
         }));
 
-        const observerCallbacks: Array<IntersectionObserverCallback> = [];
-        const originalIO = globalThis.IntersectionObserver;
-        globalThis.IntersectionObserver = class {
-            private cb: IntersectionObserverCallback;
-            constructor(cb: IntersectionObserverCallback) {
-                this.cb = cb;
-                observerCallbacks.push(cb);
-            }
-            observe() {}
-            unobserve() {}
-            disconnect() {}
-            takeRecords() {
-                return [];
-            }
-            readonly root = null;
-            readonly rootMargin = '';
-            readonly thresholds = [];
-        };
-
-        try {
-            render(
+        render(
+            <VirtuosoGridMockContext.Provider
+                value={{ viewportHeight: 2000, viewportWidth: 400, itemHeight: 100, itemWidth: 90 }}
+            >
                 <TooltipProvider>
                     <BindersHubView />
                 </TooltipProvider>
-            );
+            </VirtuosoGridMockContext.Provider>
+        );
 
-            fireEvent.click(screen.getByRole('button', { name: /Create binder/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Create binder/i }));
 
-            // Pick "Prismatic Evolutions" via Set filter alone (no text search needed)
-            fireEvent.click(
-                await screen.findByRole('combobox', { name: /Filter cover cards by set/i })
-            );
-            fireEvent.click(await screen.findByRole('option', { name: /Prismatic Evolutions/i }));
+        // Pick "Prismatic Evolutions" via uFuzzy typo ("prismtic") without needing card text search
+        fireEvent.click(
+            await screen.findByRole('combobox', { name: /Filter cover cards by set/i })
+        );
+        fireEvent.change(await screen.findByLabelText(/Search sets/i), {
+            target: { value: 'prismtic' }
+        });
+        fireEvent.click(await screen.findByRole('option', { name: /Prismatic Evolutions/i }));
 
-            // 1 Umbreon ex + 28 Pikachus = 29 cards in Prismatic Evolutions (uncapped past old 16 limit)
-            expect(screen.getByText('29 cards')).toBeTruthy();
-            expect(
-                screen.getByRole('button', { name: /Select Umbreon ex \(Prismatic Evolutions\) as cover/i })
-            ).toBeTruthy();
-            expect(
-                screen.queryByRole('button', { name: /Select Pikachu Cover 28/i })
-            ).toBeNull();
-
-            // Trigger scroll sentinel -> appends remaining cards including #28
-            const latestCb = observerCallbacks[observerCallbacks.length - 1];
-            latestCb(
-                [{ isIntersecting: true } as IntersectionObserverEntry],
-                {} as IntersectionObserver
-            );
-            expect(
-                await screen.findByRole('button', { name: /Select Pikachu Cover 28/i })
-            ).toBeTruthy();
-        } finally {
-            globalThis.IntersectionObserver = originalIO;
-        }
+        // 1 Umbreon ex + 28 Pikachus = 29 cards in Prismatic Evolutions (uncapped past old 16 limit)
+        expect(screen.getByText('29 cards')).toBeTruthy();
+        expect(
+            screen.getByRole('button', {
+                name: /Select Umbreon ex \(Prismatic Evolutions\) as cover/i
+            })
+        ).toBeTruthy();
+        expect(screen.getByRole('button', { name: /Select Pikachu Cover 28/i })).toBeTruthy();
     });
 });
 
