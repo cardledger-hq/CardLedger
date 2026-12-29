@@ -95,7 +95,7 @@ export interface PublicBinderSlot {
     setName: string;
     cardNumber: string;
     printedTotal: number;
-    imageKey: string;
+    imageKey: string | null;
     variant: CardVariant | null;
     condition: CardCondition | null;
     gradingCompany: GradingCompany | null;
@@ -162,7 +162,7 @@ export interface PublicBinderFull {
         id: string;
         cardId: string;
         cardName: string;
-        imageKey: string;
+        imageKey: string | null;
         isChase: boolean;
     }>;
     slots: PublicBinderSlot[];
@@ -280,9 +280,7 @@ function buildAvatar(user: SelectedOwner): PublicProfileAvatar {
     return {
         oauthImage: user.image ?? null,
         avatarCardId: user.avatarCardId ?? null,
-        avatarImageKey: user.avatarCardId
-            ? (user.avatarCard?.imageKey ?? `cards/${user.avatarCardId}`)
-            : null,
+        avatarImageKey: user.avatarCardId ? (user.avatarCard?.imageKey ?? null) : null,
         avatarCrop: normalizeCardArtCrop(user.avatarCrop)
     };
 }
@@ -386,7 +384,7 @@ function buildPublicBinderPayload(
                 }
             }
 
-            const imageKey = ce.card.imageKey ?? `cards/${ce.card.id}`;
+            const imageKey = ce.card.imageKey ?? null;
             slots.push({
                 id: entry.id,
                 slotIndex: entry.slotIndex,
@@ -422,7 +420,7 @@ function buildPublicBinderPayload(
             }
         } else if (entry.card) {
             chaseCount += 1;
-            const imageKey = entry.card.imageKey ?? `cards/${entry.card.id}`;
+            const imageKey = entry.card.imageKey ?? null;
             slots.push({
                 id: entry.id,
                 slotIndex: entry.slotIndex,
@@ -490,9 +488,7 @@ function buildPublicBinderPayload(
             color: binder.color ?? null,
             hidePrices,
             coverCardId: binder.coverCardId ?? null,
-            coverImageKey: binder.coverCardId
-                ? (binder.coverCard?.imageKey ?? `cards/${binder.coverCardId}`)
-                : null,
+            coverImageKey: binder.coverCardId ? (binder.coverCard?.imageKey ?? null) : null,
             coverCrop: normalizeCardArtCrop(binder.coverCrop),
             ogImageKey: isPubliclyVisible ? (options.ogImageKey ?? null) : null,
             createdAt: binder.createdAt.toISOString(),

@@ -65,9 +65,7 @@ export function UserNav({ user: _serverUser }: UserNavProps) {
         (activeUser as { displayUsername?: string | null }).displayUsername ??
         activeUsername;
     const avatarCardId = profile?.avatarCardId ?? null;
-    const avatarImageKey = avatarCardId
-        ? (cardMap.get(avatarCardId)?.img ?? `cards/${avatarCardId}`)
-        : null;
+    const avatarImageKey = avatarCardId ? (cardMap.get(avatarCardId)?.img ?? null) : null;
 
     return (
         <>

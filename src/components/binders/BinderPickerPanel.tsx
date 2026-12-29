@@ -64,20 +64,20 @@ export type BinderPickerDragData =
           collectionEntryId: string;
           cardId: string;
           cardName: string;
-          imageKey: string;
+          imageKey: string | null;
       }
     | {
           type: 'catalog-chase';
           cardId: string;
           cardName: string;
-          imageKey: string;
+          imageKey: string | null;
       }
     | {
           type: 'wishlist-chase';
           wishlistItemId: string;
           cardId: string;
           cardName: string;
-          imageKey: string;
+          imageKey: string | null;
           chaseDefaults: ChaseSlotDefaults;
       };
 
@@ -133,7 +133,7 @@ function DraggableTile({
 interface PickerCardTileProps {
     cardName: string;
     subtitle: string;
-    imageKey: string;
+    imageKey: string | null;
     isChase?: boolean;
     dimmed?: boolean;
     topLeftBadge?: React.ReactNode;
@@ -179,7 +179,7 @@ function PickerCardTile({
                     src={imageKey}
                     alt={cardName}
                     fill
-                    sizes='130px'
+                    sizes='192px'
                     draggable={false}
                     className={`pointer-events-none object-cover ${
                         isChase ? 'opacity-65 grayscale-[55%]' : ''
@@ -337,7 +337,7 @@ export function BinderPickerPanel({
                 cardName,
                 setName,
                 number: card.num,
-                imageKey: card.img ?? `cards/${card.id}`,
+                imageKey: card.img ?? null,
                 inBinder: placedCollectionIds.has(entry.id)
             });
         }
@@ -378,7 +378,7 @@ export function BinderPickerPanel({
                 cardName,
                 setName,
                 number: card.num,
-                imageKey: card.img ?? `cards/${card.id}`,
+                imageKey: card.img ?? null,
                 inChase: chaseCardIdsInBinder.has(item.cardId)
             });
         }

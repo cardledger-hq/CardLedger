@@ -115,7 +115,7 @@ export function OfflineCardView({ cardId }: { cardId: string }) {
                 {/* --- LEFT COLUMN --- */}
                 <div className='md:col-span-1'>
                     <div className='flex flex-col gap-3 md:sticky md:top-16 md:mx-auto md:max-w-[296px]'>
-                        <CardImageDisplay img={`cards/${cardId}`} name={names[card.n]} id={cardId} />
+                        <CardImageDisplay img={card.img} name={names[card.n]} id={cardId} />
 
                         <CardDetailActions
                             cardId={cardId}

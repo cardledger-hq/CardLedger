@@ -94,7 +94,7 @@ type PocketDragData = {
 
 type ActiveDragState =
     | { kind: 'slot'; slot: ResolvedBinderSlot }
-    | { kind: 'picker'; cardName: string; imageKey: string; isChase: boolean };
+    | { kind: 'picker'; cardName: string; imageKey: string | null; isChase: boolean };
 
 function BinderRemoveDropOverlay({
     id,
@@ -1578,7 +1578,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                                             src={slot.imageKey}
                                                             alt={slot.cardName}
                                                             fill
-                                                            sizes='40px'
+                                                            sizes='192px'
                                                             className={`object-cover ${
                                                                 slot.isChase
                                                                     ? 'opacity-65 grayscale-[55%]'
@@ -1670,7 +1670,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
             <DragOverlay dropAnimation={null}>
                 {activeDrag?.kind === 'slot' && (
                     <div className='w-28'>
-                        <BinderCard slot={activeDrag.slot} isDraggingOverlay sizes='140px' />
+                        <BinderCard slot={activeDrag.slot} isDraggingOverlay />
                     </div>
                 )}
                 {activeDrag?.kind === 'picker' && (
@@ -1680,7 +1680,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                             src={activeDrag.imageKey}
                             alt={activeDrag.cardName}
                             fill
-                            sizes='120px'
+                            sizes='192px'
                             className={`object-cover ${
                                 activeDrag.isChase ? 'opacity-65 grayscale-[55%]' : ''
                             }`}

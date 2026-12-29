@@ -30,7 +30,7 @@ export interface PublicPortfolioRow {
     name: string;
     cardNumber: string;
     setName: string;
-    imageKey: string;
+    imageKey: string | null;
     variant: string;
     rawVariant: CardVariant;
     condition: CardCondition;

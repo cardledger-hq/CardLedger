@@ -5,7 +5,7 @@ import type { CardArtCrop } from '@/src/shared-types/profile';
  * Bump this version string whenever the 1200x630 OG layout changes so all
  * existing R2-cached OG images automatically roll to fresh versioned keys.
  */
-export const OG_TEMPLATE_VERSION = 'v5';
+export const OG_TEMPLATE_VERSION = 'v6';
 
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
@@ -54,9 +54,10 @@ export interface BinderOgHashInput {
     ownedCount: number;
     chaseCount: number;
     completionPercent: number | null;
+    coverCardId?: string | null;
     coverImageKey: string | null;
     coverCrop: CardArtCrop | null;
-    previewCards: ReadonlyArray<{ imageKey: string; isChase: boolean }>;
+    previewCards: ReadonlyArray<{ imageKey: string | null; isChase: boolean }>;
 }
 
 export interface ProfileOgHashInput {
@@ -70,7 +71,7 @@ export interface ProfileOgHashInput {
     publicBinderCount: number;
     tradeItemCount: number | null;
     wishlistItemCount: number | null;
-    previewCards: ReadonlyArray<{ imageKey: string; isChase?: boolean }>;
+    previewCards: ReadonlyArray<{ imageKey: string | null; isChase?: boolean }>;
 }
 
 export interface WishlistOgHashInput {
@@ -83,10 +84,11 @@ export interface WishlistOgHashInput {
     totalCount: number;
     wtbCount: number;
     wttCount: number;
-    previewCardImageKeys: readonly string[];
+    previewCardImageKeys: ReadonlyArray<string | null>;
 }
 
 export function computeBinderOgKey(input: BinderOgHashInput): { hash: string; key: string } {
+    const hasCustomCover = Boolean(input.coverImageKey || input.coverCardId);
     const hash = stableHash({
         k: 'binder',
         id: input.binderId,
@@ -99,8 +101,8 @@ export function computeBinderOgKey(input: BinderOgHashInput): { hash: string; ke
         oc: input.ownedCount,
         cc: input.chaseCount,
         cp: input.completionPercent,
-        cv: input.coverImageKey,
-        cvc: input.coverImageKey ? normalizeCropForHash(input.coverCrop) : null,
+        cv: input.coverImageKey ?? (input.coverCardId ? `missing:${input.coverCardId}` : null),
+        cvc: hasCustomCover ? normalizeCropForHash(input.coverCrop) : null,
         p: input.previewCards.slice(0, 4).map((p) => [p.imageKey, p.isChase ? 1 : 0])
     });
     return { hash, key: `og/binders/${input.binderId}-${hash}.jpg` };

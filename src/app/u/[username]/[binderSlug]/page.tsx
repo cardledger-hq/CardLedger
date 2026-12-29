@@ -67,6 +67,7 @@ export async function generateMetadata({
         ownedCount: summary.ownedCount,
         chaseCount: summary.chaseCount,
         completionPercent: summary.completionPercent,
+        coverCardId: binder.coverCardId,
         coverImageKey: binder.coverImageKey,
         coverCrop: binder.coverCrop,
         previewCards: previewCards.map((c) => ({
@@ -88,7 +89,7 @@ export async function generateMetadata({
         displayUsername: owner.displayUsername,
         totalSlots: summary.totalSlots,
         completionPercent: summary.completionPercent,
-        hasCustomCover: Boolean(binder.coverImageKey),
+        hasCustomCover: Boolean(binder.coverCardId),
         previewCardNames: previewCards.map((c) => c.cardName)
     });
 

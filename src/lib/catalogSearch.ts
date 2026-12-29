@@ -53,7 +53,7 @@ export interface CatalogSearchCardResult {
     name: string;
     setName: string;
     number: string;
-    imageKey: string;
+    imageKey: string | null;
 }
 
 export interface SearchCatalogCardsParams {
@@ -106,7 +106,7 @@ export function searchCatalogCards({
             name: names[card.n] ?? card.id,
             setName: setInfo?.name ?? '',
             number: card.num,
-            imageKey: card.img ?? `cards/${card.id}`
+            imageKey: card.img ?? null
         };
     };
 

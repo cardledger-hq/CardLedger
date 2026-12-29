@@ -58,6 +58,7 @@ export function BinderHubCard({
                     <div className='relative border-b border-border/60 bg-muted/30 p-2 sm:p-2.5'>
                         <BinderCoverArtwork
                             binderName={binder.name}
+                            hasCustomCover={Boolean(binder.coverCardId)}
                             coverImageKey={coverImageKey}
                             coverCrop={binder.coverCrop}
                             previewCards={previewSlots}

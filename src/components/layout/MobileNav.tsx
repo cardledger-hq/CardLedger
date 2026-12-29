@@ -177,9 +177,7 @@ export function MobileNav() {
         (session?.user as { displayUsername?: string | null } | undefined)?.displayUsername ??
         activeUsername;
     const avatarCardId = profile?.avatarCardId ?? null;
-    const avatarImageKey = avatarCardId
-        ? (cardMap.get(avatarCardId)?.img ?? `cards/${avatarCardId}`)
-        : null;
+    const avatarImageKey = avatarCardId ? (cardMap.get(avatarCardId)?.img ?? null) : null;
 
     return (
         <div className='md:hidden'>

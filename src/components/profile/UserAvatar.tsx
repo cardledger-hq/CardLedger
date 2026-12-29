@@ -32,7 +32,6 @@ export function UserAvatar({
     const fallbackInitial = label.charAt(0).toUpperCase() || 'U';
 
     if (avatarCardId) {
-        const src = avatarImageKey || `cards/${avatarCardId}`;
         return (
             <div
                 className={cn(
@@ -42,7 +41,7 @@ export function UserAvatar({
                 )}
             >
                 <CroppedCardArt
-                    src={src}
+                    src={avatarImageKey ?? null}
                     alt={`${label} avatar`}
                     crop={avatarCrop}
                     sizes={sizes}

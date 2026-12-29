@@ -276,16 +276,14 @@ export async function resolveOrGenerateBinderOg(binderId: string): Promise<OgRes
 
     let ownedCount = 0;
     let chaseCount = 0;
-    const previewCards: Array<{ imageKey: string; isChase: boolean }> = [];
+    const previewCards: Array<{ imageKey: string | null; isChase: boolean }> = [];
 
     for (const entry of binder.entries) {
         if (entry.collectionEntry && entry.collectionEntry.deletedAt === null) {
             ownedCount += 1;
             if (previewCards.length < 4) {
                 previewCards.push({
-                    imageKey:
-                        entry.collectionEntry.card.imageKey ??
-                        `cards/${entry.collectionEntry.card.id}`,
+                    imageKey: entry.collectionEntry.card.imageKey ?? null,
                     isChase: false
                 });
             }
@@ -293,7 +291,7 @@ export async function resolveOrGenerateBinderOg(binderId: string): Promise<OgRes
             chaseCount += 1;
             if (previewCards.length < 4) {
                 previewCards.push({
-                    imageKey: entry.card.imageKey ?? `cards/${entry.card.id}`,
+                    imageKey: entry.card.imageKey ?? null,
                     isChase: true
                 });
             }
@@ -308,11 +306,10 @@ export async function resolveOrGenerateBinderOg(binderId: string): Promise<OgRes
     const avatarCrop = normalizeCardArtCrop(binder.user.avatarCrop);
     const coverCrop = normalizeCardArtCrop(binder.coverCrop);
     const avatarImageKey = binder.user.avatarCardId
-        ? (binder.user.avatarCard?.imageKey ?? `cards/${binder.user.avatarCardId}`)
+        ? (binder.user.avatarCard?.imageKey ?? null)
         : null;
-    const coverImageKey = binder.coverCardId
-        ? (binder.coverCard?.imageKey ?? `cards/${binder.coverCardId}`)
-        : null;
+    const hasCustomCover = Boolean(binder.coverCardId);
+    const coverImageKey = hasCustomCover ? (binder.coverCard?.imageKey ?? null) : null;
 
     const { key: expectedKey } = computeBinderOgKey({
         binderId: binder.id,
@@ -327,6 +324,7 @@ export async function resolveOrGenerateBinderOg(binderId: string): Promise<OgRes
         ownedCount,
         chaseCount,
         completionPercent,
+        coverCardId: binder.coverCardId ?? null,
         coverImageKey,
         coverCrop,
         previewCards
@@ -347,7 +345,7 @@ export async function resolveOrGenerateBinderOg(binderId: string): Promise<OgRes
             },
             96
         ),
-        coverImageKey
+        hasCustomCover
             ? fetchCardThumbnailDataUri(coverImageKey, {
                   width: 344,
                   height: 496,
@@ -355,7 +353,7 @@ export async function resolveOrGenerateBinderOg(binderId: string): Promise<OgRes
                   crop: coverCrop
               })
             : Promise.resolve(null),
-        coverImageKey
+        hasCustomCover
             ? Promise.resolve([] as Array<{ dataUri: string | null; isChase: boolean }>)
             : Promise.all(
                   previewCards.map(async (c) => ({
@@ -488,12 +486,12 @@ export async function resolveOrGenerateProfileOg(userId: string): Promise<OgReso
             : Promise.resolve(null)
     ]);
 
-    const previewCards: Array<{ imageKey: string; isChase: boolean }> = [];
+    const previewCards: Array<{ imageKey: string | null; isChase: boolean }> = [];
     if (showcaseCards.length > 0) {
         for (const row of showcaseCards) {
             const card = row.collectionEntry.card;
             previewCards.push({
-                imageKey: card.imageKey ?? `cards/${card.id}`,
+                imageKey: card.imageKey ?? null,
                 isChase: false
             });
         }
@@ -507,14 +505,12 @@ export async function resolveOrGenerateProfileOg(userId: string): Promise<OgReso
                 if (previewCards.length >= 4) break;
                 if (entry.collectionEntry && entry.collectionEntry.deletedAt === null) {
                     previewCards.push({
-                        imageKey:
-                            entry.collectionEntry.card.imageKey ??
-                            `cards/${entry.collectionEntry.card.id}`,
+                        imageKey: entry.collectionEntry.card.imageKey ?? null,
                         isChase: false
                     });
                 } else if (entry.card) {
                     previewCards.push({
-                        imageKey: entry.card.imageKey ?? `cards/${entry.card.id}`,
+                        imageKey: entry.card.imageKey ?? null,
                         isChase: true
                     });
                 }
@@ -524,9 +520,7 @@ export async function resolveOrGenerateProfileOg(userId: string): Promise<OgReso
 
     const displayUsername = user.displayUsername ?? user.username;
     const avatarCrop = normalizeCardArtCrop(user.avatarCrop);
-    const avatarImageKey = user.avatarCardId
-        ? (user.avatarCard?.imageKey ?? `cards/${user.avatarCardId}`)
-        : null;
+    const avatarImageKey = user.avatarCardId ? (user.avatarCard?.imageKey ?? null) : null;
 
     const { key: expectedKey } = computeProfileOgKey({
         userId: user.id,
@@ -660,13 +654,11 @@ export async function resolveOrGenerateWishlistOg(userId: string): Promise<OgRes
 
     const previewCardImageKeys = wishlistItems
         .slice(0, 4)
-        .map((i) => i.card.imageKey ?? `cards/${i.card.id}`);
+        .map((i) => i.card.imageKey ?? null);
 
     const displayUsername = user.displayUsername ?? user.username;
     const avatarCrop = normalizeCardArtCrop(user.avatarCrop);
-    const avatarImageKey = user.avatarCardId
-        ? (user.avatarCard?.imageKey ?? `cards/${user.avatarCardId}`)
-        : null;
+    const avatarImageKey = user.avatarCardId ? (user.avatarCard?.imageKey ?? null) : null;
 
     const { key: expectedKey } = computeWishlistOgKey({
         userId: user.id,

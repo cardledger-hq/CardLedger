@@ -88,11 +88,11 @@ export function PublicBinderPreviewCard({
                     )}
                     <BinderCoverArtwork
                         binderName={binder.name}
+                        hasCustomCover={Boolean(binder.coverCardId)}
                         coverImageKey={binder.coverImageKey}
                         coverCrop={binder.coverCrop}
                         previewCards={binder.previewCards}
                         coverSizes='240px'
-                        mosaicSizes='96px'
                     />
                 </div>
 
@@ -148,6 +148,7 @@ export function PublicBinderPreviewCard({
                     )}
                     <BinderCoverArtwork
                         binderName={binder.name}
+                        hasCustomCover={Boolean(binder.coverCardId)}
                         coverImageKey={binder.coverImageKey}
                         coverCrop={binder.coverCrop}
                         previewCards={binder.previewCards}

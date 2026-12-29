@@ -176,7 +176,7 @@ export function WishlistPageView() {
                 setName: rowSetName,
                 cardNumber: localCard.num,
                 printedTotal,
-                imageKey: localCard.img ?? `cards/${item.cardId}`,
+                imageKey: localCard.img ?? null,
                 desiredVariant: item.desiredVariant,
                 desiredCondition: item.desiredCondition,
                 desiredGradingCompany: item.desiredGradingCompany,

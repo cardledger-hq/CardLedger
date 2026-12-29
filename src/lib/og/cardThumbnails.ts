@@ -1,11 +1,27 @@
 import 'server-only';
 
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import sharp from 'sharp';
 import type { CardArtCrop } from '@/src/shared-types/profile';
 import type { PublicProfileAvatar } from '@/src/services/profileService';
 import { getR2PublicBaseUrl } from './ogHash';
 
 const THUMBNAIL_TIMEOUT_MS = 3500;
+
+let cachedPlaceholderBuffer: Buffer | null | undefined;
+
+function getCardPlaceholderBuffer(): Buffer | null {
+    if (cachedPlaceholderBuffer !== undefined) return cachedPlaceholderBuffer;
+    try {
+        cachedPlaceholderBuffer = readFileSync(
+            path.join(process.cwd(), 'public/images', 'card-placeholder.avif')
+        );
+    } catch {
+        cachedPlaceholderBuffer = null;
+    }
+    return cachedPlaceholderBuffer;
+}
 
 const ALLOWED_OAUTH_IMAGE_HOSTS = new Set([
     'lh3.googleusercontent.com',
@@ -129,17 +145,26 @@ async function decodeAndFormatImage(
 }
 
 export async function fetchCardThumbnailDataUri(
-    imageKey: string,
+    imageKey: string | null | undefined,
     options: {
         width: number;
         height: number;
         size?: 64 | 384 | 512 | 640;
         crop?: CardArtCrop | null;
         grayscale?: boolean;
+        /** Falls back to local Pokémon card back when imageKey is null or R2 returns 404. Defaults to true. */
+        fallbackToPlaceholder?: boolean;
     }
 ): Promise<string | null> {
-    const url = buildOptimizedR2CardUrl(imageKey, options.size ?? 384);
-    const buffer = await fetchImageBuffer(url);
+    const cleanKey = typeof imageKey === 'string' && imageKey.trim().length > 0 ? imageKey : null;
+    let buffer: Buffer | null = null;
+    if (cleanKey) {
+        const url = buildOptimizedR2CardUrl(cleanKey, options.size ?? 384);
+        buffer = await fetchImageBuffer(url);
+    }
+    if (!buffer && options.fallbackToPlaceholder !== false) {
+        buffer = getCardPlaceholderBuffer();
+    }
     if (!buffer) return null;
     return decodeAndFormatImage(buffer, options);
 }
@@ -149,12 +174,14 @@ export async function fetchAvatarDataUri(
     size = 96
 ): Promise<string | null> {
     if (avatar.avatarImageKey) {
-        return fetchCardThumbnailDataUri(avatar.avatarImageKey, {
+        const cardAvatar = await fetchCardThumbnailDataUri(avatar.avatarImageKey, {
             width: size,
             height: size,
             size: 384,
-            crop: avatar.avatarCrop
+            crop: avatar.avatarCrop,
+            fallbackToPlaceholder: false
         });
+        if (cardAvatar) return cardAvatar;
     }
 
     if (avatar.oauthImage && isSafeAvatarFetchUrl(avatar.oauthImage)) {

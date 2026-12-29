@@ -18,7 +18,7 @@ import {
 
 export interface ProfileCardTileProps {
     cardId: string;
-    imageKey: string;
+    imageKey: string | null;
     cardName: string;
     subtitle?: React.ReactNode;
     footerLeft?: React.ReactNode;

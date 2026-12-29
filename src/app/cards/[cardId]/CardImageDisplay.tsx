@@ -3,8 +3,7 @@
 import Image from 'next/image';
 import { useState } from 'react';
 import r2ImageLoader from '@/src/lib/loader';
-
-const FALLBACK_IMAGE = '/images/card-placeholder.avif';
+import { CARD_PLACEHOLDER_IMAGE } from '@/src/components/cards/ResilientImage';
 
 interface CardImageDisplayProps {
     img: string | null | undefined;
@@ -12,18 +11,23 @@ interface CardImageDisplayProps {
     id: string;
 }
 
-export function CardImageDisplay({ img, name, id }: CardImageDisplayProps) {
-    const [isHighResLoaded, setIsHighResLoaded] = useState(false);
-    
-    const [baseError, setBaseError] = useState(false);
-    const [highResError, setHighResError] = useState(false);
+export function CardImageDisplay({ img, name }: CardImageDisplayProps) {
+    const normalizedImg = typeof img === 'string' && img.trim().length > 0 ? img : null;
+    const [loadedHighResImg, setLoadedHighResImg] = useState<string | null>(null);
+    const [failedBaseImg, setFailedBaseImg] = useState<string | null>(null);
+    const [failedHighResImg, setFailedHighResImg] = useState<string | null>(null);
 
-    // Only show the gray placeholder if we have NO image, or the low-res completely failed
-    if (!img || baseError) {
+    const isHighResLoaded = normalizedImg !== null && loadedHighResImg === normalizedImg;
+    const baseError = normalizedImg !== null && failedBaseImg === normalizedImg;
+    const highResError = normalizedImg !== null && failedHighResImg === normalizedImg;
+
+    // Only show the placeholder card back if we have NO image, or the low-res completely failed
+    if (!normalizedImg || baseError) {
         return (
             <div className='relative aspect-[2.5/3.5] w-full overflow-hidden rounded-xl bg-muted shadow-lg'>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                    src={FALLBACK_IMAGE}
+                    src={CARD_PLACEHOLDER_IMAGE}
                     alt={name}
                     className='h-full w-full object-cover opacity-80'
                     aria-hidden='true'
@@ -39,19 +43,19 @@ export function CardImageDisplay({ img, name, id }: CardImageDisplayProps) {
             */}
             <Image
                 loader={r2ImageLoader}
-                src={img}
+                src={normalizedImg}
                 alt={name}
                 fill
                 sizes='192px'
                 className='object-cover'
-                onError={() => setBaseError(true)}
+                onError={() => setFailedBaseImg(normalizedImg)}
             />
 
             {/* LAYER 2: High Res Overlay  */}
             {!highResError && (
                 <Image
                     loader={r2ImageLoader}
-                    src={img}
+                    src={normalizedImg}
                     alt={name}
                     fill
                     priority
@@ -59,8 +63,8 @@ export function CardImageDisplay({ img, name, id }: CardImageDisplayProps) {
                     className={`z-10 object-cover transition-opacity duration-500 ${
                         isHighResLoaded ? 'opacity-100' : 'opacity-0'
                     }`}
-                    onLoad={() => setIsHighResLoaded(true)}
-                    onError={() => setHighResError(true)}
+                    onLoad={() => setLoadedHighResImg(normalizedImg)}
+                    onError={() => setFailedHighResImg(normalizedImg)}
                 />
             )}
         </div>

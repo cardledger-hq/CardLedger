@@ -17,6 +17,7 @@ import { useProfileStore } from '@/src/lib/store/profileStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useBinderStore } from '@/src/lib/store/binderStore';
 import { useWishlistStore } from '@/src/lib/store/wishlistStore';
+import { useCardStore } from '@/src/lib/store/cardStore';
 import { ProfileHeaderShell } from '@/src/app/u/[username]/_components/ProfileHeaderShell';
 import { ProfileOverviewView } from '@/src/app/u/[username]/_components/ProfileOverviewView';
 import { ProfileDataProvider } from '@/src/app/u/[username]/_components/ProfileDataContext';
@@ -925,13 +926,71 @@ describe('ShowcaseEditor (DnD, Tooltips, A11y & Dark-Mode Contrast)', () => {
             ]
         });
 
-        render(
-            <TooltipProvider>
-                <ShowcaseEditor initialPickerSlotIndex={0} />
-            </TooltipProvider>
-        );
+        useCardStore.setState({
+            names: ['Charizard ex'],
+            sets: [
+                {
+                    id: 'sv3',
+                    name: 'Obsidian Flames',
+                    total: 230,
+                    printedTotal: 197,
+                    logoImageKey: null,
+                    symbolImageKey: null,
+                    series: 'Scarlet & Violet',
+                    ptcgoCode: 'OBF',
+                    releaseDate: '2023-08-11'
+                }
+            ],
+            cardMap: new Map([
+                [
+                    'sv3-223',
+                    {
+                        id: 'sv3-223',
+                        _index: 0,
+                        n: 0,
+                        hp: 330,
+                        num: '223',
+                        img: 'cards/sv3-223',
+                        pS: 6,
+                        cRC: 2,
+                        st: 0,
+                        a: null,
+                        r: null,
+                        s: 0,
+                        t: [],
+                        sb: [],
+                        w: [],
+                        rs: [],
+                        ab: [],
+                        hasNormal: false,
+                        hasHolo: true,
+                        hasReverse: false,
+                        hasFirstEdition: false,
+                        d: null,
+                        ru: [],
+                        ak: [],
+                        eF: null,
+                        eT: [],
+                        leg: {},
+                        pdx: [6],
+                        aT: null,
+                        tcgPlayerId: null
+                    }
+                ]
+            ])
+        });
 
-        const pickerImg = document.body.querySelector('img[alt="sv3-223"]');
-        expect(pickerImg?.getAttribute('sizes')).toBe('192px');
+        try {
+            render(
+                <TooltipProvider>
+                    <ShowcaseEditor initialPickerSlotIndex={0} />
+                </TooltipProvider>
+            );
+
+            const pickerImg = document.body.querySelector('img[alt="Charizard ex"]');
+            expect(pickerImg?.getAttribute('sizes')).toBe('192px');
+        } finally {
+            useCardStore.setState({ names: [], sets: [], cardMap: new Map() });
+        }
     });
 });

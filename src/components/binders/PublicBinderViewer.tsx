@@ -1273,7 +1273,7 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                                             src={slot.imageKey}
                                             alt={slot.cardName}
                                             fill
-                                            sizes='220px'
+                                            sizes='192px'
                                             className={`object-cover ${
                                                 slot.isChase ? 'opacity-65 grayscale-[55%]' : ''
                                             }`}
@@ -1419,7 +1419,7 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                                                 src={slot.imageKey}
                                                 alt={slot.cardName}
                                                 fill
-                                                sizes='40px'
+                                                sizes='192px'
                                                 className={`object-cover ${
                                                     slot.isChase
                                                         ? 'opacity-65 grayscale-[55%]'

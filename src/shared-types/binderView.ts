@@ -124,7 +124,7 @@ export interface BinderCatalogCardMeta {
     setName: string;
     number: string;
     printedTotal: number;
-    imageKey: string;
+    imageKey: string | null;
 }
 
 export interface BinderCatalogCardLookup {
@@ -172,7 +172,7 @@ export interface ResolvedBinderSlot {
     setName: string;
     cardNumber: string;
     printedTotal: number;
-    imageKey: string;
+    imageKey: string | null;
     variant: CardVariant | null;
     condition: CardCondition | null;
     gradingCompany: GradingCompany | null;
@@ -236,7 +236,7 @@ export function resolveBinderSlots(
                 setName: meta?.setName ?? 'Unknown Set',
                 cardNumber: meta?.number ?? '',
                 printedTotal: meta?.printedTotal ?? 0,
-                imageKey: meta?.imageKey ?? `cards/${owned.cardId}`,
+                imageKey: meta?.imageKey ?? null,
                 variant,
                 condition,
                 gradingCompany: owned.gradingCompany ?? null,
@@ -266,7 +266,7 @@ export function resolveBinderSlots(
                 setName: meta?.setName ?? 'Unknown Set',
                 cardNumber: meta?.number ?? '',
                 printedTotal: meta?.printedTotal ?? 0,
-                imageKey: meta?.imageKey ?? `cards/${entry.cardId}`,
+                imageKey: meta?.imageKey ?? null,
                 variant: entry.desiredVariant,
                 condition: entry.desiredCondition,
                 gradingCompany: entry.desiredGradingCompany,

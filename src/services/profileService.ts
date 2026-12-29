@@ -89,7 +89,7 @@ export interface PublicProfileBinderCard {
         id: string;
         cardId: string;
         cardName: string;
-        imageKey: string;
+        imageKey: string | null;
         isChase: boolean;
     }>;
     totalSlots: number;
@@ -107,7 +107,7 @@ export interface PublicShowcaseCardItem {
     cardName: string;
     cardNumber: string;
     setName: string;
-    imageKey: string;
+    imageKey: string | null;
     variant: CardVariant;
     condition: CardCondition;
     gradingCompany: GradingCompany | null;
@@ -123,7 +123,7 @@ export interface PublicTradeEntry {
     cardName: string;
     cardNumber: string;
     setName: string;
-    imageKey: string;
+    imageKey: string | null;
     variant: CardVariant;
     condition: CardCondition;
     gradingCompany: GradingCompany | null;
@@ -140,7 +140,7 @@ export interface PublicWishlistItem {
     cardName: string;
     cardNumber: string;
     setName: string;
-    imageKey: string;
+    imageKey: string | null;
     desiredVariant: CardVariant | null;
     desiredCondition: CardCondition | null;
     desiredGradingCompany: GradingCompany | null;
@@ -158,7 +158,7 @@ export interface PublicPortfolioHolding {
     cardNumber: string;
     setId: string;
     setName: string;
-    imageKey: string;
+    imageKey: string | null;
     variant: CardVariant;
     condition: CardCondition;
     gradingCompany: GradingCompany | null;
@@ -444,7 +444,7 @@ function mapBinderToPublicCard(
                     id: entry.id,
                     cardId: ce.card.id,
                     cardName: ce.card.name,
-                    imageKey: ce.card.imageKey ?? `cards/${ce.card.id}`,
+                    imageKey: ce.card.imageKey ?? null,
                     isChase: false
                 });
             }
@@ -455,7 +455,7 @@ function mapBinderToPublicCard(
                     id: entry.id,
                     cardId: entry.card.id,
                     cardName: entry.card.name,
-                    imageKey: entry.card.imageKey ?? `cards/${entry.card.id}`,
+                    imageKey: entry.card.imageKey ?? null,
                     isChase: true
                 });
             }
@@ -477,9 +477,7 @@ function mapBinderToPublicCard(
         color: binder.color ?? null,
         hidePrices: binder.hidePrices,
         coverCardId: binder.coverCardId ?? null,
-        coverImageKey: binder.coverCardId
-            ? (binder.coverCard?.imageKey ?? `cards/${binder.coverCardId}`)
-            : null,
+        coverImageKey: binder.coverCardId ? (binder.coverCard?.imageKey ?? null) : null,
         coverCrop: normalizeCardArtCrop(binder.coverCrop),
         previewCards,
         totalSlots,
@@ -495,9 +493,7 @@ function buildAvatar(user: SelectedProfileUser): PublicProfileAvatar {
     return {
         oauthImage: user.image ?? null,
         avatarCardId: user.avatarCardId ?? null,
-        avatarImageKey: user.avatarCardId
-            ? (user.avatarCard?.imageKey ?? `cards/${user.avatarCardId}`)
-            : null,
+        avatarImageKey: user.avatarCardId ? (user.avatarCard?.imageKey ?? null) : null,
         avatarCrop: normalizeCardArtCrop(user.avatarCrop)
     };
 }
@@ -723,7 +719,7 @@ async function buildProfilePayload(
             cardName: ce.card.name,
             cardNumber: ce.card.number,
             setName: ce.card.set.name,
-            imageKey: ce.card.imageKey ?? `cards/${ce.cardId}`,
+            imageKey: ce.card.imageKey ?? null,
             variant: ce.variant,
             condition: ce.condition,
             gradingCompany: ce.gradingCompany ?? null,
@@ -749,7 +745,7 @@ async function buildProfilePayload(
             cardName: ce.card.name,
             cardNumber: ce.card.number,
             setName: ce.card.set.name,
-            imageKey: ce.card.imageKey ?? `cards/${ce.cardId}`,
+            imageKey: ce.card.imageKey ?? null,
             variant: ce.variant,
             condition: ce.condition,
             gradingCompany: ce.gradingCompany ?? null,
@@ -775,7 +771,7 @@ async function buildProfilePayload(
             cardName: item.card.name,
             cardNumber: item.card.number,
             setName: item.card.set.name,
-            imageKey: item.card.imageKey ?? `cards/${item.cardId}`,
+            imageKey: item.card.imageKey ?? null,
             desiredVariant: item.desiredVariant ?? null,
             desiredCondition: item.desiredCondition ?? null,
             desiredGradingCompany: item.desiredGradingCompany ?? null,
@@ -827,7 +823,7 @@ async function buildProfilePayload(
                 cardNumber: entry.card.number,
                 setId,
                 setName: entry.card.set.name,
-                imageKey: entry.card.imageKey ?? `cards/${entry.cardId}`,
+                imageKey: entry.card.imageKey ?? null,
                 variant: entry.variant,
                 condition: entry.condition,
                 gradingCompany: entry.gradingCompany ?? null,

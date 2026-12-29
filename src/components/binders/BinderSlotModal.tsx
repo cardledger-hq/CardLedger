@@ -200,7 +200,7 @@ function BinderSlotModalContent({
                                     src={slot.imageKey}
                                     alt={slot.cardName}
                                     fill
-                                    sizes='120px'
+                                    sizes='192px'
                                     className={`object-cover ${
                                         slot.isChase ? 'opacity-65 grayscale-[55%]' : ''
                                     }`}

@@ -54,11 +54,11 @@ export function PublicBinderCoverCard({
                     >
                         <BinderCoverArtwork
                             binderName={binder.name}
+                            hasCustomCover={Boolean(binder.coverCardId)}
                             coverImageKey={binder.coverImageKey}
                             coverCrop={binder.coverCrop}
                             previewCards={previewCards}
                             coverSizes='480px'
-                            mosaicSizes='144px'
                         />
                     </button>
 

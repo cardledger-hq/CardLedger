@@ -55,7 +55,7 @@ export interface CollectionEntryDetailItem {
     setName: string;
     cardNumber: string;
     printedTotal?: number;
-    imageKey: string;
+    imageKey: string | null;
     isChase?: boolean;
     variant: CardVariant | null;
     condition: CardCondition | null;
@@ -181,7 +181,7 @@ export function CollectionEntryDetailModal({
                         src={item.imageKey}
                         alt={item.cardName}
                         fill
-                        sizes='240px'
+                        sizes='192px'
                         className={`object-cover ${isChase ? 'opacity-70 grayscale-[55%]' : ''}`}
                     />
                 </div>
