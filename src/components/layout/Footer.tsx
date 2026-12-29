@@ -1,13 +1,14 @@
 import Link from 'next/link';
-import { Globe, AtSign, Github } from 'lucide-react';
+import { Globe, AtSign, Github, Mail } from 'lucide-react';
+import { LEGAL_CONTACT_EMAIL } from '@/src/lib/legal';
 
 export function Footer() {
     return (
         <footer className='border-t border-border bg-muted/30 pb-12 pt-10 text-muted-foreground'>
             <div className='container mx-auto px-4'>
-                <div className='grid gap-8 md:grid-cols-2 lg:grid-cols-4'>
+                <div className='grid gap-8 md:grid-cols-2 lg:grid-cols-5'>
                     {/* Brand Section */}
-                    <div className='col-span-1 flex flex-col gap-4 lg:col-span-2'>
+                    <div className='col-span-1 flex flex-col gap-4 md:col-span-2'>
                         <div>
                             <span className='text-lg font-bold text-foreground'>CardLedger</span>
                             <p className='mt-2 max-w-xs text-sm'>
@@ -45,6 +46,30 @@ export function Footer() {
                         >
                             About
                         </Link>
+                    </div>
+
+                    {/* Legal Section */}
+                    <div className='flex flex-col gap-2'>
+                        <h3 className='font-semibold text-foreground'>Legal</h3>
+                        <Link
+                            href='/privacy'
+                            className='text-sm hover:text-foreground hover:underline'
+                        >
+                            Privacy Policy
+                        </Link>
+                        <Link
+                            href='/terms'
+                            className='text-sm hover:text-foreground hover:underline'
+                        >
+                            Terms of Service
+                        </Link>
+                        <a
+                            href={`mailto:${LEGAL_CONTACT_EMAIL}`}
+                            className='flex items-center gap-2 text-sm hover:text-foreground hover:underline'
+                        >
+                            <Mail className='h-4 w-4' aria-hidden='true' />
+                            {LEGAL_CONTACT_EMAIL}
+                        </a>
                     </div>
 
                     {/* Creator Section */}

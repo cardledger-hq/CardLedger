@@ -113,7 +113,9 @@ export async function getStaticSitemapXml(): Promise<string> {
         { loc: `${BASE_URL}/`, lastmod: day },
         { loc: `${BASE_URL}/cards`, lastmod: day },
         { loc: `${BASE_URL}/sets`, lastmod: day },
-        { loc: `${BASE_URL}/about`, lastmod: null }
+        { loc: `${BASE_URL}/about`, lastmod: null },
+        { loc: `${BASE_URL}/privacy`, lastmod: null },
+        { loc: `${BASE_URL}/terms`, lastmod: null }
     ]);
 }
 
