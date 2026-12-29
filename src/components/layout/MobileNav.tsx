@@ -4,7 +4,7 @@ import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { HeaderSearchBar } from '../search/HeaderSearchBar';
-import { LogOut, Menu, Settings, User, X } from 'lucide-react';
+import { Activity, LogOut, Menu, Settings, User, X } from 'lucide-react';
 import { Button } from '../ui/button';
 import {
     Sheet,
@@ -24,6 +24,7 @@ import { useBinderStore } from '@/src/lib/store/binderStore';
 import { useWishlistStore } from '@/src/lib/store/wishlistStore';
 import { useProfileStore } from '@/src/lib/store/profileStore';
 import { useCardStore } from '@/src/lib/store/cardStore';
+import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { UserAvatar } from '@/src/components/profile/UserAvatar';
 import { ClaimUsernameModal } from '@/src/components/profile/ClaimUsernameModal';
 import { resolveBindersNavState } from '@/src/shared-types/binderView';
@@ -151,6 +152,7 @@ export function MobileNav() {
     const wishlistCount = useWishlistStore((s) => s.items.length);
     const profile = useProfileStore((s) => s.profile);
     const cardMap = useCardStore((s) => s.cardMap);
+    const isAdmin = useIsAdmin();
     const isSignedIn = !isPending && Boolean(session?.user);
 
     const activeUsername =
@@ -251,6 +253,13 @@ export function MobileNav() {
                                 )}
                             </div>
                         ))}
+                        {isAdmin && (
+                            <NavLink
+                                href='/admin/analytics'
+                                label='Analytics'
+                                onClick={() => setIsMenuOpen(false)}
+                            />
+                        )}
                     </div>
                     <SheetFooter className='mt-auto flex flex-col gap-4 border-t border-border bg-muted/20 p-6 sm:justify-start'>
                         {!isPending && session?.user ? (
@@ -327,6 +336,21 @@ export function MobileNav() {
                                         </Link>
                                     </Button>
                                 </div>
+
+                                {isAdmin && (
+                                    <Button
+                                        asChild
+                                        variant='outline'
+                                        size='sm'
+                                        className='h-9 w-full'
+                                        onClick={() => setIsMenuOpen(false)}
+                                    >
+                                        <Link href='/admin/analytics'>
+                                            <Activity className='mr-1.5 h-3.5 w-3.5' />
+                                            Operator Analytics
+                                        </Link>
+                                    </Button>
+                                )}
 
                                 <Button
                                     variant={'secondary'}

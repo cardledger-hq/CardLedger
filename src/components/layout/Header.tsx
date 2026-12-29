@@ -11,6 +11,7 @@ import { Button } from '../ui/button';
 import { UserNav } from './UserNav';
 import { useAuthSession } from '@/src/providers/SessionProvider';
 import { useIsOffline } from '@/src/providers/OfflineProvider';
+import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { WifiOff } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/src/components/ui/tooltip';
 
@@ -55,6 +56,7 @@ export function Header() {
     const { data: session } = useAuthSession();
     const user = session?.user;
     const isOffline = useIsOffline();
+    const isAdmin = useIsAdmin();
 
     return (
         <header className='sticky top-0 z-50 w-full border-b border-border bg-card'>
@@ -85,6 +87,20 @@ export function Header() {
                                 <ActiveNavLink href={item.href} label={item.label} />
                             </Suspense>
                         ))}
+                        {isAdmin && (
+                            <Suspense
+                                fallback={
+                                    <Link
+                                        href='/admin/analytics'
+                                        className='text-base font-medium text-muted-foreground transition-colors hover:text-primary'
+                                    >
+                                        Analytics
+                                    </Link>
+                                }
+                            >
+                                <ActiveNavLink href='/admin/analytics' label='Analytics' />
+                            </Suspense>
+                        )}
                     </nav>
                 </div>
 

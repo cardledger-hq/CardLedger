@@ -10,6 +10,18 @@ import { trpc, trpcClient } from '../utils/trpc';
 
 const BASE_RECONNECT_DELAY_MS = 1000;
 const MAX_RECONNECT_DELAY_MS = 30000;
+const ACTIVITY_PING_INTERVAL_MS = 30 * 60 * 1000; // Refresh lastSeenAt at most every 30 min while visible
+const ACTIVITY_ROLLOVER_CHECK_MS = 15 * 60 * 1000;
+
+// Purely in-memory throttle (zero cookies / localStorage / sessionStorage)
+const lastActivityPingByUser = new Map<string, { dayKey: string; at: number }>();
+
+function getUtcDayKey(date: Date): string {
+    const y = date.getUTCFullYear();
+    const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(date.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
 
 export function CollectionDataInitializer() {
     const { data: session } = useAuthSession();
@@ -202,6 +214,70 @@ export function CollectionDataInitializer() {
             closeEventSource();
         };
     }, [session?.user?.id, utils]);
+
+    // First-party authenticated daily activity heartbeat (only while tab is visible & online)
+    useEffect(() => {
+        const userId = session?.user?.id;
+        if (!userId) return;
+
+        let cancelled = false;
+        let inFlight = false;
+
+        const maybePingActivity = async () => {
+            if (cancelled || inFlight) return;
+            if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+            if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+
+            const now = new Date();
+            const nowMs = now.getTime();
+            const dayKey = getUtcDayKey(now);
+            const prev = lastActivityPingByUser.get(userId);
+
+            if (
+                prev &&
+                prev.dayKey === dayKey &&
+                nowMs - prev.at < ACTIVITY_PING_INTERVAL_MS
+            ) {
+                return;
+            }
+
+            inFlight = true;
+            try {
+                await trpcClient.activity.ping.mutate();
+                if (!cancelled) {
+                    lastActivityPingByUser.set(userId, { dayKey, at: Date.now() });
+                }
+            } catch {
+                // Best-effort heartbeat; retry on next visibility/online event
+            } finally {
+                inFlight = false;
+            }
+        };
+
+        const handleVisible = () => {
+            if (document.visibilityState === 'visible') {
+                void maybePingActivity();
+            }
+        };
+
+        const handleOnline = () => {
+            void maybePingActivity();
+        };
+
+        void maybePingActivity();
+        window.addEventListener('online', handleOnline);
+        document.addEventListener('visibilitychange', handleVisible);
+        const rolloverTimer = setInterval(() => {
+            void maybePingActivity();
+        }, ACTIVITY_ROLLOVER_CHECK_MS);
+
+        return () => {
+            cancelled = true;
+            window.removeEventListener('online', handleOnline);
+            document.removeEventListener('visibilitychange', handleVisible);
+            clearInterval(rolloverTimer);
+        };
+    }, [session?.user?.id]);
 
     return null;
 }

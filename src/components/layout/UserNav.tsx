@@ -9,6 +9,7 @@ import {
     DropdownMenuTrigger
 } from '@/src/components/ui/dropdown-menu';
 import {
+    Activity,
     Bookmark,
     BookOpen,
     ChevronDown,
@@ -25,6 +26,7 @@ import { useBinderStore } from '@/src/lib/store/binderStore';
 import { useWishlistStore } from '@/src/lib/store/wishlistStore';
 import { useProfileStore } from '@/src/lib/store/profileStore';
 import { useCardStore } from '@/src/lib/store/cardStore';
+import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { UserAvatar } from '@/src/components/profile/UserAvatar';
 import { ClaimUsernameModal } from '@/src/components/profile/ClaimUsernameModal';
 import { signOutAndClearLocalData } from '@/src/lib/logoutCleanup';
@@ -45,6 +47,7 @@ export function UserNav({ user: _serverUser }: UserNavProps) {
     const wishlistCount = useWishlistStore((s) => s.items.length);
     const profile = useProfileStore((s) => s.profile);
     const cardMap = useCardStore((s) => s.cardMap);
+    const isAdmin = useIsAdmin();
     const [claimModalOpen, setClaimModalOpen] = useState(false);
 
     const activeUser = sessionData?.user;
@@ -147,6 +150,18 @@ export function UserNav({ user: _serverUser }: UserNavProps) {
                             <span>Settings</span>
                         </Link>
                     </DropdownMenuItem>
+
+                    {isAdmin && (
+                        <DropdownMenuItem asChild>
+                            <Link
+                                href='/admin/analytics'
+                                className='flex w-full cursor-pointer items-center'
+                            >
+                                <Activity className='mr-2 h-4 w-4' />
+                                <span>Operator Analytics</span>
+                            </Link>
+                        </DropdownMenuItem>
+                    )}
 
                     <DropdownMenuSeparator />
 

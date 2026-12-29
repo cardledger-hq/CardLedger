@@ -81,6 +81,7 @@ Fill in all values. Key ones for Docker/backup:
 | `R2_BACKUP_BUCKET` | `cardledger-backups` |
 | `R2_ACCESS_KEY_ID` | Your R2 API token key |
 | `R2_SECRET_ACCESS_KEY` | Your R2 API token secret |
+| `ADMIN_EMAILS` | Optional (Next.js app env, e.g. Vercel / local `.env`; comma-separated verified emails allowed to access `/admin/analytics`, fail-closed if unset) |
 
 ### 4. Migrate existing Postgres data into Docker
 
@@ -288,7 +289,10 @@ Add these under **Settings → Secrets and variables → Actions → Repository 
 - **Expand-and-contract migrations:** Always ship schema changes additively first (add nullable columns/tables, deploy code reading/writing them, then drop deprecated columns in a follow-up PR) so live traffic never breaks during the deploy window.
 - **Fail-fast `.env` validation on VPS:** `docker-compose.yml` uses `${VAR:?...}` syntax for every required variable (including `SSE_TOKEN_SECRET`) and `deploy-vps.yml` runs `docker compose config -q` *before* rebuilding containers. Whenever a PR introduces a new required VPS environment variable, **add it to `~/CardLedger/.env` on the VPS (and Vercel if shared) before merging** so the automated deploy passes validation cleanly without disrupting running containers.
 - **SSE Auth & Log Hygiene:** `sync-server` authenticates `GET /stream?token=...` via stateless 5-minute HMAC-SHA256 tokens signed by Next.js (`collection.getSyncToken`) using the shared `SSE_TOKEN_SECRET`, enforces strict Origin allowlisting (`SYNC_ALLOWED_ORIGINS` + `SYNC_VERCEL_PREVIEW_PREFIX`), caps concurrent sockets per user (`MAX_CONNECTIONS_PER_USER=10`), and disables Nginx access logs on `location = /stream` so short-lived tokens never appear in logs.
+### Health verification & Operator Analytics
+
 - **Health verification:** `sync-server` exposes `GET /health` (`200` when PostgreSQL `LISTEN sync_channel` is active, `503` otherwise), enforced via Docker `healthcheck` and probed on `127.0.0.1:8080/health` during every deploy. Because `sync-server/nginx/docker.conf` is bind-mounted, `deploy-vps.yml` explicitly runs `nginx -t` and `nginx -s reload` so proxy config changes take effect immediately.
+- **First-Party Operator Analytics (`/admin/analytics`):** Authenticated retention (DAU/WAU/MAU, stickiness, activation funnel, L30 frequency curve, weekly cohorts, and per-user engaging vs. browsing 30-day activity strips) is computed directly from PostgreSQL's `UserActivityDay` rollup table (at most 1 row per user per UTC day, zero IP/UA/clickstream PII, `ON DELETE CASCADE` on account deletion, zero extra VPS containers). Set `ADMIN_EMAILS=you@example.com` (server-only, never `NEXT_PUBLIC_`) in Vercel / Next.js runtime env (not required in GitHub Actions); non-admins and unverified accounts fail closed with `404` on `/admin/*` and `403 FORBIDDEN` on `admin.*` tRPC routes, while verified admins automatically see an **Analytics** link in the header, account menu, and mobile nav.
 
 ---
 

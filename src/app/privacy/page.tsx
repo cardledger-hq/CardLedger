@@ -131,9 +131,14 @@ export default function PrivacyPolicyPage() {
                         forgery (CSRF). We do not use third-party advertising cookies.
                     </li>
                     <li>
-                        <strong>Aggregated Performance &amp; Usage Analytics:</strong> We use Vercel
-                        Analytics and Vercel Speed Insights to measure aggregate page traffic and
-                        Core Web Vitals performance without third-party ad-tracking cookies.
+                        <strong>Aggregated Performance &amp; Usage Analytics:</strong> We use
+                        cookieless aggregate traffic and Core Web Vitals analytics (Cloudflare Web
+                        Analytics, Vercel Analytics, and Vercel Speed Insights) without third-party
+                        ad-tracking cookies. For signed-in accounts, we also maintain a minimal
+                        first-party active-day timestamp rollup (calendar date and last-active
+                        timestamp only — no IP addresses, user agents, or clickstream logs) in our
+                        database to measure aggregate active usage and retention, which is
+                        permanently deleted if you delete your account.
                     </li>
                     <li>
                         <strong>Server &amp; Security Logs:</strong> Our hosting and sync
@@ -229,8 +234,9 @@ export default function PrivacyPolicyPage() {
                         cross-device synchronization.
                     </li>
                     <li>
-                        <strong>Cloudflare R2:</strong> Static catalog index distribution and
-                        optimized card artwork CDN (<code>assets.cardledger.io</code>).
+                        <strong>Cloudflare (R2 &amp; Web Analytics):</strong> Static catalog index
+                        distribution, optimized card artwork CDN (<code>assets.cardledger.io</code>
+                        ), and cookieless aggregate web traffic analytics.
                     </li>
                     <li>
                         <strong>Resend:</strong> Transactional email delivery for account
