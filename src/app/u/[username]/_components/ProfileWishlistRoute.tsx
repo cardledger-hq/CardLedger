@@ -20,7 +20,14 @@ export function ProfileWishlistRoute() {
     return (
         <div className='space-y-4'>
             {isOwnerPrivate && <OwnerPrivateSectionBanner sectionLabel='Wishlist' />}
-            <PublicWishlistTab items={profile.wishlistItems} />
+            <PublicWishlistTab
+                items={profile.wishlistItems}
+                ownerUserId={profile.userId}
+                ownerUsername={profile.username}
+                ownerDisplayUsername={profile.displayUsername}
+                isOwner={profile.isOwner}
+                isPubliclyShareable={profile.isProfilePublic && !isOwnerPrivate}
+            />
         </div>
     );
 }

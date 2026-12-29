@@ -38,6 +38,7 @@ import {
     Plus,
     RectangleVertical,
     Settings2,
+    Share2,
     Trash2
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
@@ -68,6 +69,7 @@ import {
 } from '@/src/shared-types/wishlist';
 import { useBinderStore } from '@/src/lib/store/binderStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
+import { useProfileStore } from '@/src/lib/store/profileStore';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
@@ -474,6 +476,8 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
     const setLastOpenedBinderId = useBinderStore((s) => s.setLastOpenedBinderId);
 
     const collectionEntries = useCollectionStore((s) => s.entries);
+    const ownerUsername = useProfileStore((s) => s.profile?.username ?? null);
+    const isProfilePublic = useProfileStore((s) => s.profile?.isProfilePublic ?? true);
     const cardLookup = useBinderCardLookup();
     const formatPrice = useFormatPrice();
 
@@ -979,6 +983,53 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
 
     const createdLabel = formatBinderDate(binder.createdAt);
 
+    const publicBinderPath =
+        isPublic && ownerUsername
+            ? `/u/${encodeURIComponent(ownerUsername)}/${encodeURIComponent(binder.slug)}`
+            : null;
+
+    const handleSharePublicBinder = async () => {
+        if (!publicBinderPath) return;
+        const shareUrl =
+            typeof window !== 'undefined'
+                ? `${window.location.origin}${publicBinderPath}`
+                : `https://www.cardledger.io${publicBinderPath}`;
+
+        if (typeof window !== 'undefined' && isProfilePublic) {
+            void fetch(`/api/og/binder/${encodeURIComponent(binder.id)}`, {
+                method: 'GET',
+                cache: 'no-store'
+            }).catch(() => {});
+        }
+
+        try {
+            await navigator.clipboard.writeText(shareUrl);
+            toast.success('Public binder link copied', {
+                action: {
+                    label: 'View',
+                    onClick: () => router.push(publicBinderPath)
+                }
+            });
+        } catch {
+            toast.error('Could not copy link');
+        }
+    };
+
+    const shareButton = publicBinderPath ? (
+        <EditorTooltip suppressed={hasModalOpen} label='Copy public binder link'>
+            <Button
+                type='button'
+                variant='outline'
+                size='icon'
+                aria-label='Share public binder'
+                onClick={() => void handleSharePublicBinder()}
+                className='h-8 w-8 shrink-0'
+            >
+                <Share2 className='h-4 w-4' aria-hidden='true' />
+            </Button>
+        </EditorTooltip>
+    ) : null;
+
     const settingsButton = (
         <EditorTooltip suppressed={hasModalOpen} label='Binder settings'>
             <Button
@@ -1148,7 +1199,12 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                             {isDesktop && metadataStrip}
                         </div>
 
-                        {!isDesktop && <div className='ml-auto shrink-0'>{settingsButton}</div>}
+                        {!isDesktop && (
+                            <div className='ml-auto flex shrink-0 items-center gap-1.5'>
+                                {shareButton}
+                                {settingsButton}
+                            </div>
+                        )}
                     </div>
 
                     {/* Row 2 (mobile): Full-width metadata strip */}
@@ -1158,6 +1214,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                     {isDesktop ? (
                         <div className='flex flex-wrap items-center gap-2'>
                             {viewModeToggle}
+                            {shareButton}
                             {settingsButton}
                             {addCardsButton}
                         </div>

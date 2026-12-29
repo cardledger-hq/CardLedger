@@ -34,6 +34,7 @@ export const BINDER_PRESETS: readonly BinderPreset[] = [
 export const DEFAULT_BINDER_COLS = 3;
 export const DEFAULT_BINDER_ROWS = 3;
 export const MAX_BINDER_SLOT_INDEX = 99_999;
+export const MAX_FORK_BINDER_SLOTS = 500;
 
 /**
  * Positive temporary offset applied inside `$transaction` during "Keep pages intact"
@@ -419,4 +420,24 @@ export function normalizeDesiredGrading(input: {
             desiredGrade
         }
     };
+}
+
+/**
+ * Deterministic deduplication key for wishlist items based on card ID plus
+ * desired variant, condition, grading company, and grade.
+ */
+export function buildWishlistSpecDedupKey(spec: {
+    cardId: string;
+    desiredVariant?: CardVariant | null;
+    desiredCondition?: CardCondition | null;
+    desiredGradingCompany?: GradingCompany | null;
+    desiredGrade?: string | null;
+}): string {
+    const condition = spec.desiredCondition ?? '';
+    const company = condition === CardCondition.graded ? (spec.desiredGradingCompany ?? '') : '';
+    const grade =
+        condition === CardCondition.graded
+            ? (spec.desiredGrade?.trim().toLowerCase() ?? '')
+            : '';
+    return `${spec.cardId}|${spec.desiredVariant ?? ''}|${condition}|${company}|${grade}`;
 }

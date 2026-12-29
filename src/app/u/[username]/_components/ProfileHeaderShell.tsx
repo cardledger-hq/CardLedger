@@ -64,6 +64,14 @@ export function ProfileHeaderShell({ data: propData }: { data: PublicProfileFull
             typeof window !== 'undefined'
                 ? `${window.location.origin}/u/${encodedUsername}`
                 : `https://www.cardledger.io/u/${encodedUsername}`;
+
+        if (typeof window !== 'undefined' && data.isProfilePublic) {
+            void fetch(`/api/og/profile/${encodeURIComponent(data.userId)}`, {
+                method: 'GET',
+                cache: 'no-store'
+            }).catch(() => {});
+        }
+
         try {
             await navigator.clipboard.writeText(url);
             toast.success('Profile link copied');

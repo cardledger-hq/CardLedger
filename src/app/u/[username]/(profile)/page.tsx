@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import { buildPublicProfileMetadata } from './_lib/profileMetadata';
-import { ProfileOverviewView } from './_components/ProfileOverviewView';
+import { buildPublicProfileMetadata } from '../_lib/profileMetadata';
+import { ProfileOverviewView } from '../_components/ProfileOverviewView';
 
 export async function generateMetadata({
     params

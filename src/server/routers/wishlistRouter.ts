@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { router, protectedProcedure } from '../trpc';
 import { z } from 'zod';
 import { prisma } from '@/src/lib/prisma';
 import { revalidateUserProfileCache } from '@/src/services/profileService';
 import { TRPCError } from '@trpc/server';
 import {
+    BinderVisibility,
     CardCondition,
     CardVariant,
     GradingCompany,
@@ -11,7 +13,12 @@ import {
     WishlistIntent
 } from '@/prisma/generated/client';
 import { Decimal } from '@prisma/client/runtime/client';
-import { normalizeDesiredGrading, normalizeOptionalText } from '@/src/shared-types/binder';
+import {
+    buildWishlistSpecDedupKey,
+    MAX_FORK_BINDER_SLOTS,
+    normalizeDesiredGrading,
+    normalizeOptionalText
+} from '@/src/shared-types/binder';
 
 function toNullablePrice(val: Decimal | number | null | undefined): number | null {
     if (val === null || val === undefined) return null;
@@ -302,5 +309,190 @@ export const wishlistRouter = router({
             revalidateUserProfileCache(userId);
 
             return { success: true, ignored: false };
+        }),
+
+    /**
+     * Imports all cards from a publicly viewable binder into the signed-in
+     * caller's Wishlist, preserving exact variant/condition/grade specs and
+     * deduplicating against both the source binder and existing wishlist items.
+     */
+    importFromPublicBinder: protectedProcedure
+        .input(
+            z.object({
+                username: z.string().trim().min(1).max(40),
+                binderSlug: z.string().trim().min(1).max(60)
+            })
+        )
+        .mutation(async ({ input, ctx }) => {
+            const viewerUserId = ctx.user.id;
+            const normalizedUsername = input.username.toLowerCase();
+            const normalizedSlug = input.binderSlug.toLowerCase();
+
+            const sourceOwner = await prisma.user.findUnique({
+                where: { username: normalizedUsername },
+                select: { id: true, isProfilePublic: true }
+            });
+            if (!sourceOwner) {
+                throw new TRPCError({ code: 'NOT_FOUND', message: 'Binder not found.' });
+            }
+
+            const isSelf = sourceOwner.id === viewerUserId;
+            if (!isSelf && !sourceOwner.isProfilePublic) {
+                throw new TRPCError({ code: 'NOT_FOUND', message: 'Binder not found.' });
+            }
+
+            const sourceBinder = await prisma.binder.findFirst({
+                where: {
+                    userId: sourceOwner.id,
+                    slug: { equals: normalizedSlug, mode: 'insensitive' },
+                    deletedAt: null
+                },
+                select: {
+                    id: true,
+                    visibility: true,
+                    entries: {
+                        where: { deletedAt: null },
+                        orderBy: { slotIndex: 'asc' },
+                        select: {
+                            cardId: true,
+                            desiredVariant: true,
+                            desiredCondition: true,
+                            desiredGradingCompany: true,
+                            desiredGrade: true,
+                            collectionEntry: {
+                                select: {
+                                    deletedAt: true,
+                                    cardId: true,
+                                    variant: true,
+                                    condition: true,
+                                    gradingCompany: true,
+                                    grade: true
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            if (
+                !sourceBinder ||
+                (!isSelf && sourceBinder.visibility !== BinderVisibility.PUBLIC)
+            ) {
+                throw new TRPCError({ code: 'NOT_FOUND', message: 'Binder not found.' });
+            }
+
+            const candidateSpecs: Array<{
+                cardId: string;
+                desiredVariant: CardVariant | null;
+                desiredCondition: CardCondition | null;
+                desiredGradingCompany: GradingCompany | null;
+                desiredGrade: string | null;
+            }> = [];
+
+            for (const entry of sourceBinder.entries) {
+                if (entry.collectionEntry && entry.collectionEntry.deletedAt === null) {
+                    const ce = entry.collectionEntry;
+                    const normalized = normalizeDesiredGrading({
+                        desiredVariant: ce.variant,
+                        desiredCondition: ce.condition,
+                        desiredGradingCompany:
+                            ce.condition === CardCondition.graded ? ce.gradingCompany : null,
+                        desiredGrade: ce.condition === CardCondition.graded ? ce.grade : null
+                    });
+                    const spec = normalized.ok
+                        ? normalized.value
+                        : {
+                              desiredVariant: ce.variant,
+                              desiredCondition: CardCondition.nearMint,
+                              desiredGradingCompany: null,
+                              desiredGrade: null
+                          };
+                    candidateSpecs.push({ cardId: ce.cardId, ...spec });
+                } else if (entry.cardId) {
+                    const normalized = normalizeDesiredGrading({
+                        desiredVariant: entry.desiredVariant,
+                        desiredCondition: entry.desiredCondition,
+                        desiredGradingCompany: entry.desiredGradingCompany,
+                        desiredGrade: entry.desiredGrade
+                    });
+                    const spec = normalized.ok
+                        ? normalized.value
+                        : {
+                              desiredVariant: null,
+                              desiredCondition: null,
+                              desiredGradingCompany: null,
+                              desiredGrade: null
+                          };
+                    candidateSpecs.push({ cardId: entry.cardId, ...spec });
+                }
+            }
+
+            if (candidateSpecs.length > MAX_FORK_BINDER_SLOTS) {
+                throw new TRPCError({
+                    code: 'BAD_REQUEST',
+                    message: `Binders with more than ${MAX_FORK_BINDER_SLOTS} slots cannot be imported at once.`
+                });
+            }
+
+            const existingItems = await prisma.wishlistItem.findMany({
+                where: { userId: viewerUserId, deletedAt: null },
+                select: {
+                    cardId: true,
+                    desiredVariant: true,
+                    desiredCondition: true,
+                    desiredGradingCompany: true,
+                    desiredGrade: true
+                }
+            });
+
+            const seenKeys = new Set(existingItems.map(buildWishlistSpecDedupKey));
+            const rowsToCreate: Array<{
+                id: string;
+                userId: string;
+                cardId: string;
+                desiredVariant: CardVariant | null;
+                desiredCondition: CardCondition | null;
+                desiredGradingCompany: GradingCompany | null;
+                desiredGrade: string | null;
+                intent: WishlistIntent;
+                note: null;
+                targetPrice: null;
+                notifyEmail: false;
+            }> = [];
+
+            let skippedCount = 0;
+
+            for (const spec of candidateSpecs) {
+                const key = buildWishlistSpecDedupKey(spec);
+                if (seenKeys.has(key)) {
+                    skippedCount += 1;
+                    continue;
+                }
+                seenKeys.add(key);
+                rowsToCreate.push({
+                    id: randomUUID(),
+                    userId: viewerUserId,
+                    cardId: spec.cardId,
+                    desiredVariant: spec.desiredVariant,
+                    desiredCondition: spec.desiredCondition,
+                    desiredGradingCompany: spec.desiredGradingCompany,
+                    desiredGrade: spec.desiredGrade,
+                    intent: WishlistIntent.NONE,
+                    note: null,
+                    targetPrice: null,
+                    notifyEmail: false
+                });
+            }
+
+            if (rowsToCreate.length > 0) {
+                await prisma.wishlistItem.createMany({ data: rowsToCreate });
+                await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${viewerUserId})`;
+                revalidateUserProfileCache(viewerUserId);
+            }
+
+            return {
+                addedCount: rowsToCreate.length,
+                skippedCount
+            };
         })
 });

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import { buildPublicProfileMetadata } from '../_lib/profileMetadata';
-import { ProfileBindersRoute } from '../_components/ProfileBindersRoute';
+import { buildPublicProfileMetadata } from '../../_lib/profileMetadata';
+import { ProfileBindersRoute } from '../../_components/ProfileBindersRoute';
 
 const SECTION = { key: 'binders', label: 'Public Binders', path: 'binders' } as const;
 

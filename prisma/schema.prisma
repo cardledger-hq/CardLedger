@@ -360,6 +360,11 @@ model User {
     showcaseBinder   Binder?        @relation("UserShowcaseBinder", fields: [showcaseBinderId], references: [id], onDelete: SetNull, onUpdate: Cascade)
     showcaseCards    ShowcaseCard[]
 
+    ogProfileImageKey        String?
+    ogProfileImageUpdatedAt  DateTime?
+    ogWishlistImageKey       String?
+    ogWishlistImageUpdatedAt DateTime?
+
     @@unique([email])
     @@unique([username])
     @@index([avatarCardId])
@@ -506,6 +511,9 @@ model Binder {
     coverCardId String?
     coverCard   Card?   @relation("BinderCoverCard", fields: [coverCardId], references: [id], onDelete: SetNull, onUpdate: Cascade)
     coverCrop   Json?
+
+    ogImageKey       String?
+    ogImageUpdatedAt DateTime?
 
     entries          BinderEntry[]
     showcasedByUsers User[]        @relation("UserShowcaseBinder")

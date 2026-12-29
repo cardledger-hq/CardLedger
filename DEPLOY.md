@@ -79,8 +79,9 @@ Fill in all values. Key ones for Docker/backup:
 | `SYNC_VERCEL_PREVIEW_PREFIX` | Optional override (defaults to `cardledger` for `https://cardledger-*.vercel.app`; set empty to disable) |
 | `R2_ENDPOINT` | `https://<account_id>.r2.cloudflarestorage.com` |
 | `R2_BACKUP_BUCKET` | `cardledger-backups` |
-| `R2_ACCESS_KEY_ID` | Your R2 API token key |
-| `R2_SECRET_ACCESS_KEY` | Your R2 API token secret |
+| `R2_ACCESS_KEY_ID` | Your R2 API token key (also needed on Vercel for R2-cached OG previews) |
+| `R2_SECRET_ACCESS_KEY` | Your R2 API token secret (also needed on Vercel for R2-cached OG previews) |
+| `R2_BUCKET_NAME` | Public assets R2 bucket (needed on Vercel alongside `CLOUDFLARE_ACCOUNT_ID` for R2-cached OG previews) |
 | `ADMIN_EMAILS` | Optional (Next.js app env, e.g. Vercel / local `.env`; comma-separated verified emails allowed to access `/admin/analytics`, fail-closed if unset) |
 
 ### 4. Migrate existing Postgres data into Docker

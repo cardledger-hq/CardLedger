@@ -16,6 +16,7 @@ import { TooltipProvider } from '@/src/components/ui/tooltip';
 import { useProfileStore } from '@/src/lib/store/profileStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useBinderStore } from '@/src/lib/store/binderStore';
+import { useWishlistStore } from '@/src/lib/store/wishlistStore';
 import { ProfileHeaderShell } from '@/src/app/u/[username]/_components/ProfileHeaderShell';
 import { ProfileOverviewView } from '@/src/app/u/[username]/_components/ProfileOverviewView';
 import { ProfileDataProvider } from '@/src/app/u/[username]/_components/ProfileDataContext';
@@ -23,11 +24,13 @@ import { ProfileCollectionRoute } from '@/src/app/u/[username]/_components/Profi
 import { CollectionBreakdownCard } from '@/src/app/u/[username]/_components/CollectionBreakdownCard';
 import { PublicCollectionTab } from '@/src/app/u/[username]/_components/PublicCollectionTab';
 import { PublicTradeListTab } from '@/src/app/u/[username]/_components/PublicTradeListTab';
+import { PublicWishlistTab } from '@/src/app/u/[username]/_components/PublicWishlistTab';
 import { PublicPortfolioTab } from '@/src/app/u/[username]/_components/PublicPortfolioTab';
 import { OwnerPrivateSectionBanner } from '@/src/app/u/[username]/_components/ProfileSectionNotice';
 import type { PublicProfileFull } from '@/src/services/profileService';
 
 let mockPathname = '/u/misty';
+let mockAuthUserId: string | null = null;
 
 vi.mock('next/navigation', () => ({
     useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
@@ -42,6 +45,12 @@ vi.mock('idb-keyval', () => ({
 
 vi.mock('@/src/providers/OfflineProvider', () => ({
     useIsOffline: () => false
+}));
+
+vi.mock('@/src/providers/SessionProvider', () => ({
+    useAuthSession: () => ({
+        data: mockAuthUserId ? { user: { id: mockAuthUserId } } : null
+    })
 }));
 
 vi.mock('@/src/components/portfolio/PortfolioChart', () => ({
@@ -295,16 +304,102 @@ describe('UserAvatar & Profile Subpage Components', () => {
         expect(headerSection!.textContent).not.toMatch(/public binder/i);
     });
 
-    it('renders non-navigable binder previews for visitors and owner links for the owner', () => {
+    it('links public binder previews directly to /u/[username]/[binderSlug] for both visitors and owners', () => {
         const { rerender } = render(
             <ProfileOverviewView data={makePublicProfile({ isOwner: false })} />
         );
-        expect(screen.getByText(/Full binder view coming soon/i)).toBeTruthy();
-        expect(screen.queryByRole('link', { name: /Trade Binder/i })).toBeNull();
+        expect(screen.queryByText(/Full binder view coming soon/i)).toBeNull();
+        const visitorLink = screen.getByRole('link', { name: /Trade Binder/i });
+        expect(visitorLink.getAttribute('href')).toBe('/u/misty/trade-binder');
 
         rerender(<ProfileOverviewView data={makePublicProfile({ isOwner: true })} />);
         const ownerLink = screen.getByRole('link', { name: /Trade Binder/i });
-        expect(ownerLink.getAttribute('href')).toBe('/dashboard/binders/b_1');
+        expect(ownerLink.getAttribute('href')).toBe('/u/misty/trade-binder');
+    });
+
+    it('renders zero-query Trade Match banners and match filters on PublicTradeListTab and PublicWishlistTab for signed-in visitors', () => {
+        mockAuthUserId = 'visitor_brock';
+        useWishlistStore.setState({
+            userId: 'visitor_brock',
+            status: 'ready_from_cache',
+            items: [
+                {
+                    id: 'vw_1',
+                    userId: 'visitor_brock',
+                    cardId: 'base1-2',
+                    desiredVariant: CardVariant.Holo,
+                    desiredCondition: CardCondition.nearMint,
+                    desiredGradingCompany: null,
+                    desiredGrade: null,
+                    intent: WishlistIntent.WANT_TO_TRADE,
+                    note: null,
+                    targetPrice: null,
+                    notifyEmail: false,
+                    lastNotifiedAt: null,
+                    createdAt: new Date(),
+                    updatedAt: new Date(),
+                    deletedAt: null
+                }
+            ]
+        });
+        useCollectionStore.setState({
+            userId: 'visitor_brock',
+            status: 'ready_from_cache',
+            entries: [
+                {
+                    id: 'vc_1',
+                    userId: 'visitor_brock',
+                    cardId: 'base1-15',
+                    purchasePrice: 60,
+                    variant: CardVariant.Holo,
+                    condition: CardCondition.nearMint,
+                    gradingCompany: null,
+                    grade: null,
+                    certNumber: null,
+                    customMarketValue: null,
+                    tradeStatus: TradeStatus.FOR_TRADE,
+                    askingPrice: 80,
+                    tradeNote: null,
+                    createdAt: new Date(),
+                    updatedAt: new Date(),
+                    deletedAt: null
+                }
+            ]
+        });
+
+        const profile = makePublicProfile({ isOwner: false });
+        const { unmount } = render(
+            <PublicTradeListTab
+                items={profile.tradeItems}
+                ownerDisplayUsername={profile.displayUsername}
+                isOwner={false}
+            />
+        );
+        expect(
+            screen.getByText(/@Misty has 1 card from your Wishlist marked For Trade \/ Sale\./i)
+        ).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: /Highlight matches/i }));
+        expect(screen.getByText('Blastoise')).toBeTruthy();
+        expect(screen.queryByText('Charizard')).toBeNull();
+        unmount();
+
+        render(
+            <PublicWishlistTab
+                items={profile.wishlistItems}
+                ownerUserId={profile.userId}
+                ownerUsername={profile.username}
+                ownerDisplayUsername={profile.displayUsername}
+                isOwner={false}
+                isPubliclyShareable
+            />
+        );
+        expect(
+            screen.getByText(
+                /You own 1 card on @Misty's Wishlist \(1 marked For Trade \/ Sale\)\./i
+            )
+        ).toBeTruthy();
+
+        mockAuthUserId = null;
     });
 
     it('renders FT/FS above Public Binders, drops redundant Manage binders beside See all, and includes SVG sparkline', () => {

@@ -271,6 +271,10 @@ export interface PublicProfileFull {
     tradeItems: PublicTradeEntry[];
     wishlistItems: PublicWishlistItem[];
     portfolio: PublicPortfolioData | null;
+    ogImages?: {
+        profileImageKey: string | null;
+        wishlistImageKey: string | null;
+    };
 }
 
 export type PublicProfileData = PublicProfileLocked | PublicProfileFull;
@@ -317,6 +321,8 @@ type SelectedProfileUser = {
     avatarCrop: unknown;
     avatarCard: { imageKey: string | null } | null;
     showcaseBinderId: string | null;
+    ogProfileImageKey?: string | null;
+    ogWishlistImageKey?: string | null;
 };
 
 const PUBLIC_CARD_SELECT = {
@@ -528,6 +534,28 @@ function buildAvatar(user: SelectedProfileUser): PublicProfileAvatar {
     };
 }
 
+async function readUserOgImageKeysSafe(userId: string): Promise<{
+    ogProfileImageKey: string | null;
+    ogWishlistImageKey: string | null;
+}> {
+    try {
+        const row = await prisma.user.findUnique({
+            where: { id: userId },
+            select: {
+                ogProfileImageKey: true,
+                ogWishlistImageKey: true
+            }
+        });
+        return {
+            ogProfileImageKey: row?.ogProfileImageKey ?? null,
+            ogWishlistImageKey: row?.ogWishlistImageKey ?? null
+        };
+    } catch {
+        // Tolerates pre-migration preview databases before 20261229_og_image_keys runs
+        return { ogProfileImageKey: null, ogWishlistImageKey: null };
+    }
+}
+
 async function buildProfilePayload(
     user: SelectedProfileUser,
     options: { isOwnerView: boolean }
@@ -561,7 +589,8 @@ async function buildProfilePayload(
         tradeItemsRaw,
         wishlistItemsRaw,
         portfolioHistory,
-        portfolioHoldingsRaw
+        portfolioHoldingsRaw,
+        userOgKeys
     ] = await Promise.all([
         prisma.binder.findMany({
             where: {
@@ -692,7 +721,10 @@ async function buildProfilePayload(
                             card: { select: PUBLIC_CARD_SELECT }
                         }
               })
-            : Promise.resolve([])
+            : Promise.resolve([]),
+        user.isProfilePublic
+            ? readUserOgImageKeysSafe(user.id)
+            : Promise.resolve({ ogProfileImageKey: null, ogWishlistImageKey: null })
     ]);
 
     const binders = publicBindersRaw.map(mapBinderToPublicCard);
@@ -920,7 +952,15 @@ async function buildProfilePayload(
         binders,
         tradeItems,
         wishlistItems,
-        portfolio
+        portfolio,
+        ogImages: {
+            profileImageKey: user.isProfilePublic ? userOgKeys.ogProfileImageKey : null,
+            wishlistImageKey:
+                user.isProfilePublic &&
+                user.wishlistVisibility !== ProfileSectionVisibility.PRIVATE
+                    ? userOgKeys.ogWishlistImageKey
+                    : null
+        }
     };
 }
 

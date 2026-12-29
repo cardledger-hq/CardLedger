@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import { buildPublicProfileMetadata } from '../_lib/profileMetadata';
-import { ProfileCollectionRoute } from '../_components/ProfileCollectionRoute';
+import { buildPublicProfileMetadata } from '../../_lib/profileMetadata';
+import { ProfileCollectionRoute } from '../../_components/ProfileCollectionRoute';
 
 const SECTION = { key: 'collection', label: 'Collection', path: 'collection' } as const;
 

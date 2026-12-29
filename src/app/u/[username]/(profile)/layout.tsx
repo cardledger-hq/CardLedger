@@ -3,11 +3,11 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { Lock } from 'lucide-react';
 import { UserAvatar } from '@/src/components/profile/UserAvatar';
-import { getRequestPublicProfile } from './_lib/loadProfile';
-import { buildPublicProfileMetadata } from './_lib/profileMetadata';
-import { ProfileHeaderShell } from './_components/ProfileHeaderShell';
-import { ProfileDataProvider } from './_components/ProfileDataContext';
-import { ProfileLayoutSkeleton } from './_components/ProfileSkeletons';
+import { getRequestPublicProfile } from '../_lib/loadProfile';
+import { buildPublicProfileMetadata } from '../_lib/profileMetadata';
+import { ProfileHeaderShell } from '../_components/ProfileHeaderShell';
+import { ProfileDataProvider } from '../_components/ProfileDataContext';
+import { ProfileLayoutSkeleton } from '../_components/ProfileSkeletons';
 
 export async function generateMetadata({
     params

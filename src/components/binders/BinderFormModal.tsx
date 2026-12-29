@@ -482,7 +482,7 @@ function BinderFormModalContent({
                                         onChange={(e) => setHidePrices(e.target.checked)}
                                         className='h-3.5 w-3.5 accent-primary'
                                     />
-                                    <span>Hide prices on cover</span>
+                                    <span>Hide market values</span>
                                 </label>
                             </div>
                         </div>

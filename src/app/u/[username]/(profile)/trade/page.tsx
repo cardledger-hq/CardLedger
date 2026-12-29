@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import { buildPublicProfileMetadata } from '../_lib/profileMetadata';
-import { ProfileTradeRoute } from '../_components/ProfileTradeRoute';
+import { buildPublicProfileMetadata } from '../../_lib/profileMetadata';
+import { ProfileTradeRoute } from '../../_components/ProfileTradeRoute';
 
 const SECTION = { key: 'trade', label: 'For Trade / Sale', path: 'trade' } as const;
 
