@@ -75,7 +75,10 @@ export default function RootLayout({
             <body
                 className={`flex min-h-screen flex-col bg-background font-sans text-foreground antialiased`}
             >
-                <SerwistProvider swUrl="/serwist/sw.js">
+                <SerwistProvider
+                    swUrl='/sw.js'
+                    disable={process.env.NODE_ENV === 'development'}
+                >
                     <ProvidersWrapper session={null}>
                         <CardDataInitializer />
                         <Header />
