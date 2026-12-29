@@ -66,7 +66,7 @@ export function ProfileCardTile({
     grade,
     density = 'compact',
     variant = 'default',
-    sizes = '200px'
+    sizes = '192px'
 }: ProfileCardTileProps) {
     const isGraded = condition === CardCondition.graded && Boolean(gradingCompany) && Boolean(grade);
     const isComfortable = density === 'comfortable';

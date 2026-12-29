@@ -237,7 +237,7 @@ export function PublicCollectionTab({ holdings }: { holdings: PublicPortfolioHol
                             gradingCompany={item.gradingCompany}
                             grade={item.grade}
                             density='comfortable'
-                            sizes='200px'
+                            sizes='192px'
                         />
                     ))}
                 </div>

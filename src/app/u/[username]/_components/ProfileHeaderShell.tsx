@@ -24,8 +24,12 @@ import { UserAvatar } from '@/src/components/profile/UserAvatar';
 import { SectionSubNav, type SectionSubNavItem } from '@/src/components/layout/SectionSubNav';
 import { Button } from '@/src/components/ui/button';
 import { toast } from 'sonner';
+import { useLiveOwnerProfile, useOptionalPublicProfileData } from './ProfileDataContext';
 
-export function ProfileHeaderShell({ data }: { data: PublicProfileFull }) {
+export function ProfileHeaderShell({ data: propData }: { data: PublicProfileFull }) {
+    const contextData = useOptionalPublicProfileData();
+    const liveStandalone = useLiveOwnerProfile(propData);
+    const data = contextData ?? liveStandalone;
     const encodedUsername = encodeURIComponent(data.username);
     const baseHref = `/u/${encodedUsername}`;
 

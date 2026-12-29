@@ -275,7 +275,7 @@ export const useProfileStore = create<ProfileStoreState>()(
                         get().profile !== null &&
                         get().offline_mutations.length === 0
                     ) {
-                        set({ userId, status: 'ready_from_cache' });
+                        set({ userId, status: 'ready_from_network' });
                         return;
                     }
 
@@ -385,6 +385,7 @@ export const useProfileStore = create<ProfileStoreState>()(
                         const normalized = normalizeProfile(result.profile);
                         set((state) => ({
                             profile: normalized,
+                            status: 'ready_from_network',
                             lastSynced: Math.max(
                                 state.lastSynced ?? 0,
                                 normalized.updatedAt.getTime()
@@ -521,6 +522,7 @@ export const useProfileStore = create<ProfileStoreState>()(
                     const normalized = normalizeProfile(result.profile);
                     set((state) => ({
                         profile: normalized,
+                        status: 'ready_from_network',
                         lastSynced: Math.max(
                             state.lastSynced ?? 0,
                             normalized.updatedAt.getTime()
@@ -547,6 +549,7 @@ export const useProfileStore = create<ProfileStoreState>()(
                     const normalized = normalizeProfile(result.profile);
                     set((state) => ({
                         profile: normalized,
+                        status: 'ready_from_network',
                         lastSynced: Math.max(
                             state.lastSynced ?? 0,
                             normalized.updatedAt.getTime()
