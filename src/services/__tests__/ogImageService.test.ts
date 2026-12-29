@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { BinderVisibility, ProfileSectionVisibility } from '@/prisma/generated/enums';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({
@@ -9,17 +8,18 @@ vi.mock('next/cache', () => ({
 }));
 
 const mockPrisma = {
-    binder: {
-        findFirst: vi.fn(),
+    ogImageCache: {
         findUnique: vi.fn(),
         findMany: vi.fn(),
-        update: vi.fn(),
-        updateMany: vi.fn()
+        upsert: vi.fn(),
+        deleteMany: vi.fn()
+    },
+    binder: {
+        findFirst: vi.fn(),
+        findMany: vi.fn()
     },
     user: {
-        findUnique: vi.fn(),
-        update: vi.fn(),
-        updateMany: vi.fn()
+        findUnique: vi.fn()
     },
     showcaseCard: {
         findMany: vi.fn()
@@ -68,9 +68,10 @@ describe('ogImageService', () => {
         process.env.R2_BUCKET_NAME = 'cardledger-assets';
         process.env.NEXT_PUBLIC_R2_PUBLIC_URL = 'https://assets.cardledger.io';
         mockR2Send.mockResolvedValue({});
-        mockPrisma.binder.update.mockResolvedValue({});
-        mockPrisma.binder.updateMany.mockResolvedValue({ count: 1 });
-        mockPrisma.user.updateMany.mockResolvedValue({ count: 1 });
+        mockPrisma.ogImageCache.findUnique.mockResolvedValue(null);
+        mockPrisma.ogImageCache.findMany.mockResolvedValue([]);
+        mockPrisma.ogImageCache.upsert.mockResolvedValue({});
+        mockPrisma.ogImageCache.deleteMany.mockResolvedValue({ count: 1 });
     });
 
     afterEach(() => {
@@ -88,7 +89,6 @@ describe('ogImageService', () => {
             color: 'slate',
             coverCardId: null,
             coverCrop: null,
-            ogImageKey: null,
             coverCard: null,
             user: {
                 id: 'u1',
@@ -110,7 +110,7 @@ describe('ogImageService', () => {
         expect(mockR2Send).not.toHaveBeenCalled();
     });
 
-    it('redirects straight to R2 without re-rendering when stored ogImageKey already matches hash (anti-DoS)', async () => {
+    it('redirects straight to R2 without re-rendering when stored OgImageCache key already matches hash (anti-DoS)', async () => {
         const expected = computeBinderOgKey({
             binderId: 'b1',
             name: '151 Set',
@@ -129,7 +129,7 @@ describe('ogImageService', () => {
             previewCards: []
         });
 
-        mockPrisma.binder.findUnique.mockResolvedValue({ ogImageKey: expected.key });
+        mockPrisma.ogImageCache.findUnique.mockResolvedValue({ imageKey: expected.key });
         mockPrisma.binder.findFirst.mockResolvedValue({
             id: 'b1',
             name: '151 Set',
@@ -164,8 +164,10 @@ describe('ogImageService', () => {
         expect(mockR2Send).not.toHaveBeenCalled();
     });
 
-    it('renders once on cache miss, uploads JPEG to R2, saves DB key, and deletes previous key', async () => {
-        mockPrisma.binder.findUnique.mockResolvedValue({ ogImageKey: 'og/binders/b1-oldhash.jpg' });
+    it('renders once on cache miss, uploads JPEG to R2, upserts OgImageCache, and deletes previous key', async () => {
+        mockPrisma.ogImageCache.findUnique.mockResolvedValue({
+            imageKey: 'og/binders/b1-oldhash.jpg'
+        });
         mockPrisma.binder.findFirst.mockResolvedValue({
             id: 'b1',
             name: '151 Set',
@@ -176,7 +178,6 @@ describe('ogImageService', () => {
             color: 'water',
             coverCardId: null,
             coverCrop: null,
-            ogImageKey: 'og/binders/b1-oldhash.jpg',
             coverCard: null,
             user: {
                 id: 'u1',
@@ -197,25 +198,24 @@ describe('ogImageService', () => {
         expect(mockRenderBinder).toHaveBeenCalledTimes(1);
         // 1 PutObjectCommand + 1 DeleteObjectCommand for old key
         expect(mockR2Send).toHaveBeenCalledTimes(2);
-        expect(mockPrisma.binder.update).toHaveBeenCalledTimes(1);
+        expect(mockPrisma.ogImageCache.upsert).toHaveBeenCalledTimes(1);
     });
 
-    it('purges R2 objects and clears DB keys when flipping private', async () => {
+    it('purges R2 objects and clears OgImageCache rows when flipping private', async () => {
         await purgeBinderOgImage('b1', 'og/binders/b1-abc123.jpg');
-        expect(mockPrisma.binder.updateMany).toHaveBeenCalledWith({
-            where: { id: 'b1' },
-            data: { ogImageKey: null, ogImageUpdatedAt: null }
+        expect(mockPrisma.ogImageCache.deleteMany).toHaveBeenCalledWith({
+            where: { entityType: 'binder', entityId: 'b1' }
         });
         expect(mockR2Send).toHaveBeenCalledTimes(1);
 
         vi.clearAllMocks();
-        mockPrisma.user.findUnique.mockResolvedValue({
-            ogProfileImageKey: 'og/profiles/u1-111.jpg',
-            ogWishlistImageKey: 'og/wishlists/u1-222.jpg'
-        });
-        mockPrisma.binder.findMany.mockResolvedValue([
-            { id: 'b1', ogImageKey: 'og/binders/b1-333.jpg' }
-        ]);
+        mockPrisma.ogImageCache.findMany
+            .mockResolvedValueOnce([
+                { imageKey: 'og/profiles/u1-111.jpg' },
+                { imageKey: 'og/wishlists/u1-222.jpg' }
+            ])
+            .mockResolvedValueOnce([{ imageKey: 'og/binders/b1-333.jpg' }]);
+        mockPrisma.binder.findMany.mockResolvedValue([{ id: 'b1' }]);
 
         await purgeUserOgImages('u1', { profile: true, wishlist: true, binders: true });
         expect(mockR2Send).toHaveBeenCalledTimes(3);
@@ -233,7 +233,6 @@ describe('ogImageService', () => {
             color: 'slate',
             coverCardId: null,
             coverCrop: null,
-            ogImageKey: null,
             coverCard: null,
             user: {
                 id: 'u1',
@@ -252,6 +251,6 @@ describe('ogImageService', () => {
         const result = await resolveOrGenerateBinderOg('b2');
         expect(result.status).toBe('image');
         expect(mockR2Send).not.toHaveBeenCalled();
-        expect(mockPrisma.binder.update).not.toHaveBeenCalled();
+        expect(mockPrisma.ogImageCache.upsert).not.toHaveBeenCalled();
     });
 });

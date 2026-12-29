@@ -1,11 +1,12 @@
--- AlterTable: Add R2-cached OG image keys & timestamps for public profiles, wishlists, and binders
-ALTER TABLE "user"
-    ADD COLUMN "ogProfileImageKey" TEXT,
-    ADD COLUMN "ogProfileImageUpdatedAt" TIMESTAMP(3),
-    ADD COLUMN "ogWishlistImageKey" TEXT,
-    ADD COLUMN "ogWishlistImageUpdatedAt" TIMESTAMP(3);
+-- CreateTable: Dedicated R2-cached OG image lookup table (decoupled from User/Binder)
+CREATE TABLE "OgImageCache" (
+    "entityType" TEXT NOT NULL,
+    "entityId" TEXT NOT NULL,
+    "imageKey" TEXT NOT NULL,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
--- AlterTable
-ALTER TABLE "Binder"
-    ADD COLUMN "ogImageKey" TEXT,
-    ADD COLUMN "ogImageUpdatedAt" TIMESTAMP(3);
+    CONSTRAINT "OgImageCache_pkey" PRIMARY KEY ("entityType", "entityId")
+);
+
+-- CreateIndex
+CREATE INDEX "OgImageCache_updatedAt_idx" ON "OgImageCache"("updatedAt");

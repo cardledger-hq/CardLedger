@@ -17,7 +17,8 @@ import {
     computeBinderOgKey,
     computeProfileOgKey,
     computeWishlistOgKey,
-    OG_IMAGE_CONTENT_TYPE
+    OG_IMAGE_CONTENT_TYPE,
+    type OgKind
 } from '@/src/lib/og/ogHash';
 import {
     fetchAvatarDataUri,
@@ -83,54 +84,55 @@ export async function deleteOgObjectsFromR2(
     );
 }
 
-async function readStoredBinderOgKeySafe(binderId: string): Promise<string | null> {
+async function readOgCacheKeySafe(entityType: OgKind, entityId: string): Promise<string | null> {
     try {
-        const row = await prisma.binder.findUnique({
-            where: { id: binderId },
-            select: { ogImageKey: true }
+        const row = await prisma.ogImageCache.findUnique({
+            where: {
+                entityType_entityId: { entityType, entityId }
+            },
+            select: { imageKey: true }
         });
-        return row?.ogImageKey ?? null;
+        return row?.imageKey ?? null;
     } catch {
         return null;
     }
 }
 
-async function readStoredUserOgKeysSafe(userId: string): Promise<{
-    ogProfileImageKey: string | null;
-    ogWishlistImageKey: string | null;
-}> {
+async function upsertOgCacheKeySafe(
+    entityType: OgKind,
+    entityId: string,
+    imageKey: string
+): Promise<boolean> {
     try {
-        const row = await prisma.user.findUnique({
-            where: { id: userId },
-            select: { ogProfileImageKey: true, ogWishlistImageKey: true }
+        await prisma.ogImageCache.upsert({
+            where: {
+                entityType_entityId: { entityType, entityId }
+            },
+            create: { entityType, entityId, imageKey },
+            update: { imageKey }
         });
-        return {
-            ogProfileImageKey: row?.ogProfileImageKey ?? null,
-            ogWishlistImageKey: row?.ogWishlistImageKey ?? null
-        };
+        return true;
     } catch {
-        return { ogProfileImageKey: null, ogWishlistImageKey: null };
+        // Pre-migration preview DB: OgImageCache table does not exist yet
+        return false;
     }
 }
 
 /**
- * Purges a binder's R2-cached OG image and clears its DB key.
+ * Purges a binder's R2-cached OG image and clears its cache record.
  * Called immediately when a binder transitions to PRIVATE or is deleted.
  */
 export async function purgeBinderOgImage(
     binderId: string,
     knownKey?: string | null
 ): Promise<void> {
-    let keyToDelete = knownKey;
-    if (keyToDelete === undefined) {
-        keyToDelete = await readStoredBinderOgKeySafe(binderId);
-    }
+    const keyToDelete =
+        knownKey !== undefined ? knownKey : await readOgCacheKeySafe('binder', binderId);
 
     if (keyToDelete) {
-        await prisma.binder
-            .updateMany({
-                where: { id: binderId },
-                data: { ogImageKey: null, ogImageUpdatedAt: null }
+        await prisma.ogImageCache
+            .deleteMany({
+                where: { entityType: 'binder', entityId: binderId }
             })
             .catch(() => {});
         await deleteOgObjectsFromR2([keyToDelete]);
@@ -147,57 +149,64 @@ export async function purgeUserOgImages(
 ): Promise<void> {
     const keysToDelete: string[] = [];
 
-    if (options.profile || options.wishlist) {
-        const user = await readStoredUserOgKeysSafe(userId);
+    const userTypes: OgKind[] = [];
+    if (options.profile) userTypes.push('profile');
+    if (options.wishlist) userTypes.push('wishlist');
 
-        const userUpdate: {
-            ogProfileImageKey?: null;
-            ogProfileImageUpdatedAt?: null;
-            ogWishlistImageKey?: null;
-            ogWishlistImageUpdatedAt?: null;
-        } = {};
-
-        if (options.profile && user.ogProfileImageKey) {
-            keysToDelete.push(user.ogProfileImageKey);
-            userUpdate.ogProfileImageKey = null;
-            userUpdate.ogProfileImageUpdatedAt = null;
-        }
-        if (options.wishlist && user.ogWishlistImageKey) {
-            keysToDelete.push(user.ogWishlistImageKey);
-            userUpdate.ogWishlistImageKey = null;
-            userUpdate.ogWishlistImageUpdatedAt = null;
-        }
-
-        if (Object.keys(userUpdate).length > 0) {
-            await prisma.user
-                .updateMany({
-                    where: { id: userId },
-                    data: userUpdate
-                })
-                .catch(() => {});
+    if (userTypes.length > 0) {
+        try {
+            const rows = await prisma.ogImageCache.findMany({
+                where: {
+                    entityId: userId,
+                    entityType: { in: userTypes }
+                },
+                select: { imageKey: true }
+            });
+            for (const row of rows) {
+                keysToDelete.push(row.imageKey);
+            }
+            if (rows.length > 0) {
+                await prisma.ogImageCache.deleteMany({
+                    where: {
+                        entityId: userId,
+                        entityType: { in: userTypes }
+                    }
+                });
+            }
+        } catch {
+            // Tolerates pre-migration DB
         }
     }
 
     if (options.binders) {
-        let binders: Array<{ id: string; ogImageKey: string | null }> = [];
         try {
-            binders = await prisma.binder.findMany({
-                where: { userId, ogImageKey: { not: null } },
-                select: { id: true, ogImageKey: true }
+            const binders = await prisma.binder.findMany({
+                where: { userId },
+                select: { id: true }
             });
+            const binderIds = binders.map((b) => b.id);
+            if (binderIds.length > 0) {
+                const rows = await prisma.ogImageCache.findMany({
+                    where: {
+                        entityType: 'binder',
+                        entityId: { in: binderIds }
+                    },
+                    select: { imageKey: true }
+                });
+                for (const row of rows) {
+                    keysToDelete.push(row.imageKey);
+                }
+                if (rows.length > 0) {
+                    await prisma.ogImageCache.deleteMany({
+                        where: {
+                            entityType: 'binder',
+                            entityId: { in: binderIds }
+                        }
+                    });
+                }
+            }
         } catch {
-            binders = [];
-        }
-        for (const b of binders) {
-            if (b.ogImageKey) keysToDelete.push(b.ogImageKey);
-        }
-        if (binders.length > 0) {
-            await prisma.binder
-                .updateMany({
-                    where: { userId, ogImageKey: { not: null } },
-                    data: { ogImageKey: null, ogImageUpdatedAt: null }
-                })
-                .catch(() => {});
+            // Tolerates pre-migration DB
         }
     }
 
@@ -323,7 +332,7 @@ export async function resolveOrGenerateBinderOg(binderId: string): Promise<OgRes
         previewCards
     });
 
-    const storedOgKey = await readStoredBinderOgKeySafe(binder.id);
+    const storedOgKey = await readOgCacheKeySafe('binder', binder.id);
     if (storedOgKey === expectedKey) {
         return { status: 'redirect', url: buildR2AssetUrl(expectedKey) };
     }
@@ -380,13 +389,8 @@ export async function resolveOrGenerateBinderOg(binderId: string): Promise<OgRes
     const uploaded = await uploadOgJpegToR2(expectedKey, jpegBuffer);
     let persisted = false;
     if (uploaded) {
-        try {
-            await prisma.binder.update({
-                where: { id: binder.id },
-                data: { ogImageKey: expectedKey, ogImageUpdatedAt: new Date() },
-                select: { id: true }
-            });
-            persisted = true;
+        persisted = await upsertOgCacheKeySafe('binder', binder.id, expectedKey);
+        if (persisted) {
             if (storedOgKey && storedOgKey !== expectedKey) {
                 await deleteOgObjectsFromR2([storedOgKey]);
             }
@@ -396,8 +400,6 @@ export async function resolveOrGenerateBinderOg(binderId: string): Promise<OgRes
                 usernames: [binder.user.username],
                 slugs: [binder.slug]
             });
-        } catch {
-            // Pre-migration preview DB: still serve the rendered JPEG cleanly
         }
     }
 
@@ -541,7 +543,7 @@ export async function resolveOrGenerateProfileOg(userId: string): Promise<OgReso
         previewCards
     });
 
-    const { ogProfileImageKey: storedProfileKey } = await readStoredUserOgKeysSafe(user.id);
+    const storedProfileKey = await readOgCacheKeySafe('profile', user.id);
     if (storedProfileKey === expectedKey) {
         return { status: 'redirect', url: buildR2AssetUrl(expectedKey) };
     }
@@ -583,19 +585,12 @@ export async function resolveOrGenerateProfileOg(userId: string): Promise<OgReso
     const uploaded = await uploadOgJpegToR2(expectedKey, jpegBuffer);
     let persisted = false;
     if (uploaded) {
-        try {
-            await prisma.user.update({
-                where: { id: user.id },
-                data: { ogProfileImageKey: expectedKey, ogProfileImageUpdatedAt: new Date() },
-                select: { id: true }
-            });
-            persisted = true;
+        persisted = await upsertOgCacheKeySafe('profile', user.id, expectedKey);
+        if (persisted) {
             if (storedProfileKey && storedProfileKey !== expectedKey) {
                 await deleteOgObjectsFromR2([storedProfileKey]);
             }
             revalidateUserProfileCache(user.id, [user.username]);
-        } catch {
-            // Pre-migration preview DB: still serve the rendered JPEG cleanly
         }
     }
 
@@ -687,7 +682,7 @@ export async function resolveOrGenerateWishlistOg(userId: string): Promise<OgRes
         previewCardImageKeys
     });
 
-    const { ogWishlistImageKey: storedWishlistKey } = await readStoredUserOgKeysSafe(user.id);
+    const storedWishlistKey = await readOgCacheKeySafe('wishlist', user.id);
     if (storedWishlistKey === expectedKey) {
         return { status: 'redirect', url: buildR2AssetUrl(expectedKey) };
     }
@@ -726,19 +721,12 @@ export async function resolveOrGenerateWishlistOg(userId: string): Promise<OgRes
     const uploaded = await uploadOgJpegToR2(expectedKey, jpegBuffer);
     let persisted = false;
     if (uploaded) {
-        try {
-            await prisma.user.update({
-                where: { id: user.id },
-                data: { ogWishlistImageKey: expectedKey, ogWishlistImageUpdatedAt: new Date() },
-                select: { id: true }
-            });
-            persisted = true;
+        persisted = await upsertOgCacheKeySafe('wishlist', user.id, expectedKey);
+        if (persisted) {
             if (storedWishlistKey && storedWishlistKey !== expectedKey) {
                 await deleteOgObjectsFromR2([storedWishlistKey]);
             }
             revalidateUserProfileCache(user.id, [user.username]);
-        } catch {
-            // Pre-migration preview DB: still serve the rendered JPEG cleanly
         }
     }
 

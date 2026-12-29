@@ -543,13 +543,18 @@ function buildPublicBinderPayload(
 
 async function readBinderOgImageKeySafe(binderId: string): Promise<string | null> {
     try {
-        const row = await prisma.binder.findUnique({
-            where: { id: binderId },
-            select: { ogImageKey: true }
+        const row = await prisma.ogImageCache.findUnique({
+            where: {
+                entityType_entityId: {
+                    entityType: 'binder',
+                    entityId: binderId
+                }
+            },
+            select: { imageKey: true }
         });
-        return row?.ogImageKey ?? null;
+        return row?.imageKey ?? null;
     } catch {
-        // Tolerates pre-migration preview databases before 20261229_og_image_keys runs
+        // Tolerates pre-migration preview databases before OgImageCache exists
         return null;
     }
 }

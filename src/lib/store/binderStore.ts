@@ -28,13 +28,8 @@ import {
 let isPulling = false;
 let pendingPull = false;
 
-export type FrontendBinder = Omit<
-    Binder,
-    'coverCrop' | 'ogImageKey' | 'ogImageUpdatedAt'
-> & {
+export type FrontendBinder = Omit<Binder, 'coverCrop'> & {
     coverCrop: BinderCoverCrop | null;
-    ogImageKey?: string | null;
-    ogImageUpdatedAt?: Date | null;
 };
 
 export type FrontendBinderEntry = BinderEntry;
@@ -163,8 +158,6 @@ function normalizeBinder(
         color: raw.color ?? null,
         coverCardId: raw.coverCardId ?? null,
         coverCrop: raw.coverCrop ?? null,
-        ogImageKey: raw.ogImageKey ?? null,
-        ogImageUpdatedAt: raw.ogImageUpdatedAt ?? null,
         createdAt: raw.createdAt ?? new Date(),
         updatedAt: raw.updatedAt ?? new Date(),
         deletedAt: raw.deletedAt ?? null

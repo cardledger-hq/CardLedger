@@ -321,8 +321,6 @@ type SelectedProfileUser = {
     avatarCrop: unknown;
     avatarCard: { imageKey: string | null } | null;
     showcaseBinderId: string | null;
-    ogProfileImageKey?: string | null;
-    ogWishlistImageKey?: string | null;
 };
 
 const PUBLIC_CARD_SELECT = {
@@ -539,19 +537,25 @@ async function readUserOgImageKeysSafe(userId: string): Promise<{
     ogWishlistImageKey: string | null;
 }> {
     try {
-        const row = await prisma.user.findUnique({
-            where: { id: userId },
+        const rows = await prisma.ogImageCache.findMany({
+            where: {
+                entityId: userId,
+                entityType: { in: ['profile', 'wishlist'] }
+            },
             select: {
-                ogProfileImageKey: true,
-                ogWishlistImageKey: true
+                entityType: true,
+                imageKey: true
             }
         });
-        return {
-            ogProfileImageKey: row?.ogProfileImageKey ?? null,
-            ogWishlistImageKey: row?.ogWishlistImageKey ?? null
-        };
+        let ogProfileImageKey: string | null = null;
+        let ogWishlistImageKey: string | null = null;
+        for (const row of rows) {
+            if (row.entityType === 'profile') ogProfileImageKey = row.imageKey;
+            else if (row.entityType === 'wishlist') ogWishlistImageKey = row.imageKey;
+        }
+        return { ogProfileImageKey, ogWishlistImageKey };
     } catch {
-        // Tolerates pre-migration preview databases before 20261229_og_image_keys runs
+        // Tolerates pre-migration preview databases before OgImageCache exists
         return { ogProfileImageKey: null, ogWishlistImageKey: null };
     }
 }

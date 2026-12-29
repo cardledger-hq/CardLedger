@@ -360,11 +360,6 @@ model User {
     showcaseBinder   Binder?        @relation("UserShowcaseBinder", fields: [showcaseBinderId], references: [id], onDelete: SetNull, onUpdate: Cascade)
     showcaseCards    ShowcaseCard[]
 
-    ogProfileImageKey        String?
-    ogProfileImageUpdatedAt  DateTime?
-    ogWishlistImageKey       String?
-    ogWishlistImageUpdatedAt DateTime?
-
     @@unique([email])
     @@unique([username])
     @@index([avatarCardId])
@@ -512,9 +507,6 @@ model Binder {
     coverCard   Card?   @relation("BinderCoverCard", fields: [coverCardId], references: [id], onDelete: SetNull, onUpdate: Cascade)
     coverCrop   Json?
 
-    ogImageKey       String?
-    ogImageUpdatedAt DateTime?
-
     entries          BinderEntry[]
     showcasedByUsers User[]        @relation("UserShowcaseBinder")
 
@@ -599,4 +591,18 @@ model UserActivityDay {
     @@id([userId, day])
     @@index([day])
     @@index([lastSeenAt])
+}
+
+// ─── R2-Cached Dynamic OG Preview Images ──────────────────────────────────────
+// Kept in a dedicated table rather than nullable columns on User/Binder so core
+// queries (including Better Auth's prismaAdapter) stay decoupled from OG cache
+// state and Vercel Previews work cleanly before migrations deploy to production.
+model OgImageCache {
+    entityType String
+    entityId   String
+    imageKey   String
+    updatedAt  DateTime @default(now()) @updatedAt
+
+    @@id([entityType, entityId])
+    @@index([updatedAt])
 }
