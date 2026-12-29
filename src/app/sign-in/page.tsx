@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { SignInForm } from './_components/SignInForm';
 import { SignUpForm } from './_components/SignUpForm';
@@ -36,6 +37,24 @@ export default function AuthPage() {
                         </TabsContent>
                     </Tabs>
                 </div>
+
+                <p className='px-4 text-center text-xs leading-relaxed text-muted-foreground'>
+                    By signing in or creating an account, you agree to our{' '}
+                    <Link
+                        href='/terms'
+                        className='font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground'
+                    >
+                        Terms of Service
+                    </Link>{' '}
+                    and{' '}
+                    <Link
+                        href='/privacy'
+                        className='font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground'
+                    >
+                        Privacy Policy
+                    </Link>
+                    .
+                </p>
             </div>
         </div>
     );

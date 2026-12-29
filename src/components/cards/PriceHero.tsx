@@ -73,17 +73,20 @@ export function PriceHero({
                 </div>
             )}
         </div>
-        <a
-            href={tcgPlayerUrl}
-            target="_blank"
-            rel="noopener noreferrer nofollow"
-            className="inline-flex items-center gap-1.5 mt-0.5 text-xs font-semibold text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline-offset-2 hover:underline transition-colors w-fit"
-        >
-            Buy on TCGplayer
-            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M7 17 17 7" /><path d="M7 7h10v10" />
-            </svg>
-        </a>
+        <div className='mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5'>
+            <a
+                href={tcgPlayerUrl}
+                target="_blank"
+                rel="noopener noreferrer sponsored nofollow"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline-offset-2 hover:underline transition-colors w-fit"
+            >
+                Buy on TCGplayer
+                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M7 17 17 7" /><path d="M7 7h10v10" />
+                </svg>
+            </a>
+            <span className='text-[11px] text-muted-foreground'>(Affiliate link)</span>
+        </div>
     </div>
 );
 }

@@ -195,7 +195,19 @@ export function PublicPortfolioTab({
             </div>
 
             <div className='space-y-3'>
-                <h3 className='text-lg font-semibold text-foreground'>Holdings</h3>
+                <div className='flex flex-wrap items-baseline justify-between gap-2'>
+                    <h3 className='text-lg font-semibold text-foreground'>Holdings</h3>
+                    <p className='text-xs text-muted-foreground'>
+                        TCGplayer links are{' '}
+                        <Link
+                            href='/terms#affiliate-disclosure'
+                            className='underline underline-offset-2 hover:text-foreground'
+                        >
+                            affiliate links
+                        </Link>
+                        .
+                    </p>
+                </div>
                 <DataTable columns={columns} data={rows} />
             </div>
         </div>
