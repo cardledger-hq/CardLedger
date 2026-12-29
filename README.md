@@ -117,6 +117,12 @@ flowchart LR
 - **Round-Trip-Safe Multi-Currency:** Portfolio entries persist `purchasePrice` in USD at `Decimal(12, 6)` precision so editing in zero-decimal or foreign currencies (e.g., KRW, JPY, EUR) round-trips cleanly without drift, backed by 24h exchange-rate refreshes and offline fallback rates.
 - **Resilient Market ETL:** Daily GitHub Actions workflows ingest TCGdex pricing with paced batching and EUR→USD conversion across 6.3M+ relational history rows.
 
+### 7. First-Party Privacy-Preserving Retention Analytics
+*Code: [`activityService.ts`](src/services/activityService.ts) · [`adminAnalyticsService.ts`](src/services/adminAnalyticsService.ts) · [`adminAuth.ts`](src/lib/adminAuth.ts) · [`admin/analytics/page.tsx`](src/app/admin/analytics/page.tsx)*
+
+- **Adblocker-Proof Local-First Telemetry:** Instead of running RAM-heavy BI containers or cookie-based trackers, authenticated activity is recorded in an idempotent PostgreSQL daily rollup (`UserActivityDay`, composite PK `(userId, day)` with `didMutate` flag and `ON DELETE CASCADE`) driven by a visibility-aware in-memory-throttled heartbeat and tRPC mutation middleware.
+- **Zero-Overhead Operator Dashboard (`/admin/analytics`):** Server-gated by verified `ADMIN_EMAILS` (fail-closed `404` for everyone else) and rendered with Chart.js—tracking DAU/WAU/MAU, stickiness, activation funnel, L30 power-user distribution, weekly retention cohorts, and per-user engaging vs. browsing 30-day activity strips directly from Postgres.
+
 ---
 
 ## Repository Layout

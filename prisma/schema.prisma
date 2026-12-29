@@ -338,6 +338,7 @@ model User {
     collection    CollectionEntry[]
     binders       Binder[]
     wishlist      WishlistItem[]
+    activityDays  UserActivityDay[]
 
     username          String?
     displayUsername   String?
@@ -573,4 +574,21 @@ model WishlistItem {
     @@index([userId, cardId])
     @@index([userId, updatedAt])
     @@index([cardId])
+}
+
+// ─── First-Party Authenticated Activity Rollup ─────────────────────────────────
+// At most one row per signed-in user per UTC calendar day. Stores zero IP/UA or
+// clickstream PII and cascades cleanly on Settings -> Delete Account.
+model UserActivityDay {
+    userId      String
+    day         DateTime @db.Date
+    firstSeenAt DateTime @default(now())
+    lastSeenAt  DateTime @default(now())
+    didMutate   Boolean  @default(false)
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, day])
+    @@index([day])
+    @@index([lastSeenAt])
 }
