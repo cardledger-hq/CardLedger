@@ -3,15 +3,16 @@ import { Button } from '@/src/components/ui/button';
 import { toast } from 'sonner';
 import { useState } from 'react';
 import { authClient } from '@/src/lib/auth-client';
+import { DEFAULT_AUTH_REDIRECT } from '@/src/lib/authRedirect';
 
-export function SocialButtons() {
+export function SocialButtons({ redirectTo = DEFAULT_AUTH_REDIRECT }: { redirectTo?: string }) {
     const [isPending, setIsPending] = useState(false);
 
     const handleSocialSignIn = async (provider: 'google' | 'discord') => {
         setIsPending(true);
         const result = await authClient.signIn.social({
             provider: provider,
-            callbackURL: '/dashboard',
+            callbackURL: redirectTo
         });
         
         if (result?.error) {

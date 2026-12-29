@@ -12,7 +12,6 @@ import {
     WishlistIntent
 } from '@/prisma/generated/enums';
 import type { Decimal } from '@prisma/client/runtime/client';
-import { CardPrices } from '@/src/shared-types/price-api';
 import { resolveEntryMarketValue } from '@/src/shared-types/grading';
 import { resolveWishlistItemMarketValue } from '@/src/shared-types/wishlist';
 import {
@@ -26,6 +25,11 @@ import {
     getPortfolioValue,
     PublicPortfolioChartPoint
 } from '@/src/services/portfolioService';
+import {
+    mapMarketStats,
+    toNullableRawPrice,
+    toRoundedCurrency as toNum
+} from '@/src/services/marketStatsMapper';
 
 export function getProfileUserTag(userId: string): string {
     return `profile:user:${userId}`;
@@ -61,40 +65,6 @@ export function revalidateUserProfileCache(
     }
 }
 
-function toNum(val: Decimal | number | null | undefined): number | null {
-    if (val === null || val === undefined) return null;
-    const num = Number(val);
-    return Number.isFinite(num) ? Math.round(num * 100) / 100 : null;
-}
-
-function toNullableRawPrice(val: Decimal | number | null | undefined): number | null {
-    if (val === null || val === undefined) return null;
-    const num = Number(val);
-    return Number.isFinite(num) ? num : null;
-}
-
-function mapMarketStats(
-    stats:
-        | {
-              tcgNearMintLatest: Decimal | null;
-              tcgNormalLatest: Decimal | null;
-              tcgHoloLatest: Decimal | null;
-              tcgReverseLatest: Decimal | null;
-              tcgFirstEditionLatest: Decimal | null;
-          }
-        | null
-        | undefined
-): CardPrices | null {
-    if (!stats) return null;
-    return {
-        tcgNearMint: toNum(stats.tcgNearMintLatest),
-        tcgNormal: toNum(stats.tcgNormalLatest),
-        tcgHolo: toNum(stats.tcgHoloLatest),
-        tcgReverse: toNum(stats.tcgReverseLatest),
-        tcgFirstEdition: toNum(stats.tcgFirstEditionLatest)
-    };
-}
-
 export interface PublicProfileAvatar {
     oauthImage: string | null;
     avatarCardId: string | null;
@@ -119,7 +89,7 @@ export interface PublicProfileBinderCard {
         id: string;
         cardId: string;
         cardName: string;
-        imageKey: string;
+        imageKey: string | null;
         isChase: boolean;
     }>;
     totalSlots: number;
@@ -137,7 +107,7 @@ export interface PublicShowcaseCardItem {
     cardName: string;
     cardNumber: string;
     setName: string;
-    imageKey: string;
+    imageKey: string | null;
     variant: CardVariant;
     condition: CardCondition;
     gradingCompany: GradingCompany | null;
@@ -153,7 +123,7 @@ export interface PublicTradeEntry {
     cardName: string;
     cardNumber: string;
     setName: string;
-    imageKey: string;
+    imageKey: string | null;
     variant: CardVariant;
     condition: CardCondition;
     gradingCompany: GradingCompany | null;
@@ -170,7 +140,7 @@ export interface PublicWishlistItem {
     cardName: string;
     cardNumber: string;
     setName: string;
-    imageKey: string;
+    imageKey: string | null;
     desiredVariant: CardVariant | null;
     desiredCondition: CardCondition | null;
     desiredGradingCompany: GradingCompany | null;
@@ -188,7 +158,7 @@ export interface PublicPortfolioHolding {
     cardNumber: string;
     setId: string;
     setName: string;
-    imageKey: string;
+    imageKey: string | null;
     variant: CardVariant;
     condition: CardCondition;
     gradingCompany: GradingCompany | null;
@@ -271,6 +241,10 @@ export interface PublicProfileFull {
     tradeItems: PublicTradeEntry[];
     wishlistItems: PublicWishlistItem[];
     portfolio: PublicPortfolioData | null;
+    ogImages?: {
+        profileImageKey: string | null;
+        wishlistImageKey: string | null;
+    };
 }
 
 export type PublicProfileData = PublicProfileLocked | PublicProfileFull;
@@ -470,7 +444,7 @@ function mapBinderToPublicCard(
                     id: entry.id,
                     cardId: ce.card.id,
                     cardName: ce.card.name,
-                    imageKey: ce.card.imageKey ?? `cards/${ce.card.id}`,
+                    imageKey: ce.card.imageKey ?? null,
                     isChase: false
                 });
             }
@@ -481,7 +455,7 @@ function mapBinderToPublicCard(
                     id: entry.id,
                     cardId: entry.card.id,
                     cardName: entry.card.name,
-                    imageKey: entry.card.imageKey ?? `cards/${entry.card.id}`,
+                    imageKey: entry.card.imageKey ?? null,
                     isChase: true
                 });
             }
@@ -503,9 +477,7 @@ function mapBinderToPublicCard(
         color: binder.color ?? null,
         hidePrices: binder.hidePrices,
         coverCardId: binder.coverCardId ?? null,
-        coverImageKey: binder.coverCardId
-            ? (binder.coverCard?.imageKey ?? `cards/${binder.coverCardId}`)
-            : null,
+        coverImageKey: binder.coverCardId ? (binder.coverCard?.imageKey ?? null) : null,
         coverCrop: normalizeCardArtCrop(binder.coverCrop),
         previewCards,
         totalSlots,
@@ -521,11 +493,37 @@ function buildAvatar(user: SelectedProfileUser): PublicProfileAvatar {
     return {
         oauthImage: user.image ?? null,
         avatarCardId: user.avatarCardId ?? null,
-        avatarImageKey: user.avatarCardId
-            ? (user.avatarCard?.imageKey ?? `cards/${user.avatarCardId}`)
-            : null,
+        avatarImageKey: user.avatarCardId ? (user.avatarCard?.imageKey ?? null) : null,
         avatarCrop: normalizeCardArtCrop(user.avatarCrop)
     };
+}
+
+async function readUserOgImageKeysSafe(userId: string): Promise<{
+    ogProfileImageKey: string | null;
+    ogWishlistImageKey: string | null;
+}> {
+    try {
+        const rows = await prisma.ogImageCache.findMany({
+            where: {
+                entityId: userId,
+                entityType: { in: ['profile', 'wishlist'] }
+            },
+            select: {
+                entityType: true,
+                imageKey: true
+            }
+        });
+        let ogProfileImageKey: string | null = null;
+        let ogWishlistImageKey: string | null = null;
+        for (const row of rows) {
+            if (row.entityType === 'profile') ogProfileImageKey = row.imageKey;
+            else if (row.entityType === 'wishlist') ogWishlistImageKey = row.imageKey;
+        }
+        return { ogProfileImageKey, ogWishlistImageKey };
+    } catch {
+        // Tolerates pre-migration preview databases before OgImageCache exists
+        return { ogProfileImageKey: null, ogWishlistImageKey: null };
+    }
 }
 
 async function buildProfilePayload(
@@ -561,7 +559,8 @@ async function buildProfilePayload(
         tradeItemsRaw,
         wishlistItemsRaw,
         portfolioHistory,
-        portfolioHoldingsRaw
+        portfolioHoldingsRaw,
+        userOgKeys
     ] = await Promise.all([
         prisma.binder.findMany({
             where: {
@@ -692,7 +691,10 @@ async function buildProfilePayload(
                             card: { select: PUBLIC_CARD_SELECT }
                         }
               })
-            : Promise.resolve([])
+            : Promise.resolve([]),
+        user.isProfilePublic
+            ? readUserOgImageKeysSafe(user.id)
+            : Promise.resolve({ ogProfileImageKey: null, ogWishlistImageKey: null })
     ]);
 
     const binders = publicBindersRaw.map(mapBinderToPublicCard);
@@ -717,7 +719,7 @@ async function buildProfilePayload(
             cardName: ce.card.name,
             cardNumber: ce.card.number,
             setName: ce.card.set.name,
-            imageKey: ce.card.imageKey ?? `cards/${ce.cardId}`,
+            imageKey: ce.card.imageKey ?? null,
             variant: ce.variant,
             condition: ce.condition,
             gradingCompany: ce.gradingCompany ?? null,
@@ -743,7 +745,7 @@ async function buildProfilePayload(
             cardName: ce.card.name,
             cardNumber: ce.card.number,
             setName: ce.card.set.name,
-            imageKey: ce.card.imageKey ?? `cards/${ce.cardId}`,
+            imageKey: ce.card.imageKey ?? null,
             variant: ce.variant,
             condition: ce.condition,
             gradingCompany: ce.gradingCompany ?? null,
@@ -769,7 +771,7 @@ async function buildProfilePayload(
             cardName: item.card.name,
             cardNumber: item.card.number,
             setName: item.card.set.name,
-            imageKey: item.card.imageKey ?? `cards/${item.cardId}`,
+            imageKey: item.card.imageKey ?? null,
             desiredVariant: item.desiredVariant ?? null,
             desiredCondition: item.desiredCondition ?? null,
             desiredGradingCompany: item.desiredGradingCompany ?? null,
@@ -821,7 +823,7 @@ async function buildProfilePayload(
                 cardNumber: entry.card.number,
                 setId,
                 setName: entry.card.set.name,
-                imageKey: entry.card.imageKey ?? `cards/${entry.cardId}`,
+                imageKey: entry.card.imageKey ?? null,
                 variant: entry.variant,
                 condition: entry.condition,
                 gradingCompany: entry.gradingCompany ?? null,
@@ -920,7 +922,15 @@ async function buildProfilePayload(
         binders,
         tradeItems,
         wishlistItems,
-        portfolio
+        portfolio,
+        ogImages: {
+            profileImageKey: user.isProfilePublic ? userOgKeys.ogProfileImageKey : null,
+            wishlistImageKey:
+                user.isProfilePublic &&
+                user.wishlistVisibility !== ProfileSectionVisibility.PRIVATE
+                    ? userOgKeys.ogWishlistImageKey
+                    : null
+        }
     };
 }
 

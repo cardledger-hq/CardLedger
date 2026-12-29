@@ -17,6 +17,7 @@ import {
     getPublicProfileForViewer,
     revalidateUserProfileCache
 } from '@/src/services/profileService';
+import { purgeUserOgImages } from '@/src/services/ogImageService';
 
 const avatarCropSchema = z
     .object({
@@ -520,6 +521,15 @@ export const profileRouter = router({
             });
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
+            if (!updated.isProfilePublic) {
+                await purgeUserOgImages(userId, {
+                    profile: true,
+                    wishlist: true,
+                    binders: true
+                }).catch(() => {});
+            } else if (updated.wishlistVisibility === ProfileSectionVisibility.PRIVATE) {
+                await purgeUserOgImages(userId, { wishlist: true }).catch(() => {});
+            }
             revalidateUserProfileCache(userId, [updated.username]);
 
             return {
@@ -683,6 +693,12 @@ export const profileRouter = router({
                     message: `Confirmation must match "${expectedConfirmation}".`
                 });
             }
+
+            await purgeUserOgImages(userId, {
+                profile: true,
+                wishlist: true,
+                binders: true
+            }).catch(() => {});
 
             await prisma.user.delete({
                 where: { id: userId }

@@ -185,8 +185,7 @@ export function CardArtCropEditor({
 
     const selectedImg = useMemo(() => {
         if (!cardId) return null;
-        const card = cardMap.get(cardId);
-        return card?.img ?? `cards/${cardId}`;
+        return cardMap.get(cardId)?.img ?? null;
     }, [cardId, cardMap]);
 
     const selectedName = useMemo(() => {
@@ -235,7 +234,7 @@ export function CardArtCropEditor({
                 )}
             </div>
 
-            {cardId && selectedImg ? (
+            {cardId ? (
                 <div className='flex min-w-0 flex-col items-center gap-3 sm:flex-row sm:items-center'>
                     {shape === 'circle' ? (
                         <div className='relative h-24 w-24 shrink-0 overflow-hidden rounded-full border border-border bg-muted shadow-sm'>
@@ -369,7 +368,7 @@ export function CardArtCropEditor({
                                                 src={card.imageKey}
                                                 alt={card.name}
                                                 fill
-                                                sizes='80px'
+                                                sizes='192px'
                                                 className='object-cover'
                                             />
                                         </button>

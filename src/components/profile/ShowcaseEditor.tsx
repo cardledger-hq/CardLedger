@@ -73,7 +73,7 @@ interface ResolvedShowcaseMeta {
     entry: FrontendCollectionEntry;
     cardName: string;
     setName: string;
-    imageKey: string;
+    imageKey: string | null;
 }
 
 type ShowcaseDragData = {
@@ -412,7 +412,7 @@ export function ShowcaseEditor({
             entry,
             cardName: (idx ? names[idx.n] : undefined) ?? entry.cardId,
             setName: setMeta?.name ?? 'Unknown Set',
-            imageKey: idx?.img ?? `cards/${entry.cardId}`
+            imageKey: idx?.img ?? null
         };
     };
 
@@ -776,7 +776,7 @@ export function ShowcaseEditor({
                                     const cardName =
                                         (idx ? names[idx.n] : undefined) ?? entry.cardId;
                                     const setName = setMeta?.name ?? 'Unknown Set';
-                                    const imageKey = idx?.img ?? `cards/${entry.cardId}`;
+                                    const imageKey = idx?.img ?? null;
                                     const isCurrentSlot =
                                         pickerSlotIndex !== null &&
                                         slotAssignments.get(pickerSlotIndex) === entry.id;

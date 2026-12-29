@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useSyncExternalStore, useCallback, useEffect, useRef } from 'react';
+import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -38,6 +38,7 @@ import {
     Plus,
     RectangleVertical,
     Settings2,
+    Share2,
     Trash2
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
@@ -68,6 +69,7 @@ import {
 } from '@/src/shared-types/wishlist';
 import { useBinderStore } from '@/src/lib/store/binderStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
+import { useProfileStore } from '@/src/lib/store/profileStore';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
@@ -80,21 +82,9 @@ import {
 } from './BinderPickerPanel';
 import { BinderSlotModal } from './BinderSlotModal';
 import { useBinderCardLookup } from './useBinderCardLookup';
+import { useIsDesktopLg } from '@/hooks/useMediaQuery';
+import { sharePublicLink } from '@/src/lib/shareLink';
 import { toast } from 'sonner';
-
-function useIsDesktopLg() {
-    const subscribe = useCallback((cb: () => void) => {
-        if (typeof window === 'undefined' || !window.matchMedia) return () => {};
-        const mq = window.matchMedia('(min-width: 1024px)');
-        mq.addEventListener('change', cb);
-        return () => mq.removeEventListener('change', cb);
-    }, []);
-    const getSnapshot = useCallback(() => {
-        if (typeof window === 'undefined' || !window.matchMedia) return true;
-        return window.matchMedia('(min-width: 1024px)').matches;
-    }, []);
-    return useSyncExternalStore(subscribe, getSnapshot, () => true);
-}
 
 type PocketDragData = {
     type: 'binder-entry';
@@ -104,7 +94,7 @@ type PocketDragData = {
 
 type ActiveDragState =
     | { kind: 'slot'; slot: ResolvedBinderSlot }
-    | { kind: 'picker'; cardName: string; imageKey: string; isChase: boolean };
+    | { kind: 'picker'; cardName: string; imageKey: string | null; isChase: boolean };
 
 function BinderRemoveDropOverlay({
     id,
@@ -474,6 +464,8 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
     const setLastOpenedBinderId = useBinderStore((s) => s.setLastOpenedBinderId);
 
     const collectionEntries = useCollectionStore((s) => s.entries);
+    const ownerUsername = useProfileStore((s) => s.profile?.username ?? null);
+    const isProfilePublic = useProfileStore((s) => s.profile?.isProfilePublic ?? true);
     const cardLookup = useBinderCardLookup();
     const formatPrice = useFormatPrice();
 
@@ -979,6 +971,41 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
 
     const createdLabel = formatBinderDate(binder.createdAt);
 
+    const publicBinderPath =
+        isPublic && ownerUsername
+            ? `/u/${encodeURIComponent(ownerUsername)}/${encodeURIComponent(binder.slug)}`
+            : null;
+
+    const handleSharePublicBinder = async () => {
+        if (!publicBinderPath) return;
+        await sharePublicLink({
+            path: publicBinderPath,
+            ogWarmPath: isProfilePublic
+                ? `/api/og/binder/${encodeURIComponent(binder.id)}`
+                : null,
+            successMessage: 'Public binder link copied',
+            action: {
+                label: 'View',
+                onClick: () => router.push(publicBinderPath)
+            }
+        });
+    };
+
+    const shareButton = publicBinderPath ? (
+        <EditorTooltip suppressed={hasModalOpen} label='Share public binder'>
+            <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                onClick={() => void handleSharePublicBinder()}
+                className='h-8 shrink-0 gap-1.5 text-xs'
+            >
+                <Share2 className='h-3.5 w-3.5' aria-hidden='true' />
+                <span>Share</span>
+            </Button>
+        </EditorTooltip>
+    ) : null;
+
     const settingsButton = (
         <EditorTooltip suppressed={hasModalOpen} label='Binder settings'>
             <Button
@@ -1146,18 +1173,38 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                             </div>
 
                             {isDesktop && metadataStrip}
+                            {isDesktop && binder.description && (
+                                <p className='mt-0.5 line-clamp-2 max-w-3xl text-xs leading-relaxed text-muted-foreground'>
+                                    {binder.description}
+                                </p>
+                            )}
                         </div>
 
-                        {!isDesktop && <div className='ml-auto shrink-0'>{settingsButton}</div>}
+                        {!isDesktop && (
+                            <div className='ml-auto flex shrink-0 items-center gap-1.5'>
+                                {shareButton}
+                                {settingsButton}
+                            </div>
+                        )}
                     </div>
 
-                    {/* Row 2 (mobile): Full-width metadata strip */}
-                    {!isDesktop && metadataStrip}
+                    {/* Row 2 (mobile): Full-width metadata strip & optional description */}
+                    {!isDesktop && (
+                        <div className='space-y-1'>
+                            {metadataStrip}
+                            {binder.description && (
+                                <p className='line-clamp-2 text-xs leading-relaxed text-muted-foreground'>
+                                    {binder.description}
+                                </p>
+                            )}
+                        </div>
+                    )}
 
                     {/* Row 3 (mobile): Balanced View Mode | Add cards; Desktop: Right Toolbar Controls */}
                     {isDesktop ? (
                         <div className='flex flex-wrap items-center gap-2'>
                             {viewModeToggle}
+                            {shareButton}
                             {settingsButton}
                             {addCardsButton}
                         </div>
@@ -1531,7 +1578,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                                             src={slot.imageKey}
                                                             alt={slot.cardName}
                                                             fill
-                                                            sizes='40px'
+                                                            sizes='192px'
                                                             className={`object-cover ${
                                                                 slot.isChase
                                                                     ? 'opacity-65 grayscale-[55%]'
@@ -1623,7 +1670,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
             <DragOverlay dropAnimation={null}>
                 {activeDrag?.kind === 'slot' && (
                     <div className='w-28'>
-                        <BinderCard slot={activeDrag.slot} isDraggingOverlay sizes='140px' />
+                        <BinderCard slot={activeDrag.slot} isDraggingOverlay />
                     </div>
                 )}
                 {activeDrag?.kind === 'picker' && (
@@ -1633,7 +1680,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                             src={activeDrag.imageKey}
                             alt={activeDrag.cardName}
                             fill
-                            sizes='120px'
+                            sizes='192px'
                             className={`object-cover ${
                                 activeDrag.isChase ? 'opacity-65 grayscale-[55%]' : ''
                             }`}

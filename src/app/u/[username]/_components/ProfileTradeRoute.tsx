@@ -25,7 +25,11 @@ export function ProfileTradeRoute() {
     return (
         <div className='space-y-4'>
             {isOwnerPrivate && <OwnerPrivateSectionBanner sectionLabel='For Trade / Sale list' />}
-            <PublicTradeListTab items={profile.tradeItems} />
+            <PublicTradeListTab
+                items={profile.tradeItems}
+                ownerDisplayUsername={profile.displayUsername}
+                isOwner={profile.isOwner}
+            />
         </div>
     );
 }

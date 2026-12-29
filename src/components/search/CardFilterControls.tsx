@@ -25,17 +25,7 @@ import {
 } from '@/src/components/ui/drawer';
 import { SortableKey } from '@/src/services/pokemonCardValidator';
 import { CardFilterControlsSkeleton } from './CardFilterControlsSkeleton';
-
-function useMediaQuery(query: string) {
-    const subscribe = React.useCallback((callback: () => void) => {
-        const result = matchMedia(query);
-        result.addEventListener('change', callback);
-        return () => result.removeEventListener('change', callback);
-    }, [query]);
-    const getSnapshot = React.useCallback(() => matchMedia(query).matches, [query]);
-    const getServerSnapshot = React.useCallback(() => undefined, []);
-    return React.useSyncExternalStore<boolean | undefined>(subscribe, getSnapshot, getServerSnapshot);
-}
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 
 type SortOption = {
     label: string;
@@ -55,7 +45,7 @@ export function CardFilterControls({
 }: CardFilterControlsProps) {
     const { filters, setFilters } = useSearchStore();
     const [open, setOpen] = React.useState(false);
-    const isDesktop = useMediaQuery('(min-width: 768px)');
+    const isDesktop = useMediaQuery('(min-width: 768px)', undefined);
 
     const handleFilterChange = (key: keyof FilterState, value: string) => {
         const finalValue = value === 'all' ? undefined : value;

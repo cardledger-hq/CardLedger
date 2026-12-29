@@ -29,7 +29,7 @@ export function useBinderCardLookup(): BinderCatalogCardLookup {
                     setName: setInfo?.name ?? 'Unknown Set',
                     number: local.num,
                     printedTotal: setInfo?.printedTotal ?? 0,
-                    imageKey: local.img ?? `cards/${local.id}`
+                    imageKey: local.img ?? null
                 };
             },
             getPrices: (id: string) => prices[id]

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { BookOpen, Plus } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
@@ -9,6 +9,9 @@ import { useAuthSession } from '@/src/providers/SessionProvider';
 import { FrontendBinder, useBinderStore } from '@/src/lib/store/binderStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useCardStore } from '@/src/lib/store/cardStore';
+import { useProfileStore } from '@/src/lib/store/profileStore';
+import { BinderVisibility } from '@/prisma/generated/enums';
+import { sharePublicLink } from '@/src/lib/shareLink';
 import { computeBinderSummary, resolveBinderSlots } from '@/src/shared-types/binderView';
 import { BinderHubCard } from '@/src/components/binders/BinderHubCard';
 import { BinderFormModal } from '@/src/components/binders/BinderFormModal';
@@ -40,11 +43,30 @@ export function BindersHubView() {
     const initializeBinders = useBinderStore((s) => s.initialize);
 
     const collectionEntries = useCollectionStore((s) => s.entries);
+    const ownerUsername = useProfileStore((s) => s.profile?.username ?? null);
+    const isProfilePublic = useProfileStore((s) => s.profile?.isProfilePublic ?? true);
     const cardMapSize = useCardStore((s) => s.cardMap.size);
     const cardLookup = useBinderCardLookup();
 
+    const handleShareBinder = async (binder: FrontendBinder) => {
+        if (!ownerUsername || binder.visibility !== BinderVisibility.PUBLIC) return;
+        const publicBinderPath = `/u/${encodeURIComponent(ownerUsername)}/${encodeURIComponent(binder.slug)}`;
+        await sharePublicLink({
+            path: publicBinderPath,
+            ogWarmPath: isProfilePublic
+                ? `/api/og/binder/${encodeURIComponent(binder.id)}`
+                : null,
+            successMessage: 'Public binder link copied',
+            action: {
+                label: 'View',
+                onClick: () => router.push(publicBinderPath)
+            }
+        });
+    };
+
     const [createOpen, setCreateOpen] = useState(false);
     const [editingBinder, setEditingBinder] = useState<FrontendBinder | null>(null);
+    const [isOpeningBinder, startNavigation] = useTransition();
 
     useEffect(() => {
         if (!isAuthPending && !session) {
@@ -83,6 +105,15 @@ export function BindersHubView() {
     const isLoading =
         (status === 'loading' && binders.length === 0) ||
         (binders.length > 0 && cardMapSize === 0);
+
+    if (isOpeningBinder) {
+        return (
+            <div className='animate-pulse space-y-4'>
+                <Skeleton className='h-16 w-full rounded-xl' />
+                <Skeleton className='h-[520px] w-full rounded-xl' />
+            </div>
+        );
+    }
 
     if (isLoading) {
         return <BindersHubSkeleton />;
@@ -137,6 +168,7 @@ export function BindersHubView() {
                             summary={summary}
                             coverImageKey={coverImageKey}
                             onEdit={(b) => setEditingBinder(b)}
+                            onShare={ownerUsername ? (b) => void handleShareBinder(b) : undefined}
                         />
                     ))}
                 </div>
@@ -146,7 +178,9 @@ export function BindersHubView() {
                 isOpen={createOpen}
                 onClose={() => setCreateOpen(false)}
                 onCreated={(created) => {
-                    router.push(`/dashboard/binders/${encodeURIComponent(created.id)}`);
+                    startNavigation(() => {
+                        router.push(`/dashboard/binders/${encodeURIComponent(created.id)}`);
+                    });
                 }}
             />
 

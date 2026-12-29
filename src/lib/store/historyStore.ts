@@ -1,6 +1,7 @@
 import { create } from 'zustand';
-import { persist, PersistStorage, StorageValue } from 'zustand/middleware';
-import { get, set, del, setMany } from 'idb-keyval';
+import { persist } from 'zustand/middleware';
+import { get, setMany } from 'idb-keyval';
+import { createIndexedDbStorage } from './storeUtils';
 import { HistoryIndex, HistoryPointerFile } from '@/src/shared-types/price-api';
 
 /**
@@ -59,18 +60,7 @@ type HistoryStoreState = PersistedState & {
     getLatestPrices: (cardId: string) => Promise<PriceHistoryDataPoint[] | null>;
 };
 
-const indexedDbStorage: PersistStorage<PersistedState> = {
-    getItem: async (name: string): Promise<{ state: PersistedState; version: number } | null> => {
-        const item = (await get(name)) || null;
-        return item;
-    },
-    setItem: async (name: string, value: StorageValue<PersistedState>): Promise<void> => {
-        await set(name, value);
-    },
-    removeItem: async (name: string) => {
-        await del(name);
-    }
-};
+const indexedDbStorage = createIndexedDbStorage<PersistedState>();
 
 // IDB key prefix for per-card history entries
 const CARD_KEY_PREFIX = 'hist-card-';

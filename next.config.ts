@@ -4,6 +4,12 @@ import { cardRedirects, setRedirects } from './src/lib/cardRedirects';
 const nextConfig: NextConfig = {
     cacheComponents: true,
     partialPrefetching: false,
+    outputFileTracingIncludes: {
+        '/api/og/[kind]/[id]': [
+            './src/lib/og/fonts/*.ttf',
+            './public/images/card-placeholder.avif'
+        ]
+    },
     cacheLife: {
         // Catalog pages (cards/sets) are essentially immutable on the server.
         // Visible prices already stream client-side from R2/IndexedDB; only

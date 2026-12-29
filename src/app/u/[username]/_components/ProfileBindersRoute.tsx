@@ -36,6 +36,7 @@ export function ProfileBindersRoute() {
                             key={binder.id}
                             binder={binder}
                             isOwner={profile.isOwner}
+                            username={profile.username}
                         />
                     ))}
                 </div>

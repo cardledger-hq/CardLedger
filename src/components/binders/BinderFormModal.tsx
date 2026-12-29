@@ -44,6 +44,7 @@ import { ClaimUsernameModal } from '@/src/components/profile/ClaimUsernameModal'
 import { ChevronDown, Loader2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { BinderResizeModal } from './BinderResizeModal';
+import { BinderVisibilityToggle } from './BinderVisibilityToggle';
 
 export interface BinderFormModalProps {
     isOpen: boolean;
@@ -153,8 +154,12 @@ function BinderFormModalContent({
             ? (editingBinder.color as BinderColor)
             : 'slate'
     );
+    const defaultNewVisibility =
+        userProfile !== null && userProfile.username === null
+            ? BinderVisibility.PRIVATE
+            : BinderVisibility.PUBLIC;
     const [visibility, setVisibility] = useState<BinderVisibility>(
-        editingBinder?.visibility ?? BinderVisibility.PRIVATE
+        editingBinder?.visibility ?? defaultNewVisibility
     );
     const [hidePrices, setHidePrices] = useState(Boolean(editingBinder?.hidePrices));
     const [coverCardId, setCoverCardId] = useState<string | null>(
@@ -426,53 +431,15 @@ function BinderFormModalContent({
 
                         {/* Visibility & Hide Prices */}
                         <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
-                            <div
-                                role='group'
-                                aria-labelledby='binder-visibility-group-label'
-                                className='space-y-1.5'
-                            >
-                                <span
-                                    id='binder-visibility-group-label'
-                                    className='block text-sm font-medium leading-none'
-                                >
-                                    Visibility
-                                </span>
-                                <div className='grid grid-cols-2 rounded-md border border-border bg-muted/40 p-0.5'>
-                                    <button
-                                        type='button'
-                                        aria-pressed={visibility === BinderVisibility.PRIVATE}
-                                        onClick={() => setVisibility(BinderVisibility.PRIVATE)}
-                                        className={`rounded-sm px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                                            visibility === BinderVisibility.PRIVATE
-                                                ? 'bg-card text-foreground shadow-sm'
-                                                : 'text-muted-foreground hover:text-foreground'
-                                        }`}
-                                    >
-                                        Private
-                                    </button>
-                                    <button
-                                        type='button'
-                                        aria-pressed={visibility === BinderVisibility.PUBLIC}
-                                        onClick={() => {
-                                            if (
-                                                userProfile !== null &&
-                                                userProfile.username === null
-                                            ) {
-                                                setClaimUsernameOpen(true);
-                                                return;
-                                            }
-                                            setVisibility(BinderVisibility.PUBLIC);
-                                        }}
-                                        className={`rounded-sm px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                                            visibility === BinderVisibility.PUBLIC
-                                                ? 'bg-card text-foreground shadow-sm'
-                                                : 'text-muted-foreground hover:text-foreground'
-                                        }`}
-                                    >
-                                        Public
-                                    </button>
-                                </div>
-                            </div>
+                            <BinderVisibilityToggle
+                                labelId='binder-visibility-group-label'
+                                value={visibility}
+                                onChange={setVisibility}
+                                requiresUsernameForPublic={
+                                    userProfile !== null && userProfile.username === null
+                                }
+                                onRequireUsername={() => setClaimUsernameOpen(true)}
+                            />
 
                             <div className='flex items-end'>
                                 <label className='flex h-9 w-full cursor-pointer items-center gap-2 rounded-md border border-border bg-muted/20 px-3 text-xs'>
@@ -482,7 +449,7 @@ function BinderFormModalContent({
                                         onChange={(e) => setHidePrices(e.target.checked)}
                                         className='h-3.5 w-3.5 accent-primary'
                                     />
-                                    <span>Hide prices on cover</span>
+                                    <span>Hide market values</span>
                                 </label>
                             </div>
                         </div>
@@ -556,7 +523,7 @@ function BinderFormModalContent({
                                     Cancel
                                 </Button>
                                 <Button type='submit' disabled={isSubmitting}>
-                                    {isSubmitting && (
+                                    {isEdit && isSubmitting && (
                                         <Loader2
                                             className='mr-2 h-4 w-4 animate-spin'
                                             aria-hidden='true'

@@ -89,6 +89,27 @@ export const BINDER_COLOR_STYLES: Record<BinderColor, BinderColorStyle> = {
     }
 };
 
+export const BINDER_COLOR_HEX: Record<BinderColor, string> = {
+    slate: '#71717a',
+    fire: '#f97316',
+    water: '#0ea5e9',
+    grass: '#10b981',
+    lightning: '#fbbf24',
+    psychic: '#a855f7',
+    fighting: '#b45309',
+    darkness: '#27272a',
+    metal: '#94a3b8',
+    dragon: '#6366f1',
+    gold: '#eab308'
+};
+
+export function resolveBinderColorHex(color: string | null | undefined): string {
+    if (color && color in BINDER_COLOR_HEX) {
+        return BINDER_COLOR_HEX[color as BinderColor];
+    }
+    return BINDER_COLOR_HEX.slate;
+}
+
 export function resolveBinderColorStyle(color: string | null | undefined): BinderColorStyle {
     if (color && color in BINDER_COLOR_STYLES) {
         return BINDER_COLOR_STYLES[color as BinderColor];
@@ -103,7 +124,7 @@ export interface BinderCatalogCardMeta {
     setName: string;
     number: string;
     printedTotal: number;
-    imageKey: string;
+    imageKey: string | null;
 }
 
 export interface BinderCatalogCardLookup {
@@ -151,7 +172,7 @@ export interface ResolvedBinderSlot {
     setName: string;
     cardNumber: string;
     printedTotal: number;
-    imageKey: string;
+    imageKey: string | null;
     variant: CardVariant | null;
     condition: CardCondition | null;
     gradingCompany: GradingCompany | null;
@@ -215,7 +236,7 @@ export function resolveBinderSlots(
                 setName: meta?.setName ?? 'Unknown Set',
                 cardNumber: meta?.number ?? '',
                 printedTotal: meta?.printedTotal ?? 0,
-                imageKey: meta?.imageKey ?? `cards/${owned.cardId}`,
+                imageKey: meta?.imageKey ?? null,
                 variant,
                 condition,
                 gradingCompany: owned.gradingCompany ?? null,
@@ -245,7 +266,7 @@ export function resolveBinderSlots(
                 setName: meta?.setName ?? 'Unknown Set',
                 cardNumber: meta?.number ?? '',
                 printedTotal: meta?.printedTotal ?? 0,
-                imageKey: meta?.imageKey ?? `cards/${entry.cardId}`,
+                imageKey: meta?.imageKey ?? null,
                 variant: entry.desiredVariant,
                 condition: entry.desiredCondition,
                 gradingCompany: entry.desiredGradingCompany,

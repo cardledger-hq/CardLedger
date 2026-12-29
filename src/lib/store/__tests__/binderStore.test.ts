@@ -1,11 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BinderVisibility } from '@/prisma/generated/enums';
 
+const mockCreateBinderMutate = vi.fn();
 const mockUpdateBinderMutate = vi.fn();
 const mockResizeBinderMutate = vi.fn();
+const mockAddEntryMutate = vi.fn();
 const mockUpdateEntryMutate = vi.fn();
 const mockRemoveEntryMutate = vi.fn();
 const mockDeleteBinderMutate = vi.fn();
+const mockGetBindersQuery = vi.fn();
 const mockPullChangesQuery = vi.fn();
 
 vi.mock('idb-keyval', () => ({
@@ -25,8 +28,11 @@ vi.mock('sonner', () => ({
 vi.mock('@/src/utils/trpc', () => ({
     trpcClient: {
         binder: {
+            getBinders: { query: (...args: unknown[]) => mockGetBindersQuery(...args) },
+            createBinder: { mutate: (...args: unknown[]) => mockCreateBinderMutate(...args) },
             updateBinder: { mutate: (...args: unknown[]) => mockUpdateBinderMutate(...args) },
             resizeBinder: { mutate: (...args: unknown[]) => mockResizeBinderMutate(...args) },
+            addEntry: { mutate: (...args: unknown[]) => mockAddEntryMutate(...args) },
             updateEntry: { mutate: (...args: unknown[]) => mockUpdateEntryMutate(...args) },
             removeEntry: { mutate: (...args: unknown[]) => mockRemoveEntryMutate(...args) },
             deleteBinder: { mutate: (...args: unknown[]) => mockDeleteBinderMutate(...args) },
@@ -247,5 +253,163 @@ describe('binderStore LWW timestamps & pullChanges race safety', () => {
 
         expect(useBinderStore.getState().userId).toBeNull();
         expect(useBinderStore.getState().binders).toEqual([]);
+    });
+
+    it('createBinder returns immediately with PUBLIC default, reconciles server slug, and sequences fast follow-up addEntry', async () => {
+        useBinderStore.setState({
+            userId: 'user_1',
+            binders: [],
+            entries: [],
+            lastSynced: Date.now(),
+            status: 'ready_from_network'
+        });
+
+        const callOrder: string[] = [];
+        let resolveCreate!: (value: unknown) => void;
+        mockCreateBinderMutate.mockImplementation(
+            () =>
+                new Promise((resolve) => {
+                    callOrder.push('createBinder:start');
+                    resolveCreate = resolve;
+                })
+        );
+        mockAddEntryMutate.mockImplementation(async (payload: Record<string, unknown>) => {
+            callOrder.push('addEntry:sent');
+            return {
+                entry: {
+                    id: payload.id,
+                    binderId: payload.binderId,
+                    slotIndex: payload.slotIndex,
+                    collectionEntryId: null,
+                    cardId: payload.cardId,
+                    desiredVariant: null,
+                    desiredCondition: null,
+                    desiredGradingCompany: null,
+                    desiredGrade: null,
+                    note: null,
+                    createdAt: new Date(),
+                    updatedAt: new Date(),
+                    deletedAt: null
+                },
+                needsPull: false
+            };
+        });
+
+        // 1. createBinder returns immediately while server mutation is still pending
+        const created = await useBinderStore.getState().createBinder({ name: 'Trade Binder' });
+        expect(created).not.toBeNull();
+        expect(created?.visibility).toBe(BinderVisibility.PUBLIC);
+        expect(created?.slug).toBe('trade-binder');
+        expect(useBinderStore.getState().binders).toHaveLength(1);
+
+        // 2. Navigating immediately into the editor calls initialize(); it must NOT wipe the in-flight binder
+        await useBinderStore.getState().initialize('user_1');
+        expect(mockGetBindersQuery).not.toHaveBeenCalled();
+        expect(useBinderStore.getState().binders).toHaveLength(1);
+
+        // 3. Adding a card immediately updates local state optimistically, but waits on createBinder before network
+        const addPromise = useBinderStore.getState().addEntry({
+            binderId: created!.id,
+            cardId: 'sv3-223',
+            slotIndex: 0
+        });
+        expect(useBinderStore.getState().entries).toHaveLength(1);
+        expect(mockAddEntryMutate).not.toHaveBeenCalled();
+
+        // 4. Server commits binder with deduplicated slug (e.g., cross-device collision -> trade-binder-2)
+        callOrder.push('createBinder:resolve');
+        resolveCreate({
+            ...created,
+            slug: 'trade-binder-2',
+            createdAt: created!.createdAt,
+            updatedAt: created!.updatedAt
+        });
+
+        await addPromise;
+
+        expect(callOrder).toEqual(['createBinder:start', 'createBinder:resolve', 'addEntry:sent']);
+        expect(useBinderStore.getState().binders[0]?.slug).toBe('trade-binder-2');
+    });
+
+    it('queues CREATE_BINDER before waiting ADD_ENTRY on network failure and reconciles deduplicated slug on processQueue', async () => {
+        useBinderStore.setState({
+            userId: 'user_1',
+            binders: [],
+            entries: [],
+            lastSynced: Date.now(),
+            status: 'ready_from_network'
+        });
+
+        let rejectCreate!: (err: unknown) => void;
+        mockCreateBinderMutate.mockImplementationOnce(
+            () =>
+                new Promise((_, reject) => {
+                    rejectCreate = reject;
+                })
+        );
+
+        const created = await useBinderStore.getState().createBinder({ name: 'Trade Binder' });
+        const addPromise = useBinderStore.getState().addEntry({
+            binderId: created!.id,
+            cardId: 'sv3-223',
+            slotIndex: 0
+        });
+
+        rejectCreate(new TypeError('Failed to fetch'));
+        await addPromise;
+
+        expect(mockAddEntryMutate).not.toHaveBeenCalled();
+        expect(useBinderStore.getState().offline_mutations.map((m) => m.type)).toEqual([
+            'CREATE_BINDER',
+            'ADD_ENTRY'
+        ]);
+
+        // Reconnect and flush outbox: server deduplicates slug -> local binder updates immediately
+        mockCreateBinderMutate.mockResolvedValueOnce({
+            ...created,
+            slug: 'trade-binder-2'
+        });
+        mockAddEntryMutate.mockResolvedValueOnce({
+            entry: makeEntry({ binderId: created!.id }),
+            needsPull: false
+        });
+
+        await useBinderStore.getState().processQueue();
+
+        expect(useBinderStore.getState().offline_mutations).toHaveLength(0);
+        expect(useBinderStore.getState().binders[0]?.slug).toBe('trade-binder-2');
+    });
+
+    it('rolls back optimistic binder and aborts waiting addEntry when server rejects createBinder with 4xx', async () => {
+        useBinderStore.setState({
+            userId: 'user_1',
+            binders: [],
+            entries: [],
+            lastSynced: Date.now(),
+            status: 'ready_from_network'
+        });
+
+        let rejectCreate!: (err: unknown) => void;
+        mockCreateBinderMutate.mockImplementationOnce(
+            () =>
+                new Promise((_, reject) => {
+                    rejectCreate = reject;
+                })
+        );
+
+        const created = await useBinderStore.getState().createBinder({ name: 'Bad Binder' });
+        const addPromise = useBinderStore.getState().addEntry({
+            binderId: created!.id,
+            cardId: 'sv3-223',
+            slotIndex: 0
+        });
+
+        rejectCreate({ name: 'TRPCClientError', message: 'Invalid layout', data: { httpStatus: 400 } });
+        const addResult = await addPromise;
+
+        expect(addResult).toBeNull();
+        expect(mockAddEntryMutate).not.toHaveBeenCalled();
+        expect(useBinderStore.getState().binders).toEqual([]);
+        expect(useBinderStore.getState().entries).toEqual([]);
     });
 });

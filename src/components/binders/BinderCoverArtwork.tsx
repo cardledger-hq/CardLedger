@@ -9,12 +9,14 @@ import { cn } from '@/src/lib/utils';
 export interface BinderCoverPreviewCard {
     id: string;
     cardName: string;
-    imageKey: string;
+    imageKey: string | null;
     isChase: boolean;
 }
 
 export interface BinderCoverArtworkProps {
     binderName: string;
+    /** Set when an explicit custom cover card is selected (even if its imageKey is null). */
+    hasCustomCover?: boolean;
     coverImageKey?: string | null;
     coverCrop?: CardArtCrop | null;
     previewCards: readonly BinderCoverPreviewCard[];
@@ -29,14 +31,17 @@ export interface BinderCoverArtworkProps {
  */
 export function BinderCoverArtwork({
     binderName,
+    hasCustomCover,
     coverImageKey,
     coverCrop,
     previewCards,
     coverSizes = '640px',
-    mosaicSizes = '96px',
+    mosaicSizes = '192px',
     imageClassName
 }: BinderCoverArtworkProps) {
-    if (coverImageKey) {
+    const showCustomCover = hasCustomCover ?? Boolean(coverImageKey);
+
+    if (showCustomCover) {
         return (
             <div className='relative aspect-[2.5/3.5] w-full overflow-hidden rounded-md border border-border/60 bg-muted shadow-sm'>
                 <CroppedCardArt

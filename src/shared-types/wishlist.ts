@@ -302,7 +302,7 @@ export interface WishlistDisplayRow {
     setName: string;
     cardNumber: string;
     printedTotal: number;
-    imageKey: string;
+    imageKey: string | null;
     desiredVariant: CardVariant | null;
     desiredCondition: CardCondition | null;
     desiredGradingCompany: GradingCompany | null;

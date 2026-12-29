@@ -11,6 +11,13 @@ import {
     WishlistIntent
 } from '@/prisma/generated/enums';
 import { BinderSpreadEditor } from '../BinderSpreadEditor';
+import { useProfileStore } from '@/src/lib/store/profileStore';
+
+vi.mock('idb-keyval', () => ({
+    get: vi.fn().mockResolvedValue(null),
+    set: vi.fn().mockResolvedValue(undefined),
+    del: vi.fn().mockResolvedValue(undefined)
+}));
 
 const mockAddEntry = vi.fn();
 const mockMoveEntry = vi.fn();
@@ -887,5 +894,76 @@ describe('BinderSpreadEditor (BDD)', () => {
         // Clear set filter restores all 78 catalog cards
         fireEvent.click(screen.getByRole('button', { name: /Clear set filter/i }));
         expect(screen.getByText('78 cards')).toBeTruthy();
+    });
+
+    it('renders a labeled Share button for public binders with a @username and hides it for private binders', async () => {
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: { writeText }
+        });
+        const fetchSpy = vi
+            .spyOn(globalThis, 'fetch')
+            .mockResolvedValue(new Response(null, { status: 200 }));
+
+        useProfileStore.setState({
+            profile: {
+                id: 'user_1',
+                name: 'Misty',
+                image: null,
+                username: 'misty',
+                displayUsername: 'Misty',
+                usernameUpdatedAt: null,
+                bio: null,
+                socialHandles: {},
+                isProfilePublic: true,
+                wishlistVisibility: 'INHERIT_PROFILE' as never,
+                tradeListVisibility: 'INHERIT_PROFILE' as never,
+                portfolioVisibility: 'INHERIT_PROFILE' as never,
+                showPortfolioCostBasis: false,
+                avatarCardId: null,
+                avatarCrop: null,
+                showcaseBinderId: null,
+                updatedAt: new Date(),
+                createdAt: new Date()
+            }
+        });
+
+        try {
+            const { rerender } = render(
+                <TooltipProvider>
+                    <BinderSpreadEditor binderId='b_1' />
+                </TooltipProvider>
+            );
+
+            const shareBtn = screen.getByRole('button', { name: /^Share$/i });
+            expect(shareBtn.textContent?.trim()).toBe('Share');
+
+            fireEvent.click(shareBtn);
+            await waitFor(() => {
+                expect(writeText).toHaveBeenCalledWith(
+                    expect.stringContaining('/u/misty/trade-spread')
+                );
+            });
+
+            // Switching binder to PRIVATE hides the Share button, and description renders in editor header
+            mockBinders = [
+                {
+                    ...makeBaseBinder(),
+                    description: 'Vintage holos & SIR trades',
+                    visibility: BinderVisibility.PRIVATE
+                }
+            ];
+            rerender(
+                <TooltipProvider>
+                    <BinderSpreadEditor binderId='b_1' />
+                </TooltipProvider>
+            );
+            expect(screen.queryByRole('button', { name: /^Share$/i })).toBeNull();
+            expect(screen.getByText('Vintage holos & SIR trades')).toBeTruthy();
+        } finally {
+            useProfileStore.setState({ profile: null });
+            fetchSpy.mockRestore();
+        }
     });
 });

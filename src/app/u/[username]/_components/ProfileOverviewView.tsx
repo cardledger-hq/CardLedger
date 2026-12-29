@@ -269,6 +269,7 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                             key={binder.id}
                                             binder={binder}
                                             isOwner={data.isOwner}
+                                            username={data.username}
                                         />
                                     ))}
                                 </div>
@@ -338,6 +339,7 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                 <PublicBinderPreviewCard
                                     binder={data.showcase.featuredBinder}
                                     isOwner={data.isOwner}
+                                    username={data.username}
                                     layout='horizontal'
                                 />
                             </div>

@@ -68,10 +68,9 @@ export default async function SingleCardPage({ params }: { params: Promise<{ car
     const card = await getCachedCardData(cardId);
     if (!card) notFound();
 
-    // Image key is derived server-side from cached card data — the old
-    // ?preview param created duplicate parameterized URLs and is gone.
-    // Falls back to the standard key pattern for cards without an image.
-    const imagePath = card.img ?? `cards/${cardId}`;
+    // Image key is derived server-side from cached card data — null renders the
+    // card-back placeholder immediately without firing a guaranteed 404 to R2.
+    const imagePath = card.img;
 
     // JSON-LD (schema.org): BreadcrumbList + Product/Offer
     // Uses the 1-to-1 MarketStats headline price cached on `card.price`

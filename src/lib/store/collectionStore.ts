@@ -1,6 +1,6 @@
 import { create } from 'zustand/react';
-import { persist, PersistStorage, StorageValue } from 'zustand/middleware';
-import { get, set, del } from 'idb-keyval';
+import { persist } from 'zustand/middleware';
+import { createIndexedDbStorage, isClientNetworkError } from './storeUtils';
 import { CollectionEntry } from '@/prisma/generated/browser';
 import { CardCondition, CardVariant, GradingCompany, TradeStatus } from '@/prisma/generated/enums';
 import { trpcClient } from '@/src/utils/trpc';
@@ -78,27 +78,6 @@ function normalizeEntry(raw: Partial<FrontendCollectionEntry> & { id: string; ca
     };
 }
 
-function isClientNetworkError(error: any): boolean {
-    const code = error?.data?.code;
-    if (
-        code === 'BAD_REQUEST' ||
-        code === 'NOT_FOUND' ||
-        code === 'UNAUTHORIZED' ||
-        code === 'FORBIDDEN' ||
-        code === 'CONFLICT'
-    ) {
-        return false;
-    }
-    return (
-        code === 'FETCH_ERROR' ||
-        code === 'CLIENT_OFFLINE' ||
-        error?.message?.toLowerCase().includes('fetch') ||
-        error?.message?.toLowerCase().includes('network') ||
-        (error?.name === 'TRPCClientError' && !error?.data?.httpStatus) ||
-        !navigator.onLine
-    );
-}
-
 export type CollectionStoreState = PersistedState & {
     status: 'idle' | 'loading' | 'ready_from_cache' | 'ready_from_network' | 'error';
     initialize: (userId: string) => Promise<void>;
@@ -111,18 +90,7 @@ export type CollectionStoreState = PersistedState & {
     pullChanges: () => Promise<void>;
 };
 
-const indexedDbStorage: PersistStorage<PersistedState> = {
-    getItem: async (name: string) => {
-        const item = (await get(name)) || null;
-        return item;
-    },
-    setItem: async (name: string, value: StorageValue<PersistedState>) => {
-        await set(name, value);
-    },
-    removeItem: async (name: string) => {
-        await del(name);
-    }
-};
+const indexedDbStorage = createIndexedDbStorage<PersistedState>();
 
 // Offline mutation queue types
 // Queue up the collection changes to be pushed to the server when online

@@ -1,18 +1,31 @@
 'use client';
 
 import Link from 'next/link';
-import { Globe, Lock } from 'lucide-react';
-import type { PublicProfileBinderCard } from '@/src/services/profileService';
+import type {
+    PublicProfileAvatar,
+    PublicProfileBinderCard
+} from '@/src/services/profileService';
 import {
     formatBinderDate,
     resolveBinderColorStyle
 } from '@/src/shared-types/binderView';
 import { BinderCoverArtwork } from '@/src/components/binders/BinderCoverArtwork';
+import { BinderMetadataBadges } from '@/src/components/binders/BinderMetadataBadges';
+import { UserAvatar } from '@/src/components/profile/UserAvatar';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 
 export interface PublicBinderPreviewCardProps {
     binder: PublicProfileBinderCard;
     isOwner: boolean;
+    /** Lowercase profile username for linking directly to `/u/[username]/[binderSlug]`. */
+    username?: string;
+    /** Optional creator attribution shown alongside creation date on shared hub cards. */
+    owner?: {
+        username: string;
+        displayUsername: string;
+        name?: string | null;
+        avatar?: PublicProfileAvatar;
+    };
     featured?: boolean;
     layout?: 'vertical' | 'horizontal';
 }
@@ -20,6 +33,8 @@ export interface PublicBinderPreviewCardProps {
 export function PublicBinderPreviewCard({
     binder,
     isOwner,
+    username,
+    owner,
     featured = false,
     layout = 'vertical'
 }: PublicBinderPreviewCardProps) {
@@ -27,6 +42,38 @@ export function PublicBinderPreviewCard({
     const colorStyle = resolveBinderColorStyle(binder.color);
     const createdLabel = formatBinderDate(binder.createdAt);
     const isHorizontal = layout === 'horizontal';
+
+    const targetUsername = username ?? owner?.username;
+    const href = targetUsername
+        ? `/u/${encodeURIComponent(targetUsername)}/${encodeURIComponent(binder.slug)}`
+        : isOwner
+          ? `/dashboard/binders/${encodeURIComponent(binder.id)}`
+          : null;
+
+    const attributionLine =
+        owner || createdLabel ? (
+            <div className='mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] tabular-nums text-muted-foreground'>
+                {owner && (
+                    <span className='inline-flex items-center gap-1 font-medium text-foreground/85'>
+                        {owner.avatar && (
+                            <UserAvatar
+                                name={owner.name}
+                                username={owner.displayUsername}
+                                image={owner.avatar.oauthImage}
+                                avatarCardId={owner.avatar.avatarCardId}
+                                avatarImageKey={owner.avatar.avatarImageKey}
+                                avatarCrop={owner.avatar.avatarCrop}
+                                sizeClass='h-3.5 w-3.5'
+                                sizes='28px'
+                            />
+                        )}
+                        <span>by @{owner.displayUsername}</span>
+                    </span>
+                )}
+                {owner && createdLabel && <span aria-hidden='true'>·</span>}
+                {createdLabel && <span className='truncate'>Created {createdLabel}</span>}
+            </div>
+        ) : null;
 
     const cardBody = isHorizontal ? (
         <>
@@ -41,18 +88,18 @@ export function PublicBinderPreviewCard({
                     )}
                     <BinderCoverArtwork
                         binderName={binder.name}
+                        hasCustomCover={Boolean(binder.coverCardId)}
                         coverImageKey={binder.coverImageKey}
                         coverCrop={binder.coverCrop}
                         previewCards={binder.previewCards}
                         coverSizes='240px'
-                        mosaicSizes='96px'
                     />
                 </div>
 
                 {/* Right details column */}
                 <div className='flex min-w-0 flex-1 flex-col gap-1.5 py-0.5'>
                     <div className='min-w-0'>
-                        <h3 className='truncate text-sm font-semibold leading-snug text-foreground'>
+                        <h3 className='truncate text-sm font-semibold leading-snug text-foreground group-hover:underline'>
                             {binder.name}
                         </h3>
                         {binder.description && (
@@ -60,37 +107,16 @@ export function PublicBinderPreviewCard({
                                 {binder.description}
                             </p>
                         )}
-                        {createdLabel && (
-                            <p className='mt-0.5 truncate text-[10px] tabular-nums text-muted-foreground'>
-                                Created {createdLabel}
-                            </p>
-                        )}
+                        {attributionLine}
                     </div>
 
-                    <div className='mt-auto flex flex-wrap items-center gap-1 text-[10px] font-medium'>
-                        <span className='rounded border border-border bg-muted/60 px-1.5 py-0.5 tabular-nums text-foreground'>
-                            {binder.cols}×{binder.rows}
-                        </span>
-                        <span
-                            className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 ${
-                                binder.visibility === 'PUBLIC'
-                                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                                    : 'border-border bg-muted/40 text-muted-foreground'
-                            }`}
-                        >
-                            {binder.visibility === 'PUBLIC' ? (
-                                <Globe className='h-3 w-3' aria-hidden='true' />
-                            ) : (
-                                <Lock className='h-3 w-3' aria-hidden='true' />
-                            )}
-                            {binder.visibility === 'PUBLIC' ? 'Public' : 'Private'}
-                        </span>
-                        {binder.completionPercent !== null && (
-                            <span className='rounded border border-border bg-muted/60 px-1.5 py-0.5 tabular-nums text-muted-foreground'>
-                                {binder.completionPercent}%
-                            </span>
-                        )}
-                    </div>
+                    <BinderMetadataBadges
+                        cols={binder.cols}
+                        rows={binder.rows}
+                        visibility={binder.visibility}
+                        completionPercent={binder.completionPercent}
+                        className='mt-auto flex flex-wrap items-center gap-1 text-[10px] font-medium'
+                    />
 
                     <div className='flex items-baseline justify-between gap-2 border-t border-border/60 pt-1.5 text-[11px]'>
                         <span className='min-w-0 truncate tabular-nums text-muted-foreground'>
@@ -106,12 +132,6 @@ export function PublicBinderPreviewCard({
                             </span>
                         )}
                     </div>
-
-                    {!isOwner && (
-                        <p className='text-[10px] text-muted-foreground'>
-                            Full binder view coming soon
-                        </p>
-                    )}
                 </div>
             </div>
         </>
@@ -128,6 +148,7 @@ export function PublicBinderPreviewCard({
                     )}
                     <BinderCoverArtwork
                         binderName={binder.name}
+                        hasCustomCover={Boolean(binder.coverCardId)}
                         coverImageKey={binder.coverImageKey}
                         coverCrop={binder.coverCrop}
                         previewCards={binder.previewCards}
@@ -138,7 +159,7 @@ export function PublicBinderPreviewCard({
                 {/* Metadata */}
                 <div className='flex flex-1 flex-col gap-1.5 p-2.5 sm:p-3'>
                     <div className='min-w-0'>
-                        <h3 className='truncate text-sm font-semibold leading-snug text-foreground sm:text-base'>
+                        <h3 className='truncate text-sm font-semibold leading-snug text-foreground group-hover:underline sm:text-base'>
                             {binder.name}
                         </h3>
                         {binder.description && (
@@ -146,37 +167,16 @@ export function PublicBinderPreviewCard({
                                 {binder.description}
                             </p>
                         )}
-                        {createdLabel && (
-                            <p className='mt-0.5 truncate text-[10px] tabular-nums text-muted-foreground'>
-                                Created {createdLabel}
-                            </p>
-                        )}
+                        {attributionLine}
                     </div>
 
-                    <div className='mt-auto flex flex-wrap items-center gap-1 text-[10px] font-medium sm:text-[11px]'>
-                        <span className='rounded border border-border bg-muted/60 px-1.5 py-0.5 tabular-nums text-foreground'>
-                            {binder.cols}×{binder.rows}
-                        </span>
-                        <span
-                            className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 ${
-                                binder.visibility === 'PUBLIC'
-                                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                                    : 'border-border bg-muted/40 text-muted-foreground'
-                            }`}
-                        >
-                            {binder.visibility === 'PUBLIC' ? (
-                                <Globe className='h-3 w-3' aria-hidden='true' />
-                            ) : (
-                                <Lock className='h-3 w-3' aria-hidden='true' />
-                            )}
-                            {binder.visibility === 'PUBLIC' ? 'Public' : 'Private'}
-                        </span>
-                        {binder.completionPercent !== null && (
-                            <span className='rounded border border-border bg-muted/60 px-1.5 py-0.5 tabular-nums text-muted-foreground'>
-                                {binder.completionPercent}%
-                            </span>
-                        )}
-                    </div>
+                    <BinderMetadataBadges
+                        cols={binder.cols}
+                        rows={binder.rows}
+                        visibility={binder.visibility}
+                        completionPercent={binder.completionPercent}
+                        className='mt-auto flex flex-wrap items-center gap-1 text-[10px] font-medium sm:text-[11px]'
+                    />
 
                     <div className='flex items-baseline justify-between gap-2 border-t border-border/60 pt-1.5 text-[11px] sm:pt-2 sm:text-xs'>
                         <span className='min-w-0 truncate tabular-nums text-muted-foreground'>
@@ -192,21 +192,15 @@ export function PublicBinderPreviewCard({
                             </span>
                         )}
                     </div>
-
-                    {!isOwner && (
-                        <p className='text-[10px] text-muted-foreground'>
-                            Full binder view coming soon
-                        </p>
-                    )}
                 </div>
             </div>
         </>
     );
 
-    if (isOwner) {
+    if (href) {
         return (
             <Link
-                href={`/dashboard/binders/${encodeURIComponent(binder.id)}`}
+                href={href}
                 className='group flex overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-colors hover:border-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
             >
                 {cardBody}

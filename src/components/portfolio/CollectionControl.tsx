@@ -7,6 +7,7 @@ import { CardCondition, CardVariant } from '@/prisma/generated/enums';
 import { toast } from 'sonner';
 import { useAuthSession } from '@/src/providers/SessionProvider';
 import { useRouter } from 'next/navigation';
+import { getCurrentSignInHref } from '@/src/lib/authRedirect';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useCardStore } from '@/src/lib/store/cardStore';
@@ -65,7 +66,7 @@ export function CollectionControl({
 
         if (!session) {
             toast.info('Please sign in to track your collection');
-            router.push('/sign-in');
+            router.push(getCurrentSignInHref());
             return;
         }
 

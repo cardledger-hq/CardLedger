@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ProfileSectionVisibility } from '@/prisma/generated/enums';
 import { USERNAME_CHANGE_COOLDOWN_MS } from '@/src/shared-types/profile';
 
+vi.mock('server-only', () => ({}));
+
 const mockTx = {
     showcaseCard: {
         deleteMany: vi.fn(),
@@ -44,6 +46,13 @@ const mockGetPublicProfileForViewer = vi.fn();
 vi.mock('@/src/services/profileService', () => ({
     revalidateUserProfileCache: (...args: unknown[]) => mockRevalidate(...args),
     getPublicProfileForViewer: (...args: unknown[]) => mockGetPublicProfileForViewer(...args)
+}));
+
+const mockPurgeUserOgImages = vi.fn(async () => {});
+const mockDeleteOgObjectsFromR2 = vi.fn(async () => {});
+vi.mock('@/src/services/ogImageService', () => ({
+    purgeUserOgImages: mockPurgeUserOgImages,
+    deleteOgObjectsFromR2: mockDeleteOgObjectsFromR2
 }));
 
 const authedUser = {

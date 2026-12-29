@@ -1,7 +1,5 @@
 'use client';
 
-import { useState, useMemo, useRef } from 'react';
-import { useRouter } from 'next/navigation';
 import {
     Award,
     Copy,
@@ -18,33 +16,22 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
-    DropdownMenuLabel,
     DropdownMenuSeparator,
     DropdownMenuTrigger
 } from '@/src/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
-import {
-    CardCondition,
-    CardVariant,
-    WishlistIntent
-} from '@/prisma/generated/enums';
+import { CardCondition } from '@/prisma/generated/enums';
 import { CardPrices } from '@/src/shared-types/price-api';
-import {
-    CardVariantCapabilities,
-    getAvailableCardVariants,
-    resolveVariantRawPrice,
-    shouldOpenMinusManager,
-    summarizeOwnedTradeAvailability,
-    VARIANT_DISPLAY_LABELS
-} from '@/src/shared-types/wishlist';
-import { useAuthSession } from '@/src/providers/SessionProvider';
-import { useCollectionStore } from '@/src/lib/store/collectionStore';
-import { useWishlistStore } from '@/src/lib/store/wishlistStore';
+import { CardVariantCapabilities } from '@/src/shared-types/wishlist';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
-import { CollectionManagerModal } from '@/src/components/portfolio/CollectionManagerModal';
-import { AddToCollectionModal } from '@/src/components/portfolio/AddToCollectionModal';
-import { WishlistItemModal } from '@/src/components/wishlist/WishlistItemModal';
-import { toast } from 'sonner';
+import { sharePublicLink } from '@/src/lib/shareLink';
+import {
+    AddVariantMenuItems,
+    CardCollectionModals,
+    TradeAvailabilityDot,
+    useCardCollectionActions,
+    WishlistMenuItems
+} from './CardCollectionActionsShared';
 
 export interface CardActionFooterProps {
     cardId: string;
@@ -61,130 +48,19 @@ export function CardActionFooter({
     variants,
     capabilities
 }: CardActionFooterProps) {
-    const { data: session } = useAuthSession();
-    const router = useRouter();
     const formatPrice = useFormatPrice();
-
-    const collectionEntries = useCollectionStore((s) => s.entries);
-    const addEntry = useCollectionStore((s) => s.addEntry);
-    const removeEntry = useCollectionStore((s) => s.removeEntry);
-
-    const wishlistItems = useWishlistStore((s) => s.items);
-    const addWishlistItem = useWishlistStore((s) => s.addItem);
-
-    const pendingDeletesRef = useRef<Set<string>>(new Set());
-
-    // Lazy modal states (only mounted when open to keep 21k virtualized grid at 60fps)
-    const [managerOpen, setManagerOpen] = useState(false);
-    const [addModalState, setAddModalState] = useState<{
-        open: boolean;
-        condition: CardCondition;
-    }>({ open: false, condition: CardCondition.nearMint });
-    const [wishlistModalState, setWishlistModalState] = useState<{
-        open: boolean;
-        mode: 'add' | 'manage';
-    }>({ open: false, mode: 'add' });
-
-    const availableVariants = useMemo(
-        () => getAvailableCardVariants(capabilities),
-        [capabilities]
-    );
-    const isMultiVariant = availableVariants.length > 1;
-
-    const myEntries = useMemo(() => {
-        const list = collectionEntries.filter((e) => e.cardId === cardId);
-        return list.sort(
-            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-        );
-    }, [collectionEntries, cardId]);
-
-    const variantCounts = useMemo(() => {
-        const counts: Partial<Record<CardVariant, number>> = {};
-        for (const e of myEntries) {
-            const v = e.variant || CardVariant.Normal;
-            counts[v] = (counts[v] ?? 0) + 1;
-        }
-        return counts;
-    }, [myEntries]);
-
-    const myWishlistCount = useMemo(
-        () => wishlistItems.filter((item) => item.cardId === cardId).length,
-        [wishlistItems, cardId]
-    );
-
-    const ownedCount = myEntries.length;
-    const minusOpensManager = shouldOpenMinusManager(myEntries);
-    const tradeSummary = useMemo(() => summarizeOwnedTradeAvailability(myEntries), [myEntries]);
-
-    const requireAuth = (): boolean => {
-        if (!session) {
-            toast.info('Sign in to track your collection and wishlist');
-            router.push('/sign-in');
-            return false;
-        }
-        return true;
-    };
-
-    const handleQuickAddVariant = async (variant: CardVariant) => {
-        if (!requireAuth()) return;
-        const variantPrice = resolveVariantRawPrice(variant, variants, price) ?? 0;
-        toast.success(`Added ${VARIANT_DISPLAY_LABELS[variant]} to collection`);
-        try {
-            await addEntry({
-                cardId,
-                variant,
-                purchasePrice: variantPrice
-            });
-        } catch {
-            // Store rolls back and toasts error
-        }
-    };
-
-    const handleMinusClick = async () => {
-        if (!requireAuth() || ownedCount === 0) return;
-
-        // Multiple variants or any graded slab -> open CollectionManagerModal for safe removal
-        if (minusOpensManager) {
-            setManagerOpen(true);
-            return;
-        }
-
-        const candidate = myEntries.find((e) => !pendingDeletesRef.current.has(e.id));
-        if (!candidate) return;
-
-        pendingDeletesRef.current.add(candidate.id);
-        toast.success('Removed from collection');
-        try {
-            await removeEntry(candidate.id);
-        } catch {
-            // Store handles rollback
-        } finally {
-            pendingDeletesRef.current.delete(candidate.id);
-        }
-    };
-
-    const handleQuickWishlist = async (intent: WishlistIntent) => {
-        if (!requireAuth()) return;
-        const created = await addWishlistItem({ cardId, intent });
-        if (created) {
-            const label =
-                intent === WishlistIntent.WANT_TO_BUY
-                    ? 'Added to wishlist (WTB)'
-                    : intent === WishlistIntent.WANT_TO_TRADE
-                      ? 'Added to wishlist (WTT)'
-                      : 'Added to wishlist';
-            toast.success(label);
-        }
-    };
+    const actions = useCardCollectionActions({
+        cardId,
+        variants,
+        fallbackPrice: price,
+        capabilities
+    });
 
     const handleCopyLink = async () => {
-        try {
-            const url = `${window.location.origin}/cards/${encodeURIComponent(cardId)}`;
-            await navigator.clipboard.writeText(url);
-            toast.success('Card link copied');
-        } catch {
-            toast.error('Could not copy link');
-        }
+        await sharePublicLink({
+            path: `/cards/${encodeURIComponent(cardId)}`,
+            successMessage: 'Card link copied'
+        });
     };
 
     return (
@@ -210,16 +86,16 @@ export function CardActionFooter({
                                         size='sm'
                                         aria-label={`Wishlist and lists for ${cardName}`}
                                         className={`h-6 gap-1 rounded-md px-1.5 text-xs ${
-                                            myWishlistCount > 0
+                                            actions.myWishlistCount > 0
                                                 ? 'bg-primary/10 font-semibold text-primary hover:bg-primary/15'
                                                 : 'text-muted-foreground hover:text-foreground'
                                         }`}
                                     >
-                                        {myWishlistCount > 0 ? (
+                                        {actions.myWishlistCount > 0 ? (
                                             <>
                                                 <ListCheck className='h-3.5 w-3.5' />
                                                 <span className='tabular-nums'>
-                                                    {myWishlistCount}
+                                                    {actions.myWishlistCount}
                                                 </span>
                                             </>
                                         ) : (
@@ -229,61 +105,18 @@ export function CardActionFooter({
                                 </DropdownMenuTrigger>
                             </TooltipTrigger>
                             <TooltipContent side='top' className='px-2 py-1 text-xs'>
-                                {myWishlistCount > 0
-                                    ? `Wishlist (${myWishlistCount})`
+                                {actions.myWishlistCount > 0
+                                    ? `Wishlist (${actions.myWishlistCount})`
                                     : 'Add to wishlist'}
                             </TooltipContent>
                         </Tooltip>
                         <DropdownMenuContent align='end' className='w-52'>
-                            <DropdownMenuLabel className='text-xs font-medium text-muted-foreground'>
-                                Wishlist
-                            </DropdownMenuLabel>
-                            {myWishlistCount > 0 && (
-                                <>
-                                    <DropdownMenuItem
-                                        onSelect={() => {
-                                            if (!requireAuth()) return;
-                                            setWishlistModalState({ open: true, mode: 'manage' });
-                                        }}
-                                    >
-                                        <ListCheck className='mr-2 h-4 w-4' />
-                                        <span>Manage wishlist ({myWishlistCount})</span>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuSeparator />
-                                </>
-                            )}
-                            <DropdownMenuItem
-                                onSelect={() => void handleQuickWishlist(WishlistIntent.NONE)}
-                            >
-                                <Plus className='mr-2 h-4 w-4' />
-                                <span>Add to wishlist</span>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                onSelect={() =>
-                                    void handleQuickWishlist(WishlistIntent.WANT_TO_BUY)
-                                }
-                            >
-                                <Plus className='mr-2 h-4 w-4' />
-                                <span>Want to Buy (WTB)</span>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                onSelect={() =>
-                                    void handleQuickWishlist(WishlistIntent.WANT_TO_TRADE)
-                                }
-                            >
-                                <Plus className='mr-2 h-4 w-4' />
-                                <span>Want to Trade (WTT)</span>
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                                onSelect={() => {
-                                    if (!requireAuth()) return;
-                                    setWishlistModalState({ open: true, mode: 'add' });
-                                }}
-                            >
-                                <SlidersHorizontal className='mr-2 h-4 w-4' />
-                                <span>Target price / variant…</span>
-                            </DropdownMenuItem>
+                            <WishlistMenuItems
+                                wishlistCount={actions.myWishlistCount}
+                                onManage={() => actions.openWishlistModal('manage')}
+                                onQuickWishlist={(intent) => void actions.handleQuickWishlist(intent)}
+                                onAddWithOptions={() => actions.openWishlistModal('add')}
+                            />
                         </DropdownMenuContent>
                     </DropdownMenu>
                 </div>
@@ -297,8 +130,8 @@ export function CardActionFooter({
                                     type='button'
                                     variant='ghost'
                                     size='icon'
-                                    disabled={ownedCount === 0}
-                                    onClick={() => void handleMinusClick()}
+                                    disabled={actions.ownedCount === 0}
+                                    onClick={() => void actions.handleMinusClick()}
                                     aria-label={`Remove ${cardName} from collection`}
                                     className='h-7 w-7 text-muted-foreground hover:text-foreground disabled:opacity-30'
                                 >
@@ -306,7 +139,9 @@ export function CardActionFooter({
                                 </Button>
                             </TooltipTrigger>
                             <TooltipContent side='top' className='px-2 py-1 text-xs'>
-                                {minusOpensManager ? 'Manage copies' : 'Remove from collection'}
+                                {actions.minusOpensManager
+                                    ? 'Manage copies'
+                                    : 'Remove from collection'}
                             </TooltipContent>
                         </Tooltip>
 
@@ -314,55 +149,36 @@ export function CardActionFooter({
                             <TooltipTrigger asChild>
                                 <button
                                     type='button'
-                                    onClick={() => {
-                                        if (!requireAuth()) return;
-                                        if (ownedCount > 0) {
-                                            setManagerOpen(true);
-                                        } else {
-                                            setAddModalState({
-                                                open: true,
-                                                condition: CardCondition.nearMint
-                                            });
-                                        }
-                                    }}
+                                    onClick={actions.openManageOrAdd}
                                     aria-label={
-                                        tradeSummary.summaryLabel
-                                            ? `${ownedCount} copies of ${cardName} in collection (${tradeSummary.summaryLabel})`
-                                            : `${ownedCount} copies of ${cardName} in collection`
+                                        actions.tradeSummary.summaryLabel
+                                            ? `${actions.ownedCount} copies of ${cardName} in collection (${actions.tradeSummary.summaryLabel})`
+                                            : `${actions.ownedCount} copies of ${cardName} in collection`
                                     }
                                     className={`relative inline-flex min-w-[22px] items-center justify-center gap-1 rounded px-1 py-0.5 text-center text-xs font-semibold tabular-nums transition-colors hover:bg-accent ${
-                                        ownedCount > 0
+                                        actions.ownedCount > 0
                                             ? 'text-foreground'
                                             : 'text-muted-foreground'
                                     }`}
                                 >
-                                    <span>{ownedCount}</span>
-                                    {tradeSummary.availableCount > 0 && (
-                                        <span
-                                            aria-hidden='true'
-                                            className={`h-1.5 w-1.5 rounded-full ${
-                                                tradeSummary.forSaleCount ===
-                                                tradeSummary.availableCount
-                                                    ? 'bg-emerald-500'
-                                                    : tradeSummary.forTradeCount ===
-                                                        tradeSummary.availableCount
-                                                      ? 'bg-sky-500'
-                                                      : 'bg-violet-500'
-                                            }`}
-                                        />
-                                    )}
+                                    <span>{actions.ownedCount}</span>
+                                    <TradeAvailabilityDot
+                                        availableCount={actions.tradeSummary.availableCount}
+                                        forSaleCount={actions.tradeSummary.forSaleCount}
+                                        forTradeCount={actions.tradeSummary.forTradeCount}
+                                    />
                                 </button>
                             </TooltipTrigger>
                             <TooltipContent side='top' className='px-2 py-1 text-xs'>
-                                {ownedCount > 0
-                                    ? tradeSummary.summaryLabel
-                                        ? `Manage collection (${ownedCount} owned · ${tradeSummary.summaryLabel})`
-                                        : `Manage collection (${ownedCount})`
+                                {actions.ownedCount > 0
+                                    ? actions.tradeSummary.summaryLabel
+                                        ? `Manage collection (${actions.ownedCount} owned · ${actions.tradeSummary.summaryLabel})`
+                                        : `Manage collection (${actions.ownedCount})`
                                     : 'Add to collection with options'}
                             </TooltipContent>
                         </Tooltip>
 
-                        {isMultiVariant ? (
+                        {actions.isMultiVariant ? (
                             <DropdownMenu>
                                 <Tooltip>
                                     <TooltipTrigger asChild>
@@ -383,55 +199,19 @@ export function CardActionFooter({
                                     </TooltipContent>
                                 </Tooltip>
                                 <DropdownMenuContent align='start' className='w-52'>
-                                    {availableVariants.map((v) => {
-                                        const count = variantCounts[v] ?? 0;
-                                        return (
-                                            <DropdownMenuItem
-                                                key={v}
-                                                onSelect={() => void handleQuickAddVariant(v)}
-                                                className='flex items-center justify-between'
-                                            >
-                                                <span className='flex items-center'>
-                                                    <Plus className='mr-2 h-3.5 w-3.5' />
-                                                    {VARIANT_DISPLAY_LABELS[v]}
-                                                </span>
-                                                <span
-                                                    className={`ml-2 rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-                                                        count > 0
-                                                            ? 'bg-primary text-primary-foreground'
-                                                            : 'bg-muted text-muted-foreground'
-                                                    }`}
-                                                >
-                                                    {count}
-                                                </span>
-                                            </DropdownMenuItem>
-                                        );
-                                    })}
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem
-                                        onSelect={() => {
-                                            if (!requireAuth()) return;
-                                            setAddModalState({
-                                                open: true,
-                                                condition: CardCondition.nearMint
-                                            });
-                                        }}
-                                    >
-                                        <SlidersHorizontal className='mr-2 h-4 w-4' />
-                                        <span>Add with options…</span>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                        onSelect={() => {
-                                            if (!requireAuth()) return;
-                                            setAddModalState({
-                                                open: true,
-                                                condition: CardCondition.graded
-                                            });
-                                        }}
-                                    >
-                                        <Award className='mr-2 h-4 w-4' />
-                                        <span>Add graded card…</span>
-                                    </DropdownMenuItem>
+                                    <AddVariantMenuItems
+                                        availableVariants={actions.availableVariants}
+                                        variantCounts={actions.variantCounts}
+                                        onQuickAddVariant={(v) =>
+                                            void actions.handleQuickAddVariant(v)
+                                        }
+                                        onAddWithOptions={() =>
+                                            actions.openAddModal(CardCondition.nearMint)
+                                        }
+                                        onAddGraded={() =>
+                                            actions.openAddModal(CardCondition.graded)
+                                        }
+                                    />
                                 </DropdownMenuContent>
                             </DropdownMenu>
                         ) : (
@@ -442,7 +222,9 @@ export function CardActionFooter({
                                         variant='ghost'
                                         size='icon'
                                         onClick={() =>
-                                            void handleQuickAddVariant(availableVariants[0])
+                                            void actions.handleQuickAddVariant(
+                                                actions.availableVariants[0]
+                                            )
                                         }
                                         aria-label={`Add ${cardName} to collection`}
                                         className='h-7 w-7 text-muted-foreground hover:text-foreground'
@@ -477,37 +259,25 @@ export function CardActionFooter({
                             </TooltipContent>
                         </Tooltip>
                         <DropdownMenuContent align='end' className='w-52'>
-                            {ownedCount > 0 && (
+                            {actions.ownedCount > 0 && (
                                 <DropdownMenuItem
                                     onSelect={() => {
-                                        if (!requireAuth()) return;
-                                        setManagerOpen(true);
+                                        if (!actions.requireAuth()) return;
+                                        actions.setManagerOpen(true);
                                     }}
                                 >
                                     <Layers className='mr-2 h-4 w-4' />
-                                    <span>Manage copies ({ownedCount})</span>
+                                    <span>Manage copies ({actions.ownedCount})</span>
                                 </DropdownMenuItem>
                             )}
                             <DropdownMenuItem
-                                onSelect={() => {
-                                    if (!requireAuth()) return;
-                                    setAddModalState({
-                                        open: true,
-                                        condition: CardCondition.nearMint
-                                    });
-                                }}
+                                onSelect={() => actions.openAddModal(CardCondition.nearMint)}
                             >
                                 <SlidersHorizontal className='mr-2 h-4 w-4' />
                                 <span>Add with options…</span>
                             </DropdownMenuItem>
                             <DropdownMenuItem
-                                onSelect={() => {
-                                    if (!requireAuth()) return;
-                                    setAddModalState({
-                                        open: true,
-                                        condition: CardCondition.graded
-                                    });
-                                }}
+                                onSelect={() => actions.openAddModal(CardCondition.graded)}
                             >
                                 <Award className='mr-2 h-4 w-4' />
                                 <span>Add graded card…</span>
@@ -522,38 +292,18 @@ export function CardActionFooter({
                 </div>
             </div>
 
-            {managerOpen && (
-                <CollectionManagerModal
-                    isOpen={managerOpen}
-                    onClose={() => setManagerOpen(false)}
-                    cardId={cardId}
-                    cardName={cardName}
-                />
-            )}
-
-            {addModalState.open && (
-                <AddToCollectionModal
-                    isOpen={addModalState.open}
-                    onClose={() =>
-                        setAddModalState((prev) => ({ ...prev, open: false }))
-                    }
-                    cardId={cardId}
-                    cardName={cardName}
-                    initialCondition={addModalState.condition}
-                />
-            )}
-
-            {wishlistModalState.open && (
-                <WishlistItemModal
-                    isOpen={wishlistModalState.open}
-                    onClose={() =>
-                        setWishlistModalState((prev) => ({ ...prev, open: false }))
-                    }
-                    cardId={cardId}
-                    cardName={cardName}
-                    mode={wishlistModalState.mode}
-                />
-            )}
+            <CardCollectionModals
+                cardId={cardId}
+                cardName={cardName}
+                managerOpen={actions.managerOpen}
+                onCloseManager={() => actions.setManagerOpen(false)}
+                addModalState={actions.addModalState}
+                onCloseAdd={() => actions.setAddModalState((prev) => ({ ...prev, open: false }))}
+                wishlistModalState={actions.wishlistModalState}
+                onCloseWishlist={() =>
+                    actions.setWishlistModalState((prev) => ({ ...prev, open: false }))
+                }
+            />
         </>
     );
 }

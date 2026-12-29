@@ -1,0 +1,732 @@
+import 'server-only';
+
+import { DeleteObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import {
+    BinderVisibility,
+    ProfileSectionVisibility,
+    TradeStatus,
+    WishlistIntent
+} from '@/prisma/generated/enums';
+import { prisma } from '@/src/lib/prisma';
+import { r2 } from '@/src/lib/r2';
+import { normalizeCardArtCrop } from '@/src/shared-types/profile';
+import { revalidateUserProfileCache } from '@/src/services/profileService';
+import { revalidatePublicBinderCache } from '@/src/services/publicBinderService';
+import {
+    buildR2AssetUrl,
+    computeBinderOgKey,
+    computeProfileOgKey,
+    computeWishlistOgKey,
+    OG_IMAGE_CONTENT_TYPE,
+    type OgKind
+} from '@/src/lib/og/ogHash';
+import {
+    fetchAvatarDataUri,
+    fetchCardThumbnailDataUri
+} from '@/src/lib/og/cardThumbnails';
+import {
+    renderBinderOgJpeg,
+    renderProfileOgJpeg,
+    renderWishlistOgJpeg
+} from '@/src/lib/og/templates';
+
+export type OgResolveResult =
+    | { status: 'not_found' }
+    | { status: 'redirect'; url: string }
+    | { status: 'image'; buffer: Buffer; contentType: string; cacheControl: string };
+
+export function isR2WriteConfigured(): boolean {
+    return Boolean(
+        process.env.CLOUDFLARE_ACCOUNT_ID &&
+            process.env.R2_ACCESS_KEY_ID &&
+            process.env.R2_SECRET_ACCESS_KEY &&
+            process.env.R2_BUCKET_NAME
+    );
+}
+
+async function uploadOgJpegToR2(key: string, buffer: Buffer): Promise<boolean> {
+    if (!isR2WriteConfigured()) return false;
+    try {
+        await r2.send(
+            new PutObjectCommand({
+                Bucket: process.env.R2_BUCKET_NAME!,
+                Key: key,
+                Body: buffer,
+                ContentType: OG_IMAGE_CONTENT_TYPE,
+                CacheControl: 'public, max-age=31536000, immutable'
+            })
+        );
+        return true;
+    } catch (error) {
+        console.error(`[OG] Failed to upload ${key} to R2:`, error);
+        return false;
+    }
+}
+
+export async function deleteOgObjectsFromR2(
+    keys: ReadonlyArray<string | null | undefined>
+): Promise<void> {
+    if (!isR2WriteConfigured()) return;
+    const uniqueKeys = Array.from(
+        new Set(keys.filter((k): k is string => typeof k === 'string' && k.startsWith('og/')))
+    );
+    if (uniqueKeys.length === 0) return;
+
+    await Promise.allSettled(
+        uniqueKeys.map((Key) =>
+            r2.send(
+                new DeleteObjectCommand({
+                    Bucket: process.env.R2_BUCKET_NAME!,
+                    Key
+                })
+            )
+        )
+    );
+}
+
+async function readOgCacheKeySafe(entityType: OgKind, entityId: string): Promise<string | null> {
+    try {
+        const row = await prisma.ogImageCache.findUnique({
+            where: {
+                entityType_entityId: { entityType, entityId }
+            },
+            select: { imageKey: true }
+        });
+        return row?.imageKey ?? null;
+    } catch {
+        return null;
+    }
+}
+
+async function upsertOgCacheKeySafe(
+    entityType: OgKind,
+    entityId: string,
+    imageKey: string
+): Promise<boolean> {
+    try {
+        await prisma.ogImageCache.upsert({
+            where: {
+                entityType_entityId: { entityType, entityId }
+            },
+            create: { entityType, entityId, imageKey },
+            update: { imageKey }
+        });
+        return true;
+    } catch {
+        // Pre-migration preview DB: OgImageCache table does not exist yet
+        return false;
+    }
+}
+
+/**
+ * Purges a binder's R2-cached OG image and clears its cache record.
+ * Called immediately when a binder transitions to PRIVATE or is deleted.
+ */
+export async function purgeBinderOgImage(
+    binderId: string,
+    knownKey?: string | null
+): Promise<void> {
+    const keyToDelete =
+        knownKey !== undefined ? knownKey : await readOgCacheKeySafe('binder', binderId);
+
+    if (keyToDelete) {
+        await prisma.ogImageCache
+            .deleteMany({
+                where: { entityType: 'binder', entityId: binderId }
+            })
+            .catch(() => {});
+        await deleteOgObjectsFromR2([keyToDelete]);
+    }
+}
+
+/**
+ * Purges R2-cached OG images for a user's profile, wishlist, and/or binders
+ * when privacy tightens or an account is deleted.
+ */
+export async function purgeUserOgImages(
+    userId: string,
+    options: { profile?: boolean; wishlist?: boolean; binders?: boolean }
+): Promise<void> {
+    const keysToDelete: string[] = [];
+
+    const userTypes: OgKind[] = [];
+    if (options.profile) userTypes.push('profile');
+    if (options.wishlist) userTypes.push('wishlist');
+
+    if (userTypes.length > 0) {
+        try {
+            const rows = await prisma.ogImageCache.findMany({
+                where: {
+                    entityId: userId,
+                    entityType: { in: userTypes }
+                },
+                select: { imageKey: true }
+            });
+            for (const row of rows) {
+                keysToDelete.push(row.imageKey);
+            }
+            if (rows.length > 0) {
+                await prisma.ogImageCache.deleteMany({
+                    where: {
+                        entityId: userId,
+                        entityType: { in: userTypes }
+                    }
+                });
+            }
+        } catch {
+            // Tolerates pre-migration DB
+        }
+    }
+
+    if (options.binders) {
+        try {
+            const binders = await prisma.binder.findMany({
+                where: { userId },
+                select: { id: true }
+            });
+            const binderIds = binders.map((b) => b.id);
+            if (binderIds.length > 0) {
+                const rows = await prisma.ogImageCache.findMany({
+                    where: {
+                        entityType: 'binder',
+                        entityId: { in: binderIds }
+                    },
+                    select: { imageKey: true }
+                });
+                for (const row of rows) {
+                    keysToDelete.push(row.imageKey);
+                }
+                if (rows.length > 0) {
+                    await prisma.ogImageCache.deleteMany({
+                        where: {
+                            entityType: 'binder',
+                            entityId: { in: binderIds }
+                        }
+                    });
+                }
+            }
+        } catch {
+            // Tolerates pre-migration DB
+        }
+    }
+
+    if (keysToDelete.length > 0) {
+        await deleteOgObjectsFromR2(keysToDelete);
+    }
+}
+
+/**
+ * Lazy write-through OG resolver for public binders.
+ * - Verifies live public visibility (`isProfilePublic && binder.visibility === PUBLIC`).
+ * - Ignores forged query parameters: if DB `ogImageKey` already matches the
+ *   deterministic content hash, redirects directly to Cloudflare R2 (0ms render).
+ * - Otherwise renders once, uploads JPEG to R2, updates DB, deletes old R2 key,
+ *   invalidates metadata cache, and returns HTTP 200 image bytes directly.
+ */
+export async function resolveOrGenerateBinderOg(binderId: string): Promise<OgResolveResult> {
+    const binder = await prisma.binder.findFirst({
+        where: {
+            id: binderId,
+            deletedAt: null,
+            visibility: BinderVisibility.PUBLIC
+        },
+        select: {
+            id: true,
+            name: true,
+            slug: true,
+            description: true,
+            cols: true,
+            rows: true,
+            color: true,
+            coverCardId: true,
+            coverCrop: true,
+            coverCard: { select: { imageKey: true } },
+            user: {
+                select: {
+                    id: true,
+                    username: true,
+                    displayUsername: true,
+                    name: true,
+                    image: true,
+                    isProfilePublic: true,
+                    avatarCardId: true,
+                    avatarCrop: true,
+                    avatarCard: { select: { imageKey: true } }
+                }
+            },
+            entries: {
+                where: { deletedAt: null },
+                orderBy: { slotIndex: 'asc' },
+                select: {
+                    collectionEntry: {
+                        select: {
+                            deletedAt: true,
+                            card: { select: { id: true, imageKey: true } }
+                        }
+                    },
+                    card: { select: { id: true, imageKey: true } }
+                }
+            }
+        }
+    });
+
+    if (!binder || !binder.user.isProfilePublic || !binder.user.username) {
+        return { status: 'not_found' };
+    }
+
+    let ownedCount = 0;
+    let chaseCount = 0;
+    const previewCards: Array<{ imageKey: string | null; isChase: boolean }> = [];
+
+    for (const entry of binder.entries) {
+        if (entry.collectionEntry && entry.collectionEntry.deletedAt === null) {
+            ownedCount += 1;
+            if (previewCards.length < 4) {
+                previewCards.push({
+                    imageKey: entry.collectionEntry.card.imageKey ?? null,
+                    isChase: false
+                });
+            }
+        } else if (entry.card) {
+            chaseCount += 1;
+            if (previewCards.length < 4) {
+                previewCards.push({
+                    imageKey: entry.card.imageKey ?? null,
+                    isChase: true
+                });
+            }
+        }
+    }
+
+    const totalSlots = ownedCount + chaseCount;
+    const completionPercent =
+        chaseCount > 0 && totalSlots > 0 ? Math.round((ownedCount / totalSlots) * 100) : null;
+
+    const displayUsername = binder.user.displayUsername ?? binder.user.username;
+    const avatarCrop = normalizeCardArtCrop(binder.user.avatarCrop);
+    const coverCrop = normalizeCardArtCrop(binder.coverCrop);
+    const avatarImageKey = binder.user.avatarCardId
+        ? (binder.user.avatarCard?.imageKey ?? null)
+        : null;
+    const hasCustomCover = Boolean(binder.coverCardId);
+    const coverImageKey = hasCustomCover ? (binder.coverCard?.imageKey ?? null) : null;
+
+    const { key: expectedKey } = computeBinderOgKey({
+        binderId: binder.id,
+        name: binder.name,
+        displayUsername,
+        avatarImageKey,
+        oauthImage: binder.user.image ?? null,
+        avatarCrop,
+        color: binder.color ?? null,
+        cols: binder.cols,
+        rows: binder.rows,
+        ownedCount,
+        chaseCount,
+        completionPercent,
+        coverCardId: binder.coverCardId ?? null,
+        coverImageKey,
+        coverCrop,
+        previewCards
+    });
+
+    const storedOgKey = await readOgCacheKeySafe('binder', binder.id);
+    if (storedOgKey === expectedKey) {
+        return { status: 'redirect', url: buildR2AssetUrl(expectedKey) };
+    }
+
+    const [avatarDataUri, coverDataUri, previewDataUris] = await Promise.all([
+        fetchAvatarDataUri(
+            {
+                oauthImage: binder.user.image ?? null,
+                avatarCardId: binder.user.avatarCardId ?? null,
+                avatarImageKey,
+                avatarCrop
+            },
+            96
+        ),
+        hasCustomCover
+            ? fetchCardThumbnailDataUri(coverImageKey, {
+                  width: 344,
+                  height: 496,
+                  size: 512,
+                  crop: coverCrop
+              })
+            : Promise.resolve(null),
+        hasCustomCover
+            ? Promise.resolve([] as Array<{ dataUri: string | null; isChase: boolean }>)
+            : Promise.all(
+                  previewCards.map(async (c) => ({
+                      dataUri: await fetchCardThumbnailDataUri(c.imageKey, {
+                          width: 192,
+                          height: 268,
+                          size: 384,
+                          grayscale: c.isChase
+                      }),
+                      isChase: c.isChase
+                  }))
+              )
+    ]);
+
+    const jpegBuffer = await renderBinderOgJpeg({
+        name: binder.name,
+        displayUsername,
+        ownerName: binder.user.name ?? null,
+        avatarDataUri,
+        color: binder.color ?? null,
+        cols: binder.cols,
+        rows: binder.rows,
+        ownedCount,
+        chaseCount,
+        completionPercent,
+        coverDataUri,
+        previewCards: previewDataUris
+    });
+
+    const uploaded = await uploadOgJpegToR2(expectedKey, jpegBuffer);
+    let persisted = false;
+    if (uploaded) {
+        persisted = await upsertOgCacheKeySafe('binder', binder.id, expectedKey);
+        if (persisted) {
+            if (storedOgKey && storedOgKey !== expectedKey) {
+                await deleteOgObjectsFromR2([storedOgKey]);
+            }
+            revalidatePublicBinderCache({
+                userId: binder.user.id,
+                binderId: binder.id,
+                usernames: [binder.user.username],
+                slugs: [binder.slug]
+            });
+        }
+    }
+
+    return {
+        status: 'image',
+        buffer: jpegBuffer,
+        contentType: OG_IMAGE_CONTENT_TYPE,
+        cacheControl: persisted
+            ? 'public, max-age=31536000, immutable'
+            : 'public, max-age=300'
+    };
+}
+
+/**
+ * Lazy write-through OG resolver for public collector profiles.
+ */
+export async function resolveOrGenerateProfileOg(userId: string): Promise<OgResolveResult> {
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+            id: true,
+            username: true,
+            displayUsername: true,
+            name: true,
+            bio: true,
+            image: true,
+            isProfilePublic: true,
+            wishlistVisibility: true,
+            tradeListVisibility: true,
+            avatarCardId: true,
+            avatarCrop: true,
+            avatarCard: { select: { imageKey: true } },
+            showcaseBinderId: true
+        }
+    });
+
+    if (!user || !user.isProfilePublic || !user.username) {
+        return { status: 'not_found' };
+    }
+
+    const showTrade = user.tradeListVisibility !== ProfileSectionVisibility.PRIVATE;
+    const showWishlist = user.wishlistVisibility !== ProfileSectionVisibility.PRIVATE;
+
+    const [publicBinders, showcaseCards, tradeItemCount, wishlistItemCount] = await Promise.all([
+        prisma.binder.findMany({
+            where: { userId: user.id, deletedAt: null, visibility: BinderVisibility.PUBLIC },
+            orderBy: { createdAt: 'asc' },
+            select: {
+                id: true,
+                entries: {
+                    where: { deletedAt: null },
+                    orderBy: { slotIndex: 'asc' },
+                    take: 6,
+                    select: {
+                        collectionEntry: {
+                            select: {
+                                deletedAt: true,
+                                card: { select: { id: true, imageKey: true } }
+                            }
+                        },
+                        card: { select: { id: true, imageKey: true } }
+                    }
+                }
+            }
+        }),
+        prisma.showcaseCard.findMany({
+            where: { userId: user.id, collectionEntry: { deletedAt: null } },
+            orderBy: { slotIndex: 'asc' },
+            take: 4,
+            select: {
+                collectionEntry: {
+                    select: {
+                        card: { select: { id: true, imageKey: true } }
+                    }
+                }
+            }
+        }),
+        showTrade
+            ? prisma.collectionEntry.count({
+                  where: { userId: user.id, deletedAt: null, tradeStatus: { not: TradeStatus.NONE } }
+              })
+            : Promise.resolve(null),
+        showWishlist
+            ? prisma.wishlistItem.count({
+                  where: { userId: user.id, deletedAt: null }
+              })
+            : Promise.resolve(null)
+    ]);
+
+    const previewCards: Array<{ imageKey: string | null; isChase: boolean }> = [];
+    if (showcaseCards.length > 0) {
+        for (const row of showcaseCards) {
+            const card = row.collectionEntry.card;
+            previewCards.push({
+                imageKey: card.imageKey ?? null,
+                isChase: false
+            });
+        }
+    } else {
+        const fallbackBinder =
+            (user.showcaseBinderId
+                ? publicBinders.find((b) => b.id === user.showcaseBinderId)
+                : null) ?? publicBinders[0];
+        if (fallbackBinder) {
+            for (const entry of fallbackBinder.entries) {
+                if (previewCards.length >= 4) break;
+                if (entry.collectionEntry && entry.collectionEntry.deletedAt === null) {
+                    previewCards.push({
+                        imageKey: entry.collectionEntry.card.imageKey ?? null,
+                        isChase: false
+                    });
+                } else if (entry.card) {
+                    previewCards.push({
+                        imageKey: entry.card.imageKey ?? null,
+                        isChase: true
+                    });
+                }
+            }
+        }
+    }
+
+    const displayUsername = user.displayUsername ?? user.username;
+    const avatarCrop = normalizeCardArtCrop(user.avatarCrop);
+    const avatarImageKey = user.avatarCardId ? (user.avatarCard?.imageKey ?? null) : null;
+
+    const { key: expectedKey } = computeProfileOgKey({
+        userId: user.id,
+        displayUsername,
+        name: user.name ?? null,
+        bio: user.bio ?? null,
+        avatarImageKey,
+        oauthImage: user.image ?? null,
+        avatarCrop,
+        publicBinderCount: publicBinders.length,
+        tradeItemCount,
+        wishlistItemCount,
+        previewCards
+    });
+
+    const storedProfileKey = await readOgCacheKeySafe('profile', user.id);
+    if (storedProfileKey === expectedKey) {
+        return { status: 'redirect', url: buildR2AssetUrl(expectedKey) };
+    }
+
+    const [avatarDataUri, previewDataUris] = await Promise.all([
+        fetchAvatarDataUri(
+            {
+                oauthImage: user.image ?? null,
+                avatarCardId: user.avatarCardId ?? null,
+                avatarImageKey,
+                avatarCrop
+            },
+            184
+        ),
+        Promise.all(
+            previewCards.slice(0, 4).map(async (c) => ({
+                dataUri: await fetchCardThumbnailDataUri(c.imageKey, {
+                    width: 192,
+                    height: 268,
+                    size: 384,
+                    grayscale: c.isChase
+                }),
+                isChase: c.isChase
+            }))
+        )
+    ]);
+
+    const jpegBuffer = await renderProfileOgJpeg({
+        displayUsername,
+        name: user.name ?? null,
+        bio: user.bio ?? null,
+        avatarDataUri,
+        publicBinderCount: publicBinders.length,
+        tradeItemCount,
+        wishlistItemCount,
+        previewCards: previewDataUris
+    });
+
+    const uploaded = await uploadOgJpegToR2(expectedKey, jpegBuffer);
+    let persisted = false;
+    if (uploaded) {
+        persisted = await upsertOgCacheKeySafe('profile', user.id, expectedKey);
+        if (persisted) {
+            if (storedProfileKey && storedProfileKey !== expectedKey) {
+                await deleteOgObjectsFromR2([storedProfileKey]);
+            }
+            revalidateUserProfileCache(user.id, [user.username]);
+        }
+    }
+
+    return {
+        status: 'image',
+        buffer: jpegBuffer,
+        contentType: OG_IMAGE_CONTENT_TYPE,
+        cacheControl: persisted
+            ? 'public, max-age=31536000, immutable'
+            : 'public, max-age=300'
+    };
+}
+
+/**
+ * Lazy write-through OG resolver for public collector wishlists.
+ */
+export async function resolveOrGenerateWishlistOg(userId: string): Promise<OgResolveResult> {
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+            id: true,
+            username: true,
+            displayUsername: true,
+            name: true,
+            image: true,
+            isProfilePublic: true,
+            wishlistVisibility: true,
+            avatarCardId: true,
+            avatarCrop: true,
+            avatarCard: { select: { imageKey: true } }
+        }
+    });
+
+    if (
+        !user ||
+        !user.isProfilePublic ||
+        !user.username ||
+        user.wishlistVisibility === ProfileSectionVisibility.PRIVATE
+    ) {
+        return { status: 'not_found' };
+    }
+
+    const wishlistItems = await prisma.wishlistItem.findMany({
+        where: { userId: user.id, deletedAt: null },
+        orderBy: { createdAt: 'desc' },
+        select: {
+            intent: true,
+            card: { select: { id: true, imageKey: true } }
+        }
+    });
+
+    let wtbCount = 0;
+    let wttCount = 0;
+    for (const item of wishlistItems) {
+        if (
+            item.intent === WishlistIntent.WANT_TO_BUY ||
+            item.intent === WishlistIntent.WTB_OR_WTT
+        ) {
+            wtbCount += 1;
+        }
+        if (
+            item.intent === WishlistIntent.WANT_TO_TRADE ||
+            item.intent === WishlistIntent.WTB_OR_WTT
+        ) {
+            wttCount += 1;
+        }
+    }
+
+    const previewCardImageKeys = wishlistItems
+        .slice(0, 4)
+        .map((i) => i.card.imageKey ?? null);
+
+    const displayUsername = user.displayUsername ?? user.username;
+    const avatarCrop = normalizeCardArtCrop(user.avatarCrop);
+    const avatarImageKey = user.avatarCardId ? (user.avatarCard?.imageKey ?? null) : null;
+
+    const { key: expectedKey } = computeWishlistOgKey({
+        userId: user.id,
+        displayUsername,
+        name: user.name ?? null,
+        avatarImageKey,
+        oauthImage: user.image ?? null,
+        avatarCrop,
+        totalCount: wishlistItems.length,
+        wtbCount,
+        wttCount,
+        previewCardImageKeys
+    });
+
+    const storedWishlistKey = await readOgCacheKeySafe('wishlist', user.id);
+    if (storedWishlistKey === expectedKey) {
+        return { status: 'redirect', url: buildR2AssetUrl(expectedKey) };
+    }
+
+    const [avatarDataUri, previewDataUris] = await Promise.all([
+        fetchAvatarDataUri(
+            {
+                oauthImage: user.image ?? null,
+                avatarCardId: user.avatarCardId ?? null,
+                avatarImageKey,
+                avatarCrop
+            },
+            96
+        ),
+        Promise.all(
+            previewCardImageKeys.map(async (imageKey) => ({
+                dataUri: await fetchCardThumbnailDataUri(imageKey, {
+                    width: 192,
+                    height: 268,
+                    size: 384
+                })
+            }))
+        )
+    ]);
+
+    const jpegBuffer = await renderWishlistOgJpeg({
+        displayUsername,
+        name: user.name ?? null,
+        avatarDataUri,
+        totalCount: wishlistItems.length,
+        wtbCount,
+        wttCount,
+        previewCards: previewDataUris
+    });
+
+    const uploaded = await uploadOgJpegToR2(expectedKey, jpegBuffer);
+    let persisted = false;
+    if (uploaded) {
+        persisted = await upsertOgCacheKeySafe('wishlist', user.id, expectedKey);
+        if (persisted) {
+            if (storedWishlistKey && storedWishlistKey !== expectedKey) {
+                await deleteOgObjectsFromR2([storedWishlistKey]);
+            }
+            revalidateUserProfileCache(user.id, [user.username]);
+        }
+    }
+
+    return {
+        status: 'image',
+        buffer: jpegBuffer,
+        contentType: OG_IMAGE_CONTENT_TYPE,
+        cacheControl: persisted
+            ? 'public, max-age=31536000, immutable'
+            : 'public, max-age=300'
+    };
+}

@@ -20,7 +20,7 @@ export interface BinderCardProps {
 export function BinderCard({
     slot,
     isDraggingOverlay = false,
-    sizes = '(max-width: 1024px) 25vw, 180px'
+    sizes = '192px'
 }: BinderCardProps) {
     return (
         <div

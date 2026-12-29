@@ -304,9 +304,7 @@ function SettingsContent({
     );
     const [savingAvatar, setSavingAvatar] = useState(false);
 
-    const previewAvatarImageKey = avatarCardId
-        ? (cardMap.get(avatarCardId)?.img ?? `cards/${avatarCardId}`)
-        : null;
+    const previewAvatarImageKey = avatarCardId ? (cardMap.get(avatarCardId)?.img ?? null) : null;
 
     const isAvatarDirty = useMemo(() => {
         if (avatarCardId !== profile.avatarCardId) return true;

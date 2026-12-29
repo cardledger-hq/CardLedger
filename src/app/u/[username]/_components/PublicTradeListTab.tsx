@@ -7,7 +7,14 @@ import type { PublicTradeEntry } from '@/src/services/profileService';
 import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
+import { useWishlistStore } from '@/src/lib/store/wishlistStore';
+import { useAuthSession } from '@/src/providers/SessionProvider';
 import { formatGradeBadge, getGradePillClassName } from '@/src/shared-types/grading';
+import { computeTradeListMatches } from '@/src/shared-types/tradeMatch';
+import {
+    TradeMatchBadge,
+    TradeMatchBanner
+} from '@/src/components/profile/TradeMatchBanner';
 import {
     getTradeStatusPillClasses,
     matchesAvailabilityFilter,
@@ -21,16 +28,47 @@ const TRADE_FILTERS: readonly { label: string; value: 'ALL' | TradeStatus }[] = 
     { label: 'For Sale', value: TradeStatus.FOR_SALE }
 ];
 
-export function PublicTradeListTab({ items }: { items: PublicTradeEntry[] }) {
+export interface PublicTradeListTabProps {
+    items: PublicTradeEntry[];
+    ownerDisplayUsername?: string;
+    isOwner?: boolean;
+}
+
+export function PublicTradeListTab({
+    items,
+    ownerDisplayUsername,
+    isOwner = false
+}: PublicTradeListTabProps) {
     const [filter, setFilter] = useState<'ALL' | TradeStatus>('ALL');
+    const [matchesOnly, setMatchesOnly] = useState(false);
     const formatPrice = useFormatPrice();
+    const { data: session } = useAuthSession();
+    const viewerWishlistItems = useWishlistStore((s) => s.items);
+    const wishlistStatus = useWishlistStore((s) => s.status);
+
+    const isSignedInVisitor = Boolean(session?.user?.id) && !isOwner;
+
+    const tradeMatches = useMemo(() => {
+        if (!isSignedInVisitor || wishlistStatus === 'idle') {
+            return computeTradeListMatches([], []);
+        }
+        return computeTradeListMatches(items, viewerWishlistItems);
+    }, [isSignedInVisitor, wishlistStatus, items, viewerWishlistItems]);
+
+    const effectiveMatchesOnly = matchesOnly && tradeMatches.matchedItemCount > 0;
 
     const filtered = useMemo(
         () =>
-            filter === 'ALL'
-                ? items
-                : items.filter((item) => matchesAvailabilityFilter(item.tradeStatus, filter)),
-        [items, filter]
+            items.filter((item) => {
+                if (effectiveMatchesOnly && !tradeMatches.byItemId.has(item.id)) {
+                    return false;
+                }
+                if (filter !== 'ALL' && !matchesAvailabilityFilter(item.tradeStatus, filter)) {
+                    return false;
+                }
+                return true;
+            }),
+        [items, filter, effectiveMatchesOnly, tradeMatches]
     );
 
     if (items.length === 0) {
@@ -43,8 +81,23 @@ export function PublicTradeListTab({ items }: { items: PublicTradeEntry[] }) {
         );
     }
 
+    const ownerHandle = ownerDisplayUsername ? `@${ownerDisplayUsername}` : 'This collector';
+
     return (
         <div className='space-y-4'>
+            {isSignedInVisitor && tradeMatches.matchedItemCount > 0 && (
+                <TradeMatchBanner
+                    messages={[
+                        `${ownerHandle} has ${tradeMatches.matchedItemCount} ${
+                            tradeMatches.matchedItemCount === 1 ? 'card' : 'cards'
+                        } from your Wishlist marked For Trade / Sale.`
+                    ]}
+                    matchCount={tradeMatches.matchedItemCount}
+                    matchesOnly={effectiveMatchesOnly}
+                    onToggleMatchesOnly={() => setMatchesOnly((prev) => !prev)}
+                />
+            )}
+
             <div className='flex flex-wrap items-center gap-2' role='group' aria-label='Filter trade list'>
                 {TRADE_FILTERS.map((opt) => {
                     const active = filter === opt.value;
@@ -80,11 +133,16 @@ export function PublicTradeListTab({ items }: { items: PublicTradeEntry[] }) {
                             item.condition === CardCondition.graded &&
                             item.gradingCompany &&
                             item.grade;
+                        const match = tradeMatches.byItemId.get(item.id);
 
                         return (
                             <article
                                 key={item.id}
-                                className='flex gap-3 rounded-xl border border-border bg-card p-3 shadow-sm'
+                                className={`flex gap-3 rounded-xl border bg-card p-3 shadow-sm ${
+                                    match
+                                        ? 'border-emerald-500/45 ring-1 ring-emerald-500/20'
+                                        : 'border-border'
+                                }`}
                             >
                                 <Link
                                     href={`/cards/${encodeURIComponent(item.cardId)}`}
@@ -132,6 +190,16 @@ export function PublicTradeListTab({ items }: { items: PublicTradeEntry[] }) {
                                             {TRADE_STATUS_BADGE_LABELS[item.tradeStatus]}
                                         </span>
                                     </div>
+
+                                    {match && (
+                                        <div className='pt-0.5'>
+                                            <TradeMatchBadge
+                                                kind='want'
+                                                quality={match.quality}
+                                                compact
+                                            />
+                                        </div>
+                                    )}
 
                                     {item.tradeNote && (
                                         <p className='line-clamp-2 text-[11px] text-muted-foreground'>

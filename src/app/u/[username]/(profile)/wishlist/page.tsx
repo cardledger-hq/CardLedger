@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import { buildPublicProfileMetadata } from '../_lib/profileMetadata';
-import { ProfileWishlistRoute } from '../_components/ProfileWishlistRoute';
+import { buildPublicProfileMetadata } from '../../_lib/profileMetadata';
+import { ProfileWishlistRoute } from '../../_components/ProfileWishlistRoute';
 
 const SECTION = { key: 'wishlist', label: 'Wishlist', path: 'wishlist' } as const;
 

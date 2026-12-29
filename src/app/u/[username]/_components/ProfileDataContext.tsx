@@ -31,11 +31,13 @@ export function useLiveOwnerProfile(data: PublicProfileFull): PublicProfileFull 
         }
 
         const avatarCardId = storeProfile.avatarCardId;
+        const avatarCard = avatarCardId ? cardMap.get(avatarCardId) : undefined;
         const avatarImageKey = avatarCardId
-            ? (cardMap.get(avatarCardId)?.img ??
-              (avatarCardId === data.avatar.avatarCardId
+            ? avatarCard
+                ? (avatarCard.img ?? null)
+                : avatarCardId === data.avatar.avatarCardId
                   ? data.avatar.avatarImageKey
-                  : `cards/${avatarCardId}`))
+                  : null
             : null;
 
         return {

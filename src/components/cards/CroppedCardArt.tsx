@@ -6,7 +6,7 @@ import { CardArtCrop, DEFAULT_CARD_ART_CROP } from '@/src/shared-types/profile';
 import { cn } from '@/src/lib/utils';
 
 export interface CroppedCardArtProps {
-    src: string;
+    src: string | null | undefined;
     alt: string;
     crop?: CardArtCrop | null;
     sizes?: string;

@@ -182,7 +182,7 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
         mockResizeBinder.mockResolvedValue(undefined);
     });
 
-    it('Given 0 binders, When creating a binder, Then 4x3 is default and createBinder receives selected fields', async () => {
+    it('Given 0 binders, When creating a binder, Then 4x3 and Public are defaults and createBinder receives selected fields', async () => {
         render(
             <TooltipProvider>
                 <BindersHubView />
@@ -193,15 +193,17 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /Create binder/i }));
 
-        // Verify 4x3 preset button is active by default
+        // Verify 4x3 preset and Public visibility are active by default
         const fourByThree = await screen.findByRole('button', { name: /4×3/i });
         expect(fourByThree.getAttribute('aria-pressed')).toBe('true');
+        expect(screen.getByRole('button', { name: /^Public$/i }).getAttribute('aria-pressed')).toBe(
+            'true'
+        );
 
         fireEvent.change(screen.getByLabelText(/Binder name/i), {
             target: { value: 'Trade Binder' }
         });
         fireEvent.click(screen.getByRole('button', { name: /Fire/i }));
-        fireEvent.click(screen.getByRole('button', { name: /^Public$/i }));
 
         fireEvent.click(screen.getByRole('button', { name: /Create binder$/i }));
 
@@ -215,6 +217,7 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
                     visibility: BinderVisibility.PUBLIC
                 })
             );
+            expect(mockRouterPush).toHaveBeenCalledWith('/dashboard/binders/b_new');
         });
     });
 
@@ -597,6 +600,98 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
         ).toBeTruthy();
         expect(screen.getByRole('button', { name: /Select Pikachu Cover 28/i })).toBeTruthy();
     });
+
+    it('shows quick Share button on public hub cards (hiding it on private binders) and copies public link', async () => {
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: { writeText }
+        });
+        const fetchSpy = vi
+            .spyOn(globalThis, 'fetch')
+            .mockResolvedValue(new Response(null, { status: 200 }));
+
+        useProfileStore.setState({
+            profile: {
+                id: 'user_1',
+                name: 'Misty',
+                image: null,
+                username: 'misty',
+                displayUsername: 'Misty',
+                usernameUpdatedAt: null,
+                bio: null,
+                socialHandles: {},
+                isProfilePublic: true,
+                wishlistVisibility: 'INHERIT_PROFILE' as never,
+                tradeListVisibility: 'INHERIT_PROFILE' as never,
+                portfolioVisibility: 'INHERIT_PROFILE' as never,
+                showPortfolioCostBasis: false,
+                avatarCardId: null,
+                avatarCrop: null,
+                showcaseBinderId: null,
+                updatedAt: new Date(),
+                createdAt: new Date()
+            }
+        });
+
+        mockBinders = [
+            {
+                id: 'b_pub',
+                userId: 'user_1',
+                name: 'Public Trade',
+                slug: 'public-trade',
+                description: null,
+                visibility: BinderVisibility.PUBLIC,
+                cols: 4,
+                rows: 3,
+                hidePrices: false,
+                color: 'fire',
+                coverCardId: null,
+                coverCrop: null,
+                createdAt: new Date(),
+                updatedAt: new Date(),
+                deletedAt: null
+            },
+            {
+                id: 'b_priv',
+                userId: 'user_1',
+                name: 'Private Vault',
+                slug: 'private-vault',
+                description: null,
+                visibility: BinderVisibility.PRIVATE,
+                cols: 4,
+                rows: 3,
+                hidePrices: false,
+                color: 'slate',
+                coverCardId: null,
+                coverCrop: null,
+                createdAt: new Date(),
+                updatedAt: new Date(),
+                deletedAt: null
+            }
+        ];
+
+        try {
+            render(
+                <TooltipProvider>
+                    <BindersHubView />
+                </TooltipProvider>
+            );
+
+            const shareBtn = screen.getByRole('button', { name: /Share Public Trade/i });
+            expect(screen.queryByRole('button', { name: /Share Private Vault/i })).toBeNull();
+
+            fireEvent.click(shareBtn);
+            await waitFor(() => {
+                expect(writeText).toHaveBeenCalledWith(
+                    expect.stringContaining('/u/misty/public-trade')
+                );
+            });
+        } finally {
+            useProfileStore.setState({ profile: null });
+            fetchSpy.mockRestore();
+        }
+    });
 });
 
 describe('BinderResizeModal (BDD)', () => {
@@ -719,6 +814,9 @@ describe('BinderResizeModal (BDD)', () => {
 
         try {
             render(<BinderFormModal isOpen onClose={vi.fn()} />);
+            expect(
+                screen.getByRole('button', { name: /^Private$/i }).getAttribute('aria-pressed')
+            ).toBe('true');
             fireEvent.click(screen.getByRole('button', { name: /^Public$/i }));
             await waitFor(() => {
                 expect(screen.getByText(/Claim a @username to publish/i)).toBeTruthy();

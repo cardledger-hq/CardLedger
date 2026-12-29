@@ -592,3 +592,17 @@ model UserActivityDay {
     @@index([day])
     @@index([lastSeenAt])
 }
+
+// ─── R2-Cached Dynamic OG Preview Images ──────────────────────────────────────
+// Kept in a dedicated table rather than nullable columns on User/Binder so core
+// queries (including Better Auth's prismaAdapter) stay decoupled from OG cache
+// state and Vercel Previews work cleanly before migrations deploy to production.
+model OgImageCache {
+    entityType String
+    entityId   String
+    imageKey   String
+    updatedAt  DateTime @default(now()) @updatedAt
+
+    @@id([entityType, entityId])
+    @@index([updatedAt])
+}

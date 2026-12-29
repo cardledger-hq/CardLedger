@@ -197,10 +197,12 @@ describe('binderRouter, wishlistRouter & collectionRouter integrity', () => {
             [{ where: { id: 'slot_3' }, data: { slotIndex: 4 } }],
             [{ where: { id: 'slot_9' }, data: { slotIndex: 12 } }]
         ]);
-        expect(mockTx.binder.update).toHaveBeenCalledWith({
-            where: { id: 'binder_1' },
-            data: { cols: 4, rows: 3 }
-        });
+        expect(mockTx.binder.update).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { id: 'binder_1' },
+                data: { cols: 4, rows: 3 }
+            })
+        );
     });
 
     it('resolves LWW slotIndex collisions losslessly: newer incoming write wins slot and displaces older occupant', async () => {

@@ -1,6 +1,12 @@
 import { create } from 'zustand/react';
-import { persist, PersistStorage, StorageValue } from 'zustand/middleware';
-import { get, set, del } from 'idb-keyval';
+import { persist } from 'zustand/middleware';
+import {
+    createIndexedDbStorage,
+    isClientNetworkError,
+    nextMonotonicTimestamp,
+    toDateOrNow,
+    toNullableDate
+} from './storeUtils';
 import { ProfileSectionVisibility } from '@/prisma/generated/enums';
 import { trpcClient } from '@/src/utils/trpc';
 import { toast } from 'sonner';
@@ -78,25 +84,6 @@ type PersistedState = {
     offline_mutations: ProfileOfflineMutation[];
 };
 
-function toDateOrNow(value: Date | string | null | undefined): Date {
-    if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
-    if (typeof value === 'string') {
-        const parsed = new Date(value);
-        if (!Number.isNaN(parsed.getTime())) return parsed;
-    }
-    return new Date();
-}
-
-function toNullableDate(value: Date | string | null | undefined): Date | null {
-    if (!value) return null;
-    if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
-    if (typeof value === 'string') {
-        const parsed = new Date(value);
-        if (!Number.isNaN(parsed.getTime())) return parsed;
-    }
-    return null;
-}
-
 function normalizeProfile(raw: Partial<FrontendUserProfile> & { id: string }): FrontendUserProfile {
     return {
         id: raw.id,
@@ -138,40 +125,6 @@ function normalizeShowcaseCards(
         .sort((a, b) => a.slotIndex - b.slotIndex);
 }
 
-function isClientNetworkError(error: unknown): boolean {
-    const err = error as {
-        data?: { code?: string; httpStatus?: number };
-        message?: string;
-        name?: string;
-    };
-    const code = err?.data?.code;
-    if (
-        code === 'BAD_REQUEST' ||
-        code === 'NOT_FOUND' ||
-        code === 'UNAUTHORIZED' ||
-        code === 'FORBIDDEN' ||
-        code === 'CONFLICT' ||
-        code === 'TOO_MANY_REQUESTS'
-    ) {
-        return false;
-    }
-    return (
-        code === 'FETCH_ERROR' ||
-        code === 'CLIENT_OFFLINE' ||
-        Boolean(err?.message?.toLowerCase().includes('fetch')) ||
-        Boolean(err?.message?.toLowerCase().includes('network')) ||
-        (err?.name === 'TRPCClientError' && !err?.data?.httpStatus) ||
-        (typeof navigator !== 'undefined' && !navigator.onLine)
-    );
-}
-
-function nextMonotonicTimestamp(existing?: Date | string | null): number {
-    const now = Date.now();
-    if (!existing) return now;
-    const prev = existing instanceof Date ? existing.getTime() : new Date(existing).getTime();
-    return Number.isFinite(prev) ? Math.max(now, prev + 1) : now;
-}
-
 function enqueueCoalescedMutation(
     queue: ProfileOfflineMutation[],
     incoming: ProfileOfflineMutation
@@ -194,15 +147,7 @@ function enqueueCoalescedMutation(
     return [...withoutPrevSlots, incoming];
 }
 
-const indexedDbStorage: PersistStorage<PersistedState> = {
-    getItem: async (name: string) => (await get(name)) || null,
-    setItem: async (name: string, value: StorageValue<PersistedState>) => {
-        await set(name, value);
-    },
-    removeItem: async (name: string) => {
-        await del(name);
-    }
-};
+const indexedDbStorage = createIndexedDbStorage<PersistedState>();
 
 export type ProfileStoreState = PersistedState & {
     status: 'idle' | 'loading' | 'ready_from_cache' | 'ready_from_network' | 'error';

@@ -1,7 +1,11 @@
 import { router, protectedProcedure } from '../trpc';
 import { z } from 'zod';
+import { randomUUID } from 'node:crypto';
 import { prisma } from '@/src/lib/prisma';
 import { revalidateUserProfileCache } from '@/src/services/profileService';
+import { revalidatePublicBinderCache } from '@/src/services/publicBinderService';
+import { purgeBinderOgImage } from '@/src/services/ogImageService';
+import { loadPublicBinderSpecsForViewer } from '@/src/server/lib/publicBinderAccess';
 import { TRPCError } from '@trpc/server';
 import {
     BinderVisibility,
@@ -21,6 +25,7 @@ import {
     isValidBinderDimensions,
     isValidCustomSlug,
     MAX_BINDER_SLOT_INDEX,
+    MAX_FORK_BINDER_SLOTS,
     normalizeDesiredGrading,
     normalizeOptionalText,
     RESIZE_TEMP_SLOT_OFFSET,
@@ -79,6 +84,24 @@ function serializeBinder<
     };
 }
 
+const BINDER_CLIENT_SELECT = {
+    id: true,
+    createdAt: true,
+    updatedAt: true,
+    deletedAt: true,
+    userId: true,
+    name: true,
+    slug: true,
+    description: true,
+    visibility: true,
+    cols: true,
+    rows: true,
+    hidePrices: true,
+    color: true,
+    coverCardId: true,
+    coverCrop: true
+} as const;
+
 export const binderRouter = router({
     /**
      * Fetches all active binders and active binder entries for the signed-in user.
@@ -99,7 +122,8 @@ export const binderRouter = router({
             }),
             prisma.binder.findMany({
                 where: { userId, deletedAt: null },
-                orderBy: { createdAt: 'asc' }
+                orderBy: { createdAt: 'asc' },
+                select: BINDER_CLIENT_SELECT
             }),
             prisma.binderEntry.findMany({
                 where: {
@@ -139,7 +163,8 @@ export const binderRouter = router({
                     where: {
                         userId,
                         updatedAt: { gt: since }
-                    }
+                    },
+                    select: BINDER_CLIENT_SELECT
                 }),
                 prisma.binderEntry.findMany({
                     where: {
@@ -174,7 +199,7 @@ export const binderRouter = router({
                 name: z.string().trim().min(1, 'Binder name is required').max(80),
                 slug: z.string().trim().max(60).optional(),
                 description: z.string().max(500).nullable().optional(),
-                visibility: z.nativeEnum(BinderVisibility).default(BinderVisibility.PRIVATE),
+                visibility: z.nativeEnum(BinderVisibility).default(BinderVisibility.PUBLIC),
                 cols: z.number().int().default(DEFAULT_BINDER_COLS),
                 rows: z.number().int().default(DEFAULT_BINDER_ROWS),
                 hidePrices: z.boolean().default(false),
@@ -188,7 +213,8 @@ export const binderRouter = router({
 
             // Idempotent retry support for offline outbox (e.g. response dropped after commit)
             const existingById = await prisma.binder.findFirst({
-                where: { id: input.id, userId }
+                where: { id: input.id, userId },
+                select: BINDER_CLIENT_SELECT
             });
             if (existingById) {
                 return serializeBinder(existingById);
@@ -255,11 +281,13 @@ export const binderRouter = router({
                     color: input.color ?? null,
                     coverCardId: input.coverCardId ?? null,
                     coverCrop: input.coverCrop ?? Prisma.DbNull
-                }
+                },
+                select: BINDER_CLIENT_SELECT
             });
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
             revalidateUserProfileCache(userId);
+            revalidatePublicBinderCache({ userId, binderId: binder.id });
 
             return serializeBinder(binder);
         }),
@@ -288,7 +316,8 @@ export const binderRouter = router({
             const userId = ctx.user.id;
 
             const binder = await prisma.binder.findFirst({
-                where: { id: binderId, userId, deletedAt: null }
+                where: { id: binderId, userId, deletedAt: null },
+                select: BINDER_CLIENT_SELECT
             });
             if (!binder) {
                 throw new TRPCError({ code: 'NOT_FOUND', message: 'Binder not found.' });
@@ -358,11 +387,17 @@ export const binderRouter = router({
 
             const updated = await prisma.binder.update({
                 where: { id: binderId },
-                data
+                data,
+                select: BINDER_CLIENT_SELECT
             });
+
+            if (updated.visibility === BinderVisibility.PRIVATE) {
+                await purgeBinderOgImage(binderId).catch(() => {});
+            }
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
             revalidateUserProfileCache(userId);
+            revalidatePublicBinderCache({ userId, binderId });
 
             return { success: true, ignored: false, binder: serializeBinder(updated) };
         }),
@@ -382,7 +417,8 @@ export const binderRouter = router({
             const userId = ctx.user.id;
 
             const binder = await prisma.binder.findFirst({
-                where: { id: binderId, userId }
+                where: { id: binderId, userId },
+                select: { id: true, updatedAt: true }
             });
             if (!binder) return { success: true, ignored: false };
 
@@ -390,11 +426,14 @@ export const binderRouter = router({
                 return { success: true, ignored: true };
             }
 
+            await purgeBinderOgImage(binderId).catch(() => {});
+
             const deletedAt = new Date(clientTimestamp);
             await prisma.$transaction(async (tx) => {
                 await tx.binder.update({
                     where: { id: binderId },
-                    data: { deletedAt }
+                    data: { deletedAt },
+                    select: { id: true }
                 });
                 await tx.binderEntry.updateMany({
                     where: { binderId, deletedAt: null },
@@ -408,6 +447,7 @@ export const binderRouter = router({
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
             revalidateUserProfileCache(userId);
+            revalidatePublicBinderCache({ userId, binderId });
 
             return { success: true, ignored: false };
         }),
@@ -439,7 +479,8 @@ export const binderRouter = router({
             }
 
             const binder = await prisma.binder.findFirst({
-                where: { id: binderId, userId, deletedAt: null }
+                where: { id: binderId, userId, deletedAt: null },
+                select: { id: true, cols: true, rows: true, updatedAt: true }
             });
             if (!binder) {
                 throw new TRPCError({ code: 'NOT_FOUND', message: 'Binder not found.' });
@@ -497,7 +538,8 @@ export const binderRouter = router({
 
                 const updatedBinder = await tx.binder.update({
                     where: { id: binderId },
-                    data: { cols, rows }
+                    data: { cols, rows },
+                    select: BINDER_CLIENT_SELECT
                 });
 
                 const updatedEntries = await tx.binderEntry.findMany({
@@ -515,6 +557,7 @@ export const binderRouter = router({
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
             revalidateUserProfileCache(userId);
+            revalidatePublicBinderCache({ userId, binderId });
 
             return {
                 success: true,
@@ -708,6 +751,7 @@ export const binderRouter = router({
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
             revalidateUserProfileCache(userId);
+            revalidatePublicBinderCache({ userId, binderId: input.binderId });
 
             return { entry, needsPull };
         }),
@@ -805,6 +849,7 @@ export const binderRouter = router({
             if (entries.length > 0) {
                 await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
                 revalidateUserProfileCache(userId);
+                revalidatePublicBinderCache({ userId, binderId: input.binderId });
             }
 
             return { entries, skippedIds };
@@ -905,6 +950,7 @@ export const binderRouter = router({
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
             revalidateUserProfileCache(userId);
+            revalidatePublicBinderCache({ userId, binderId: entry.binderId });
 
             return { success: true, ignored: false, needsPull };
         }),
@@ -1059,6 +1105,7 @@ export const binderRouter = router({
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
             revalidateUserProfileCache(userId);
+            revalidatePublicBinderCache({ userId, binderId: entry.binderId });
 
             return { success: true, ignored: false, entry: updated };
         }),
@@ -1096,7 +1143,99 @@ export const binderRouter = router({
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
             revalidateUserProfileCache(userId);
+            revalidatePublicBinderCache({ userId, binderId: entry.binderId });
 
             return { success: true, ignored: false };
+        }),
+
+    /**
+     * Clones a publicly viewable binder into a brand-new binder owned by the
+     * signed-in caller (defaulting to PUBLIC, or PRIVATE when specified),
+     * preserving exact grid dimensions, slot positions, spine color, cover
+     * artwork, and exact variant/condition/grade specs as unowned Chase Slots
+     * (stripping original owner notes).
+     */
+    forkPublicBinder: protectedProcedure
+        .input(
+            z.object({
+                username: z.string().trim().min(1).max(40),
+                binderSlug: z.string().trim().min(1).max(60),
+                name: z.string().trim().min(1).max(80).optional(),
+                visibility: z.nativeEnum(BinderVisibility).default(BinderVisibility.PUBLIC)
+            })
+        )
+        .mutation(async ({ input, ctx }) => {
+            const viewerUserId = ctx.user.id;
+            const { binder: sourceBinder, specs: preparedSpecs } =
+                await loadPublicBinderSpecsForViewer({
+                    viewerUserId,
+                    username: input.username,
+                    binderSlug: input.binderSlug,
+                    tooManySlotsMessage: `Binders with more than ${MAX_FORK_BINDER_SLOTS} slots cannot be forked at once.`
+                });
+
+            const preparedSlots = preparedSpecs.map((slot) => ({
+                id: randomUUID(),
+                ...slot
+            }));
+
+            const finalName = (input.name?.trim() || sourceBinder.name).slice(0, 80);
+            const newBinderId = randomUUID();
+
+            const createdBinder = await prisma.$transaction(async (tx) => {
+                const viewerExisting = await tx.binder.findMany({
+                    where: { userId: viewerUserId, deletedAt: null },
+                    select: { slug: true }
+                });
+                const resolvedSlug = resolveUniqueBinderSlug(
+                    finalName,
+                    viewerExisting.map((b) => b.slug)
+                );
+
+                const binder = await tx.binder.create({
+                    data: {
+                        id: newBinderId,
+                        userId: viewerUserId,
+                        name: finalName,
+                        slug: resolvedSlug,
+                        description: null,
+                        visibility: input.visibility,
+                        cols: sourceBinder.cols,
+                        rows: sourceBinder.rows,
+                        hidePrices: false,
+                        color: sourceBinder.color ?? null,
+                        coverCardId: sourceBinder.coverCardId ?? null,
+                        coverCrop: sourceBinder.coverCrop ?? Prisma.DbNull
+                    },
+                    select: BINDER_CLIENT_SELECT
+                });
+
+                if (preparedSlots.length > 0) {
+                    await tx.binderEntry.createMany({
+                        data: preparedSlots.map((slot) => ({
+                            id: slot.id,
+                            binderId: binder.id,
+                            slotIndex: slot.slotIndex,
+                            collectionEntryId: null,
+                            cardId: slot.cardId,
+                            desiredVariant: slot.desiredVariant,
+                            desiredCondition: slot.desiredCondition,
+                            desiredGradingCompany: slot.desiredGradingCompany,
+                            desiredGrade: slot.desiredGrade,
+                            note: null
+                        }))
+                    });
+                }
+
+                return binder;
+            });
+
+            await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${viewerUserId})`;
+            revalidateUserProfileCache(viewerUserId);
+
+            return {
+                binder: serializeBinder(createdBinder),
+                entryCount: preparedSlots.length
+            };
         })
 });
