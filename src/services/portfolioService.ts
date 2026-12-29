@@ -72,17 +72,52 @@ export type PortfolioChartPoint = {
     costBasis: number;
 };
 
-export async function getPortfolioValue(userId: string): Promise<PortfolioChartPoint[]> {
+export type PublicPortfolioChartPoint = {
+    date: string;
+    price: number;
+    costBasis?: number;
+};
+
+export type GetPortfolioValueOptions = {
+    includeCostBasis?: boolean;
+};
+
+export async function getPortfolioValue(
+    userId: string,
+    options?: { includeCostBasis?: true }
+): Promise<PortfolioChartPoint[]>;
+export async function getPortfolioValue(
+    userId: string,
+    options: { includeCostBasis: false }
+): Promise<PublicPortfolioChartPoint[]>;
+export async function getPortfolioValue(
+    userId: string,
+    options?: GetPortfolioValueOptions
+): Promise<PublicPortfolioChartPoint[]>;
+export async function getPortfolioValue(
+    userId: string,
+    options?: GetPortfolioValueOptions
+): Promise<PublicPortfolioChartPoint[]> {
+    const includeCostBasis = options?.includeCostBasis ?? true;
+
     const collection = await prisma.collectionEntry.findMany({
         where: { userId, deletedAt: null },
-        select: {
-            cardId: true,
-            createdAt: true,
-            purchasePrice: true,
-            variant: true,
-            condition: true,
-            customMarketValue: true
-        }
+        select: includeCostBasis
+            ? {
+                  cardId: true,
+                  createdAt: true,
+                  purchasePrice: true,
+                  variant: true,
+                  condition: true,
+                  customMarketValue: true
+              }
+            : {
+                  cardId: true,
+                  createdAt: true,
+                  variant: true,
+                  condition: true,
+                  customMarketValue: true
+              }
     });
     if (collection.length === 0) return [];
 
@@ -123,7 +158,7 @@ export async function getPortfolioValue(userId: string): Promise<PortfolioChartP
         priceLookup.get(h.cardId)!.set(h.timestamp, h);
     }
 
-    const chartData: PortfolioChartPoint[] = [];
+    const chartData: PublicPortfolioChartPoint[] = [];
     const lastKnownPrices = new Map<string, number>();
 
     for (const date of allDates) {
@@ -147,7 +182,9 @@ export async function getPortfolioValue(userId: string): Promise<PortfolioChartP
             // Only count towards portfolio total if we owned it on this date
             if (date < purchaseDate) continue;
 
-            dailyCost += Number(entry.purchasePrice);
+            if (includeCostBasis && 'purchasePrice' in entry) {
+                dailyCost += Number(entry.purchasePrice);
+            }
             dailyMarket += lastKnownPrices.get(cacheKey) || 0;
         }
 
@@ -155,15 +192,24 @@ export async function getPortfolioValue(userId: string): Promise<PortfolioChartP
             const purchaseDate = entry.createdAt.toISOString().split('T')[0];
             if (date < purchaseDate) continue;
 
-            dailyCost += Number(entry.purchasePrice);
+            if (includeCostBasis && 'purchasePrice' in entry) {
+                dailyCost += Number(entry.purchasePrice);
+            }
             dailyMarket += Number(entry.customMarketValue);
         }
 
-        if (dailyCost > 0 || dailyMarket > 0) {
+        if (includeCostBasis) {
+            if (dailyCost > 0 || dailyMarket > 0) {
+                chartData.push({
+                    date,
+                    price: Number(dailyMarket.toFixed(2)),
+                    costBasis: Number(dailyCost.toFixed(2))
+                });
+            }
+        } else if (dailyMarket > 0) {
             chartData.push({
                 date,
-                price: Number(dailyMarket.toFixed(2)),
-                costBasis: Number(dailyCost.toFixed(2))
+                price: Number(dailyMarket.toFixed(2))
             });
         }
     }

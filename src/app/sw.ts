@@ -4,7 +4,13 @@
 
 import { defaultCache } from "@serwist/turbopack/worker";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
-import { NetworkFirst, Serwist } from "serwist";
+import {
+    CacheableResponsePlugin,
+    ExpirationPlugin,
+    NetworkFirst,
+    Serwist,
+    StaleWhileRevalidate
+} from "serwist";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -28,6 +34,24 @@ const serwist = new Serwist({
         networkTimeoutSeconds: 3, 
         cacheName: "pages-cache",
       }), 
+    },
+    {
+      // Google OAuth avatar URLs have no file extension, so defaultCache skips them.
+      matcher: ({ url }) =>
+        url.hostname === "lh3.googleusercontent.com" ||
+        url.hostname === "cdn.discordapp.com",
+      handler: new StaleWhileRevalidate({
+        cacheName: "oauth-avatars",
+        plugins: [
+          new CacheableResponsePlugin({
+            statuses: [0, 200],
+          }),
+          new ExpirationPlugin({
+            maxEntries: 16,
+            maxAgeSeconds: 60 * 60 * 24 * 30,
+          }),
+        ],
+      }),
     },
     ...defaultCache,
   ],

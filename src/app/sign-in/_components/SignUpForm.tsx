@@ -1,83 +1,91 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import { authClient } from '@/src/lib/auth-client';
 import { Button } from '@/src/components/ui/button';
 import { Input } from '@/src/components/ui/input';
 import { Label } from '@/src/components/ui/label';
+import { validateUsername } from '@/src/shared-types/profile';
 
 export function SignUpForm() {
     const [error, setError] = useState<string | null>(null);
     const [username, setUsername] = useState('');
     const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
     const [checkingUsername, setCheckingUsername] = useState(false);
-    const [submitAttempts, setSubmitAttempts] = useState(0);
 
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
 
-    // Derived: a too-short username always reads as "no result", without
-    // needing a setState() inside the effect (react-hooks/set-state-in-effect).
-    const effectiveUsernameAvailable = username.length < 3 ? null : usernameAvailable;
+    const usernameValidation = username.length > 0 ? validateUsername(username) : null;
+
+    // Derived: invalid/reserved usernames never read as available without
+    // needing setState() inside the effect (react-hooks/set-state-in-effect).
+    const effectiveUsernameAvailable =
+        !usernameValidation || !usernameValidation.ok ? null : usernameAvailable;
 
     useEffect(() => {
-        if (username.length < 3) return;
+        if (!usernameValidation || !usernameValidation.ok) return;
 
+        let cancelled = false;
+        const normalized = usernameValidation.normalized;
         const timer = setTimeout(async () => {
             setCheckingUsername(true);
             try {
-                const { data } = await authClient.isUsernameAvailable({ username });
-                setUsernameAvailable(data?.available ?? null);
+                const { data } = await authClient.isUsernameAvailable({ username: normalized });
+                if (!cancelled) {
+                    setUsernameAvailable(data?.available ?? null);
+                }
             } catch (err) {
                 console.error('Error checking username:', err);
             } finally {
-                setCheckingUsername(false);
+                if (!cancelled) {
+                    setCheckingUsername(false);
+                }
             }
         }, 200);
 
-        return () => clearTimeout(timer);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [username]);
 
     async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
         e.preventDefault();
         setError(null);
 
-        if (username.length < 3 || username.length > 20)
-            return setError('Username must be 3-20 chars');
-        if (!/^[a-zA-Z0-9_-]+$/.test(username)) return setError('Invalid characters in username');
+        const validated = validateUsername(username);
+        if (!validated.ok) return setError(validated.error);
         if (effectiveUsernameAvailable === false) return setError('Username is taken');
 
         try {
             const response = await authClient.signUp.email({
                 email,
                 password,
-                username,
+                username: validated.display,
                 name
             });
 
             if (response.error) {
                 setError(response.error.message || 'Something went wrong.');
-                setSubmitAttempts((p) => p + 1);
             } else if (response.data.token === null && response.data.user) {
                 setName('');
                 setUsername('');
                 setEmail('');
                 setPassword('');
                 setError(`Success! Please verify email: ${response.data.user.email}`);
-                setSubmitAttempts((p) => p + 1);
             } else {
                 window.location.href = '/dashboard';
             }
-        } catch (error) {
+        } catch {
             setError('Network error.');
-            setSubmitAttempts((p) => p + 1);
         }
     }
 
     return (
         <div className='space-y-4 py-4'>
-            {error && <p className='text-destructive text-sm font-medium'>{error}</p>}
+            {error && <p className='text-sm font-medium text-red-600 dark:text-red-400'>{error}</p>}
             <form onSubmit={handleSubmit} className='space-y-4'>
                 <div className='space-y-2'>
                     <Label htmlFor='signup-name'>Name (Optional)</Label>
@@ -97,7 +105,8 @@ export function SignUpForm() {
                             value={username}
                             onChange={(e) => setUsername(e.target.value)}
                             className={
-                                effectiveUsernameAvailable === false
+                                effectiveUsernameAvailable === false ||
+                                (usernameValidation && !usernameValidation.ok)
                                     ? 'border-red-500 focus-visible:ring-red-500'
                                     : ''
                             }
@@ -112,6 +121,11 @@ export function SignUpForm() {
                             )}
                         </div>
                     </div>
+                    {usernameValidation && !usernameValidation.ok && (
+                        <p className='text-xs text-red-600 dark:text-red-400'>
+                            {usernameValidation.error}
+                        </p>
+                    )}
                 </div>
                 <div className='space-y-2'>
                     <Label htmlFor='signup-email'>Email</Label>

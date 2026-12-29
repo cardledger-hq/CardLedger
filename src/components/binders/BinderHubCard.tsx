@@ -11,8 +11,7 @@ import {
     resolveBinderColorStyle,
     ResolvedBinderSlot
 } from '@/src/shared-types/binderView';
-import { ResilientImage } from '@/src/components/cards/ResilientImage';
-import r2ImageLoader from '@/src/lib/loader';
+import { BinderCoverArtwork } from '@/src/components/binders/BinderCoverArtwork';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { Button } from '@/src/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
@@ -36,8 +35,6 @@ export function BinderHubCard({
     const colorStyle = resolveBinderColorStyle(binder.color);
     const previewSlots = getBinderCoverPreviewCards(slots);
     const isPublic = binder.visibility === BinderVisibility.PUBLIC;
-    const crop = binder.coverCrop ?? { x: 50, y: 50, zoom: 1, rotate: 0 };
-    const coverRotate = crop.rotate ?? 0;
     const createdLabel = formatBinderDate(binder.createdAt);
 
     const binderHref = `/dashboard/binders/${encodeURIComponent(binder.id)}`;
@@ -56,59 +53,14 @@ export function BinderHubCard({
                 >
                     {/* Cover artwork window: custom zoomed card OR 2x2 mosaic of first 4 slots */}
                     <div className='relative border-b border-border/60 bg-muted/30 p-2 sm:p-2.5'>
-                        {coverImageKey ? (
-                            <div className='relative aspect-[2.5/3.5] w-full overflow-hidden rounded-md border border-border/60 bg-muted shadow-sm'>
-                                <ResilientImage
-                                    loader={r2ImageLoader}
-                                    src={coverImageKey}
-                                    alt={`${binder.name} cover`}
-                                    fill
-                                    sizes='640px'
-                                    className='object-cover transition-transform duration-300'
-                                    style={{
-                                        objectPosition: `${crop.x}% ${crop.y}%`,
-                                        transform: `scale(${crop.zoom}) rotate(${coverRotate}deg)`,
-                                        transformOrigin: `${crop.x}% ${crop.y}%`
-                                    }}
-                                />
-                            </div>
-                        ) : (
-                            <div className='grid grid-cols-2 gap-1 sm:gap-1.5'>
-                                {Array.from({ length: 4 }).map((_, idx) => {
-                                    const slot = previewSlots[idx];
-                                    if (!slot) {
-                                        return (
-                                            <div
-                                                key={idx}
-                                                aria-hidden='true'
-                                                className='aspect-[2.5/3.5] rounded border border-dashed border-border/80 bg-background/40'
-                                            />
-                                        );
-                                    }
-                                    return (
-                                        <div
-                                            key={slot.id}
-                                            className={`relative aspect-[2.5/3.5] overflow-hidden rounded border bg-muted ${
-                                                slot.isChase
-                                                    ? 'border-dashed border-muted-foreground/65'
-                                                    : 'border-border/60'
-                                            }`}
-                                        >
-                                            <ResilientImage
-                                                loader={r2ImageLoader}
-                                                src={slot.imageKey}
-                                                alt={slot.cardName}
-                                                fill
-                                                sizes='96px'
-                                                className={`object-cover ${
-                                                    slot.isChase ? 'opacity-65 grayscale-[55%]' : ''
-                                                }`}
-                                            />
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        )}
+                        <BinderCoverArtwork
+                            binderName={binder.name}
+                            coverImageKey={coverImageKey}
+                            coverCrop={binder.coverCrop}
+                            previewCards={previewSlots}
+                            coverSizes='640px'
+                            imageClassName='transition-transform duration-300'
+                        />
                     </div>
 
                     {/* Metadata footer */}

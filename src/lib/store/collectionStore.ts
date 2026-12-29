@@ -9,6 +9,7 @@ import { cardIdRedirects } from '@/src/lib/cardRedirects';
 import { normalizeCertNumber } from '@/src/shared-types/grading';
 import { normalizeOptionalText } from '@/src/shared-types/binder';
 import { useBinderStore } from './binderStore';
+import { useProfileStore } from './profileStore';
 
 let isPulling = false;
 let pendingPull = false;
@@ -481,6 +482,7 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     entries: state.entries.filter((e) => e.id !== entryId)
                 }));
                 useBinderStore.getState().removeEntriesForCollectionEntry(entryId);
+                useProfileStore.getState().removeShowcaseEntryLocally(entryId);
 
                 if (!navigator.onLine) {
                     set((state) => ({
@@ -507,6 +509,7 @@ export const useCollectionStore = create<CollectionStoreState>()(
                         toast.error(error.message || 'Server rejected the update.');
                         set({ entries: previousEntries });
                         void useBinderStore.getState().pullChanges();
+                        void useProfileStore.getState().pullChanges();
                     }
                 }
             },

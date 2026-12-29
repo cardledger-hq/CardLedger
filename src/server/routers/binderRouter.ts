@@ -1,6 +1,7 @@
 import { router, protectedProcedure } from '../trpc';
 import { z } from 'zod';
 import { prisma } from '@/src/lib/prisma';
+import { revalidateUserProfileCache } from '@/src/services/profileService';
 import { TRPCError } from '@trpc/server';
 import {
     BinderVisibility,
@@ -258,6 +259,7 @@ export const binderRouter = router({
             });
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
+            revalidateUserProfileCache(userId);
 
             return serializeBinder(binder);
         }),
@@ -360,6 +362,7 @@ export const binderRouter = router({
             });
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
+            revalidateUserProfileCache(userId);
 
             return { success: true, ignored: false, binder: serializeBinder(updated) };
         }),
@@ -397,9 +400,14 @@ export const binderRouter = router({
                     where: { binderId, deletedAt: null },
                     data: { deletedAt }
                 });
+                await tx.user.updateMany({
+                    where: { id: userId, showcaseBinderId: binderId },
+                    data: { showcaseBinderId: null }
+                });
             });
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
+            revalidateUserProfileCache(userId);
 
             return { success: true, ignored: false };
         }),
@@ -506,6 +514,7 @@ export const binderRouter = router({
             });
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
+            revalidateUserProfileCache(userId);
 
             return {
                 success: true,
@@ -698,6 +707,7 @@ export const binderRouter = router({
             });
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
+            revalidateUserProfileCache(userId);
 
             return { entry, needsPull };
         }),
@@ -794,6 +804,7 @@ export const binderRouter = router({
 
             if (entries.length > 0) {
                 await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
+                revalidateUserProfileCache(userId);
             }
 
             return { entries, skippedIds };
@@ -893,6 +904,7 @@ export const binderRouter = router({
             });
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
+            revalidateUserProfileCache(userId);
 
             return { success: true, ignored: false, needsPull };
         }),
@@ -1046,6 +1058,7 @@ export const binderRouter = router({
             });
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
+            revalidateUserProfileCache(userId);
 
             return { success: true, ignored: false, entry: updated };
         }),
@@ -1082,6 +1095,7 @@ export const binderRouter = router({
             });
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
+            revalidateUserProfileCache(userId);
 
             return { success: true, ignored: false };
         })

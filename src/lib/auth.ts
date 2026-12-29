@@ -4,6 +4,11 @@ import { prisma } from '@/src/lib/prisma';
 import { nextCookies } from 'better-auth/next-js';
 import { oAuthProxy, username } from 'better-auth/plugins';
 import { Resend } from 'resend';
+import {
+    isAllowedUsername,
+    USERNAME_MAX_LENGTH,
+    USERNAME_MIN_LENGTH
+} from '@/src/shared-types/profile';
 import { resolveAuthRuntimeConfig } from './authConfig';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -58,7 +63,11 @@ export const auth = betterAuth({
         }
     },
     plugins: [
-        username(),
+        username({
+            minUsernameLength: USERNAME_MIN_LENGTH,
+            maxUsernameLength: USERNAME_MAX_LENGTH,
+            usernameValidator: (value) => isAllowedUsername(value)
+        }),
         ...(authRuntime.enableOAuthProxy
             ? [
                   oAuthProxy({

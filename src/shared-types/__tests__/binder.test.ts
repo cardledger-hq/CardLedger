@@ -141,15 +141,23 @@ describe('analyzeBinderResize & computeBinderResizeMoves', () => {
 });
 
 describe('binder slug helpers', () => {
-    it('normalizes accents, symbols, and reserves "wishlist" route slug', () => {
+    it('normalizes accents, symbols, and reserves profile route slugs', () => {
         expect(slugifyBinderName('Pokémon 151 Master Set!')).toBe('pokemon-151-master-set');
         expect(slugifyBinderName('Wishlist')).toBe('wishlist-binder');
+        expect(slugifyBinderName('Trade')).toBe('trade-binder');
+        expect(slugifyBinderName('Following')).toBe('following-binder');
+        expect(slugifyBinderName('Activity')).toBe('activity-binder');
         expect(slugifyBinderName('   !!!   ')).toBe('binder');
     });
 
     it('validates custom slugs and resolves unique suffixes', () => {
         expect(isValidCustomSlug('trade-binder')).toBe(true);
         expect(isValidCustomSlug('wishlist')).toBe(false);
+        expect(isValidCustomSlug('trade')).toBe(false);
+        expect(isValidCustomSlug('portfolio')).toBe(false);
+        expect(isValidCustomSlug('following')).toBe(false);
+        expect(isValidCustomSlug('followers')).toBe(false);
+        expect(isValidCustomSlug('activity')).toBe(false);
         expect(isValidCustomSlug('Invalid_Slug')).toBe(false);
 
         expect(resolveUniqueBinderSlug('Trade Binder', [])).toBe('trade-binder');

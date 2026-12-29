@@ -47,6 +47,12 @@ enum BinderVisibility {
     PUBLIC
 }
 
+enum ProfileSectionVisibility {
+    INHERIT_PROFILE
+    PUBLIC
+    PRIVATE
+}
+
 enum WishlistIntent {
     NONE
     WANT_TO_BUY
@@ -161,6 +167,7 @@ model Card {
     priceHistory       PriceHistory[]
     inCollections      CollectionEntry[]
     coverForBinders    Binder[]          @relation("BinderCoverCard")
+    avatarForUsers     User[]            @relation("UserAvatarCard")
     chaseBinderEntries BinderEntry[]
     wishlistItems      WishlistItem[]
 
@@ -332,11 +339,30 @@ model User {
     binders       Binder[]
     wishlist      WishlistItem[]
 
-    username        String?
-    displayUsername String?
+    username          String?
+    displayUsername   String?
+    usernameUpdatedAt DateTime?
+
+    bio                    String?
+    socialHandles          Json?
+    isProfilePublic        Boolean                  @default(true)
+    wishlistVisibility     ProfileSectionVisibility @default(INHERIT_PROFILE)
+    tradeListVisibility    ProfileSectionVisibility @default(INHERIT_PROFILE)
+    portfolioVisibility    ProfileSectionVisibility @default(INHERIT_PROFILE)
+    showPortfolioCostBasis Boolean                  @default(false)
+
+    avatarCardId String?
+    avatarCard   Card?   @relation("UserAvatarCard", fields: [avatarCardId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+    avatarCrop   Json?
+
+    showcaseBinderId String?
+    showcaseBinder   Binder?        @relation("UserShowcaseBinder", fields: [showcaseBinderId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+    showcaseCards    ShowcaseCard[]
 
     @@unique([email])
     @@unique([username])
+    @@index([avatarCardId])
+    @@index([showcaseBinderId])
     @@map("user")
 }
 
@@ -429,10 +455,32 @@ model CollectionEntry {
     tradeNote   String?
 
     binderEntries BinderEntry[]
+    showcaseCards ShowcaseCard[]
 
     @@index([userId])
+    @@index([userId, tradeStatus])
     @@index([cardId])
     @@index([updatedAt])
+}
+
+model ShowcaseCard {
+    id        String   @id @default(cuid())
+    createdAt DateTime @default(now())
+    updatedAt DateTime @default(now()) @updatedAt
+
+    userId String
+    user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    slotIndex Int
+
+    collectionEntryId String
+    collectionEntry   CollectionEntry @relation(fields: [collectionEntryId], references: [id], onDelete: Cascade)
+
+    @@unique([userId, slotIndex])
+    @@unique([userId, collectionEntryId])
+    @@index([userId])
+    @@index([userId, updatedAt])
+    @@index([collectionEntryId])
 }
 
 model Binder {
@@ -458,7 +506,8 @@ model Binder {
     coverCard   Card?   @relation("BinderCoverCard", fields: [coverCardId], references: [id], onDelete: SetNull, onUpdate: Cascade)
     coverCrop   Json?
 
-    entries BinderEntry[]
+    entries          BinderEntry[]
+    showcasedByUsers User[]        @relation("UserShowcaseBinder")
 
     @@index([userId])
     @@index([userId, updatedAt])

@@ -18,8 +18,7 @@ export const navItems = [
     { href: '/', label: 'Home' },
     { href: '/dashboard', label: 'Dashboard' },
     { href: '/cards', label: 'Cards' },
-    { href: '/sets', label: 'Sets' },
-    { href: '/about', label: 'About' }
+    { href: '/sets', label: 'Sets' }
 ];
 
 function ActiveNavLink({ href, label }: { href: string; label: string }) {
