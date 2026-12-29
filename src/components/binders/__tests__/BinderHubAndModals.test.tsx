@@ -182,7 +182,7 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
         mockResizeBinder.mockResolvedValue(undefined);
     });
 
-    it('Given 0 binders, When creating a binder, Then 4x3 is default and createBinder receives selected fields', async () => {
+    it('Given 0 binders, When creating a binder, Then 4x3 and Public are defaults and createBinder receives selected fields', async () => {
         render(
             <TooltipProvider>
                 <BindersHubView />
@@ -193,15 +193,17 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /Create binder/i }));
 
-        // Verify 4x3 preset button is active by default
+        // Verify 4x3 preset and Public visibility are active by default
         const fourByThree = await screen.findByRole('button', { name: /4×3/i });
         expect(fourByThree.getAttribute('aria-pressed')).toBe('true');
+        expect(screen.getByRole('button', { name: /^Public$/i }).getAttribute('aria-pressed')).toBe(
+            'true'
+        );
 
         fireEvent.change(screen.getByLabelText(/Binder name/i), {
             target: { value: 'Trade Binder' }
         });
         fireEvent.click(screen.getByRole('button', { name: /Fire/i }));
-        fireEvent.click(screen.getByRole('button', { name: /^Public$/i }));
 
         fireEvent.click(screen.getByRole('button', { name: /Create binder$/i }));
 
@@ -215,6 +217,7 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
                     visibility: BinderVisibility.PUBLIC
                 })
             );
+            expect(mockRouterPush).toHaveBeenCalledWith('/dashboard/binders/b_new');
         });
     });
 
@@ -719,6 +722,9 @@ describe('BinderResizeModal (BDD)', () => {
 
         try {
             render(<BinderFormModal isOpen onClose={vi.fn()} />);
+            expect(
+                screen.getByRole('button', { name: /^Private$/i }).getAttribute('aria-pressed')
+            ).toBe('true');
             fireEvent.click(screen.getByRole('button', { name: /^Public$/i }));
             await waitFor(() => {
                 expect(screen.getByText(/Claim a @username to publish/i)).toBeTruthy();

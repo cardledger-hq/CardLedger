@@ -153,8 +153,12 @@ function BinderFormModalContent({
             ? (editingBinder.color as BinderColor)
             : 'slate'
     );
+    const defaultNewVisibility =
+        userProfile !== null && userProfile.username === null
+            ? BinderVisibility.PRIVATE
+            : BinderVisibility.PUBLIC;
     const [visibility, setVisibility] = useState<BinderVisibility>(
-        editingBinder?.visibility ?? BinderVisibility.PRIVATE
+        editingBinder?.visibility ?? defaultNewVisibility
     );
     const [hidePrices, setHidePrices] = useState(Boolean(editingBinder?.hidePrices));
     const [coverCardId, setCoverCardId] = useState<string | null>(
@@ -440,18 +444,6 @@ function BinderFormModalContent({
                                 <div className='grid grid-cols-2 rounded-md border border-border bg-muted/40 p-0.5'>
                                     <button
                                         type='button'
-                                        aria-pressed={visibility === BinderVisibility.PRIVATE}
-                                        onClick={() => setVisibility(BinderVisibility.PRIVATE)}
-                                        className={`rounded-sm px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                                            visibility === BinderVisibility.PRIVATE
-                                                ? 'bg-card text-foreground shadow-sm'
-                                                : 'text-muted-foreground hover:text-foreground'
-                                        }`}
-                                    >
-                                        Private
-                                    </button>
-                                    <button
-                                        type='button'
                                         aria-pressed={visibility === BinderVisibility.PUBLIC}
                                         onClick={() => {
                                             if (
@@ -470,6 +462,18 @@ function BinderFormModalContent({
                                         }`}
                                     >
                                         Public
+                                    </button>
+                                    <button
+                                        type='button'
+                                        aria-pressed={visibility === BinderVisibility.PRIVATE}
+                                        onClick={() => setVisibility(BinderVisibility.PRIVATE)}
+                                        className={`rounded-sm px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                            visibility === BinderVisibility.PRIVATE
+                                                ? 'bg-card text-foreground shadow-sm'
+                                                : 'text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        Private
                                     </button>
                                 </div>
                             </div>
@@ -556,7 +560,7 @@ function BinderFormModalContent({
                                     Cancel
                                 </Button>
                                 <Button type='submit' disabled={isSubmitting}>
-                                    {isSubmitting && (
+                                    {isEdit && isSubmitting && (
                                         <Loader2
                                             className='mr-2 h-4 w-4 animate-spin'
                                             aria-hidden='true'

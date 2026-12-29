@@ -28,6 +28,32 @@ import {
 let isPulling = false;
 let pendingPull = false;
 
+type PendingBinderCreateOutcome = 'synced' | 'queued' | 'failed';
+const pendingBinderCreates = new Map<string, Promise<PendingBinderCreateOutcome>>();
+
+function hasQueuedBinderCreate(
+    binderId: string,
+    mutations: BinderOfflineMutation[]
+): boolean {
+    return mutations.some((m) => m.type === 'CREATE_BINDER' && m.id === binderId);
+}
+
+async function waitForBinderReady(
+    binderId: string,
+    getState: () => BinderStoreState
+): Promise<'ready' | 'queue' | 'aborted'> {
+    const pending = pendingBinderCreates.get(binderId);
+    if (pending) {
+        const outcome = await pending;
+        if (outcome === 'failed') return 'aborted';
+        if (outcome === 'queued') return 'queue';
+    }
+    if (hasQueuedBinderCreate(binderId, getState().offline_mutations)) {
+        return 'queue';
+    }
+    return 'ready';
+}
+
 export type FrontendBinder = Omit<Binder, 'coverCrop'> & {
     coverCrop: BinderCoverCrop | null;
 };
@@ -258,6 +284,7 @@ export const useBinderStore = create<BinderStoreState>()(
             },
 
             clearStore: () => {
+                pendingBinderCreates.clear();
                 set({
                     userId: null,
                     binders: [],
@@ -294,8 +321,11 @@ export const useBinderStore = create<BinderStoreState>()(
                     set({ status: 'loading' });
                 }
 
-                // Never overwrite unsynced local offline mutations before the outbox flushes
-                if (get().offline_mutations.length > 0 && cachedUserId === userId) {
+                // Never overwrite unsynced local offline or in-flight optimistic creations
+                if (
+                    (get().offline_mutations.length > 0 || pendingBinderCreates.size > 0) &&
+                    cachedUserId === userId
+                ) {
                     set({ userId, status: 'ready_from_cache' });
                     return;
                 }
@@ -303,6 +333,15 @@ export const useBinderStore = create<BinderStoreState>()(
                 try {
                     const result = await trpcClient.binder.getBinders.query();
                     const { binders, entries, lastModified } = result;
+
+                    // Guard against sign-out or local mutations started while getBinders was in flight
+                    if (get().userId && get().userId !== userId) {
+                        return;
+                    }
+                    if (get().offline_mutations.length > 0 || pendingBinderCreates.size > 0) {
+                        set({ userId, status: 'ready_from_cache' });
+                        return;
+                    }
 
                     const cachedTimestamp = get().lastSynced;
                     if (
@@ -338,14 +377,20 @@ export const useBinderStore = create<BinderStoreState>()(
                 const optimisticSlug = input.slug
                     ? input.slug.trim().toLowerCase()
                     : resolveUniqueBinderSlug(input.name, existingSlugs);
+                const resolvedVisibility = input.visibility ?? BinderVisibility.PUBLIC;
+                const normalizedInput: CreateBinderInput = {
+                    ...input,
+                    name: input.name.trim(),
+                    visibility: resolvedVisibility
+                };
 
                 const optimisticBinder = normalizeBinder({
                     id,
                     userId: get().userId || 'optimistic-user',
-                    name: input.name.trim(),
+                    name: normalizedInput.name,
                     slug: optimisticSlug,
                     description: normalizeOptionalText(input.description),
-                    visibility: input.visibility ?? BinderVisibility.PRIVATE,
+                    visibility: resolvedVisibility,
                     cols: input.cols ?? DEFAULT_BINDER_COLS,
                     rows: input.rows ?? DEFAULT_BINDER_ROWS,
                     hidePrices: input.hidePrices ?? false,
@@ -361,7 +406,7 @@ export const useBinderStore = create<BinderStoreState>()(
                 const mutation: BinderOfflineMutation = {
                     type: 'CREATE_BINDER',
                     id,
-                    payload: input,
+                    payload: normalizedInput,
                     timestamp
                 };
 
@@ -372,36 +417,62 @@ export const useBinderStore = create<BinderStoreState>()(
                     return optimisticBinder;
                 }
 
-                try {
-                    const created = await trpcClient.binder.createBinder.mutate({
-                        id,
-                        name: input.name.trim(),
-                        slug: input.slug,
-                        description: input.description,
-                        visibility: input.visibility,
-                        cols: input.cols,
-                        rows: input.rows,
-                        hidePrices: input.hidePrices,
-                        color: input.color,
-                        coverCardId: input.coverCardId,
-                        coverCrop: input.coverCrop
-                    });
-                    const normalized = normalizeBinder(created);
-                    set((state) => ({
-                        binders: state.binders.map((b) => (b.id === id ? normalized : b))
-                    }));
-                    return normalized;
-                } catch (error: any) {
-                    if (isClientNetworkError(error)) {
+                // Sync to the server in the background so creation feels instant & offline-first.
+                // Follow-up mutations on this binder wait on `pendingBinderCreates` before hitting the network.
+                const startUserId = get().userId;
+                const syncPromise: Promise<PendingBinderCreateOutcome> = (async () => {
+                    try {
+                        const created = await trpcClient.binder.createBinder.mutate({
+                            id,
+                            name: normalizedInput.name,
+                            slug: input.slug,
+                            description: input.description,
+                            visibility: resolvedVisibility,
+                            cols: input.cols,
+                            rows: input.rows,
+                            hidePrices: input.hidePrices,
+                            color: input.color,
+                            coverCardId: input.coverCardId,
+                            coverCrop: input.coverCrop
+                        });
+                        if (get().userId !== startUserId) return 'synced';
+                        const normalized = normalizeBinder(created);
                         set((state) => ({
-                            offline_mutations: [...state.offline_mutations, mutation]
+                            binders: state.binders.map((b) => {
+                                if (b.id !== id) return b;
+                                if (new Date(b.updatedAt).getTime() <= timestamp) {
+                                    return normalized;
+                                }
+                                // Preserve newer local edits while reconciling server-deduplicated slug
+                                return b.slug === optimisticSlug
+                                    ? { ...b, slug: normalized.slug }
+                                    : b;
+                            })
                         }));
-                        return optimisticBinder;
+                        return 'synced';
+                    } catch (error: any) {
+                        if (get().userId !== startUserId) return 'failed';
+                        if (isClientNetworkError(error)) {
+                            set((state) => ({
+                                offline_mutations: [...state.offline_mutations, mutation]
+                            }));
+                            return 'queued';
+                        }
+                        toast.error(error?.message || 'Failed to create binder.');
+                        set((state) => ({
+                            binders: state.binders.filter((b) => b.id !== id),
+                            entries: state.entries.filter((e) => e.binderId !== id),
+                            lastOpenedBinderId:
+                                state.lastOpenedBinderId === id ? null : state.lastOpenedBinderId
+                        }));
+                        return 'failed';
+                    } finally {
+                        pendingBinderCreates.delete(id);
                     }
-                    toast.error(error?.message || 'Failed to create binder.');
-                    set({ binders: previousBinders });
-                    return null;
-                }
+                })();
+
+                pendingBinderCreates.set(id, syncPromise);
+                return optimisticBinder;
             },
 
             updateBinder: async (binderId, updates) => {
@@ -448,6 +519,15 @@ export const useBinderStore = create<BinderStoreState>()(
                 };
 
                 if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                    set((state) => ({
+                        offline_mutations: [...state.offline_mutations, mutation]
+                    }));
+                    return;
+                }
+
+                const ready = await waitForBinderReady(binderId, get);
+                if (ready === 'aborted') return;
+                if (ready === 'queue') {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutation]
                     }));
@@ -506,6 +586,15 @@ export const useBinderStore = create<BinderStoreState>()(
                 };
 
                 if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                    set((state) => ({
+                        offline_mutations: [...state.offline_mutations, mutation]
+                    }));
+                    return;
+                }
+
+                const ready = await waitForBinderReady(binderId, get);
+                if (ready === 'aborted') return;
+                if (ready === 'queue') {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutation]
                     }));
@@ -578,6 +667,15 @@ export const useBinderStore = create<BinderStoreState>()(
                 };
 
                 if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                    set((state) => ({
+                        offline_mutations: [...state.offline_mutations, mutation]
+                    }));
+                    return;
+                }
+
+                const ready = await waitForBinderReady(binderId, get);
+                if (ready === 'aborted') return;
+                if (ready === 'queue') {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutation]
                     }));
@@ -713,6 +811,15 @@ export const useBinderStore = create<BinderStoreState>()(
                     return optimistic;
                 }
 
+                const ready = await waitForBinderReady(input.binderId, get);
+                if (ready === 'aborted') return null;
+                if (ready === 'queue') {
+                    set((state) => ({
+                        offline_mutations: [...state.offline_mutations, mutation]
+                    }));
+                    return optimistic;
+                }
+
                 try {
                     const result = await trpcClient.binder.addEntry.mutate({
                         id,
@@ -812,6 +919,15 @@ export const useBinderStore = create<BinderStoreState>()(
                     return;
                 }
 
+                const ready = await waitForBinderReady(binderId, get);
+                if (ready === 'aborted') return;
+                if (ready === 'queue') {
+                    set((state) => ({
+                        offline_mutations: [...state.offline_mutations, mutation]
+                    }));
+                    return;
+                }
+
                 try {
                     const result = await trpcClient.binder.bulkAddEntries.mutate({
                         binderId,
@@ -880,6 +996,15 @@ export const useBinderStore = create<BinderStoreState>()(
                 };
 
                 if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                    set((state) => ({
+                        offline_mutations: [...state.offline_mutations, mutation]
+                    }));
+                    return;
+                }
+
+                const ready = await waitForBinderReady(entry.binderId, get);
+                if (ready === 'aborted') return;
+                if (ready === 'queue') {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutation]
                     }));
@@ -977,6 +1102,15 @@ export const useBinderStore = create<BinderStoreState>()(
                     return;
                 }
 
+                const ready = await waitForBinderReady(entry.binderId, get);
+                if (ready === 'aborted') return;
+                if (ready === 'queue') {
+                    set((state) => ({
+                        offline_mutations: [...state.offline_mutations, mutation]
+                    }));
+                    return;
+                }
+
                 try {
                     const result = await trpcClient.binder.updateEntry.mutate({
                         entryId,
@@ -1030,6 +1164,17 @@ export const useBinderStore = create<BinderStoreState>()(
                     return;
                 }
 
+                if (existing?.binderId) {
+                    const ready = await waitForBinderReady(existing.binderId, get);
+                    if (ready === 'aborted') return;
+                    if (ready === 'queue') {
+                        set((state) => ({
+                            offline_mutations: [...state.offline_mutations, mutation]
+                        }));
+                        return;
+                    }
+                }
+
                 try {
                     const result = await trpcClient.binder.removeEntry.mutate({
                         entryId,
@@ -1061,10 +1206,16 @@ export const useBinderStore = create<BinderStoreState>()(
                     const mutation = currentMutations[0];
                     try {
                         if (mutation.type === 'CREATE_BINDER') {
-                            await trpcClient.binder.createBinder.mutate({
+                            const created = await trpcClient.binder.createBinder.mutate({
                                 id: mutation.id,
                                 ...mutation.payload
                             });
+                            const normalized = normalizeBinder(created);
+                            set((state) => ({
+                                binders: state.binders.map((b) =>
+                                    b.id === mutation.id ? { ...b, slug: normalized.slug } : b
+                                )
+                            }));
                         } else if (mutation.type === 'UPDATE_BINDER') {
                             const res = await trpcClient.binder.updateBinder.mutate({
                                 binderId: mutation.binderId,

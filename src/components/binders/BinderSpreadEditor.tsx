@@ -1016,16 +1016,16 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
     };
 
     const shareButton = publicBinderPath ? (
-        <EditorTooltip suppressed={hasModalOpen} label='Copy public binder link'>
+        <EditorTooltip suppressed={hasModalOpen} label='Share public binder'>
             <Button
                 type='button'
                 variant='outline'
-                size='icon'
-                aria-label='Share public binder'
+                size='sm'
                 onClick={() => void handleSharePublicBinder()}
-                className='h-8 w-8 shrink-0'
+                className='h-8 shrink-0 gap-1.5 text-xs'
             >
-                <Share2 className='h-4 w-4' aria-hidden='true' />
+                <Share2 className='h-3.5 w-3.5' aria-hidden='true' />
+                <span>Share</span>
             </Button>
         </EditorTooltip>
     ) : null;

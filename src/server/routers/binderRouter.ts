@@ -198,7 +198,7 @@ export const binderRouter = router({
                 name: z.string().trim().min(1, 'Binder name is required').max(80),
                 slug: z.string().trim().max(60).optional(),
                 description: z.string().max(500).nullable().optional(),
-                visibility: z.nativeEnum(BinderVisibility).default(BinderVisibility.PRIVATE),
+                visibility: z.nativeEnum(BinderVisibility).default(BinderVisibility.PUBLIC),
                 cols: z.number().int().default(DEFAULT_BINDER_COLS),
                 rows: z.number().int().default(DEFAULT_BINDER_ROWS),
                 hidePrices: z.boolean().default(false),

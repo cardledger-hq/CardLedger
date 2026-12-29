@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { BookOpen, Plus } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
@@ -45,6 +45,7 @@ export function BindersHubView() {
 
     const [createOpen, setCreateOpen] = useState(false);
     const [editingBinder, setEditingBinder] = useState<FrontendBinder | null>(null);
+    const [isOpeningBinder, startNavigation] = useTransition();
 
     useEffect(() => {
         if (!isAuthPending && !session) {
@@ -83,6 +84,15 @@ export function BindersHubView() {
     const isLoading =
         (status === 'loading' && binders.length === 0) ||
         (binders.length > 0 && cardMapSize === 0);
+
+    if (isOpeningBinder) {
+        return (
+            <div className='animate-pulse space-y-4'>
+                <Skeleton className='h-16 w-full rounded-xl' />
+                <Skeleton className='h-[520px] w-full rounded-xl' />
+            </div>
+        );
+    }
 
     if (isLoading) {
         return <BindersHubSkeleton />;
@@ -146,7 +156,9 @@ export function BindersHubView() {
                 isOpen={createOpen}
                 onClose={() => setCreateOpen(false)}
                 onCreated={(created) => {
-                    router.push(`/dashboard/binders/${encodeURIComponent(created.id)}`);
+                    startNavigation(() => {
+                        router.push(`/dashboard/binders/${encodeURIComponent(created.id)}`);
+                    });
                 }}
             />
 
