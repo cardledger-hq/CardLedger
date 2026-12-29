@@ -4,7 +4,7 @@ import { CheckCircle2, Database, Zap, Clock } from 'lucide-react';
 import { PokemonCard } from '../cards/PokemonCard';
 
 const STATS = [
-    { value: '21,000+', label: 'Cards', icon: Database },
+    { value: '22,000+', label: 'Cards', icon: Database },
     { value: '24hrs', label: 'Price Updates', icon: Clock },
     { value: '1998', label: 'Earliest Set', icon: Zap }
 ];
@@ -79,7 +79,7 @@ const DATA_POINTS = [
     },
     {
         label: 'Complete pricing history',
-        items: ['Daily market snapshots', 'All condition grades', 'Historical trends']
+        items: ['Daily market snapshots', 'Raw NM & graded slabs', 'Historical trends']
     },
     {
         label: 'Instant search & filter',

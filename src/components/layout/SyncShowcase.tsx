@@ -5,9 +5,9 @@ import { WifiOff, RefreshCw, CheckCircle2, Clock, PlusCircle, Edit2, Trash2 } fr
 type SyncState = 'offline' | 'connecting' | 'synced';
 
 const MOCK_QUEUE = [
-    { id: 1, action: 'Added to Collection', target: 'Charizard - Base Set', icon: PlusCircle, color: 'text-blue-500' },
-    { id: 2, action: 'Updated Purchase Price', target: 'Lugia - Neo Genesis', icon: Edit2, color: 'text-purple-500' },
-    { id: 3, action: 'Removed from Collection', target: 'Pikachu ex - Ascended Heroes', icon: Trash2, color: 'text-red-500'}
+    { id: 1, action: 'Added to Binder', target: 'Charizard - Base Set', icon: PlusCircle, color: 'text-blue-500' },
+    { id: 2, action: 'Marked For Trade', target: 'Lugia - Neo Genesis', icon: Edit2, color: 'text-purple-500' },
+    { id: 3, action: 'Removed from Wishlist', target: 'Pikachu ex - Ascended Heroes', icon: Trash2, color: 'text-red-500'}
 ];
 
 export function SyncShowcase() {
