@@ -1,9 +1,17 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
-import { SignInForm } from './_components/SignInForm';
-import { SignUpForm } from './_components/SignUpForm';
-import { SocialButtons } from './_components/SocialButtons';
-import { AuthDivider } from './_components/AuthDivider';
+import { AuthCardContent } from './_components/AuthCardContent';
+import { Skeleton } from '@/src/components/ui/skeleton';
+
+function AuthCardFallback() {
+    return (
+        <div className='space-y-4'>
+            <Skeleton className='h-10 w-full' />
+            <Skeleton className='h-10 w-full' />
+            <Skeleton className='h-32 w-full' />
+        </div>
+    );
+}
 
 export default function AuthPage() {
     return (
@@ -16,26 +24,9 @@ export default function AuthPage() {
                 </div>
 
                 <div className='rounded-lg border bg-card p-6 text-card-foreground shadow-sm'>
-                    {/* Social Login First */}
-                    <SocialButtons />
-
-                    <AuthDivider />
-
-                    {/* Tabs for Email/Password Only */}
-                    <Tabs defaultValue='signin' className='mt-4 w-full'>
-                        <TabsList className='mb-4 grid w-full grid-cols-2'>
-                            <TabsTrigger value='signin'>Sign In</TabsTrigger>
-                            <TabsTrigger value='signup'>Sign Up</TabsTrigger>
-                        </TabsList>
-
-                        <TabsContent value='signin'>
-                            <SignInForm />
-                        </TabsContent>
-
-                        <TabsContent value='signup'>
-                            <SignUpForm />
-                        </TabsContent>
-                    </Tabs>
+                    <Suspense fallback={<AuthCardFallback />}>
+                        <AuthCardContent />
+                    </Suspense>
                 </div>
 
                 <p className='px-4 text-center text-xs leading-relaxed text-muted-foreground'>

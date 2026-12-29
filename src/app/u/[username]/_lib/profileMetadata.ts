@@ -76,10 +76,10 @@ export async function buildPublicProfileMetadata(
         : `@${profile.displayUsername}`;
     const description = section
         ? section.key === 'wishlist'
-            ? `Browse @${profile.displayUsername}'s Pokémon TCG wishlist (${profile.wishlistItems.length} ${profile.wishlistItems.length === 1 ? 'card' : 'cards'}) on CardLedger.`
+            ? `Browse @${profile.displayUsername}'s wishlist on CardLedger.`
             : `Browse @${profile.displayUsername}'s ${section.label.toLowerCase()} on CardLedger.`
         : profile.bio ||
-          `Explore @${profile.displayUsername}'s Pokémon TCG showcase, binders, and wishlist on CardLedger.`;
+          `Explore @${profile.displayUsername}'s showcase, binders, and wishlist on CardLedger.`;
     const canonical = section
         ? `/u/${encodeURIComponent(profile.username)}/${section.path}`
         : `/u/${encodeURIComponent(profile.username)}`;
@@ -125,7 +125,7 @@ export async function buildPublicProfileMetadata(
             expectedKey: key,
             expectedHash: hash
         }).url;
-        ogAlt = `@${profile.displayUsername}'s Pokémon TCG wishlist preview on CardLedger`;
+        ogAlt = `@${profile.displayUsername}'s wishlist preview on CardLedger`;
     } else {
         const previewCards =
             profile.showcase.spotlightCards.length > 0
@@ -163,7 +163,7 @@ export async function buildPublicProfileMetadata(
             expectedKey: key,
             expectedHash: hash
         }).url;
-        ogAlt = `@${profile.displayUsername}'s Pokémon TCG collector profile on CardLedger`;
+        ogAlt = `@${profile.displayUsername}'s collector profile on CardLedger`;
     }
 
     return {
@@ -173,7 +173,7 @@ export async function buildPublicProfileMetadata(
             canonical
         },
         openGraph: {
-            title: `${title} | CardLedger`,
+            title,
             description,
             url: canonical,
             type: isWishlist ? 'website' : 'profile',
@@ -189,7 +189,7 @@ export async function buildPublicProfileMetadata(
         },
         twitter: {
             card: 'summary_large_image',
-            title: `${title} | CardLedger`,
+            title,
             description,
             images: [ogUrl]
         }

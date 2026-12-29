@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { getCurrentSignInHref } from '@/src/lib/authRedirect';
 import {
     Award,
     Layers,
@@ -116,7 +117,7 @@ export function CardDetailActions({
     const requireAuth = (): boolean => {
         if (!session) {
             toast.info('Sign in to track your collection and wishlist');
-            router.push('/sign-in');
+            router.push(getCurrentSignInHref());
             return false;
         }
         return true;

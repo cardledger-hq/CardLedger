@@ -1148,17 +1148,19 @@ export const binderRouter = router({
         }),
 
     /**
-     * Clones a publicly viewable binder into a brand-new PRIVATE binder owned
-     * by the signed-in caller, preserving exact grid dimensions, slot positions,
-     * spine color, cover artwork, and exact variant/condition/grade specs as
-     * unowned Chase Slots (stripping original owner notes).
+     * Clones a publicly viewable binder into a brand-new binder owned by the
+     * signed-in caller (defaulting to PUBLIC, or PRIVATE when specified),
+     * preserving exact grid dimensions, slot positions, spine color, cover
+     * artwork, and exact variant/condition/grade specs as unowned Chase Slots
+     * (stripping original owner notes).
      */
     forkPublicBinder: protectedProcedure
         .input(
             z.object({
                 username: z.string().trim().min(1).max(40),
                 binderSlug: z.string().trim().min(1).max(60),
-                name: z.string().trim().min(1).max(80).optional()
+                name: z.string().trim().min(1).max(80).optional(),
+                visibility: z.nativeEnum(BinderVisibility).default(BinderVisibility.PUBLIC)
             })
         )
         .mutation(async ({ input, ctx }) => {
@@ -1311,7 +1313,7 @@ export const binderRouter = router({
                         name: finalName,
                         slug: resolvedSlug,
                         description: null,
-                        visibility: BinderVisibility.PRIVATE,
+                        visibility: input.visibility,
                         cols: sourceBinder.cols,
                         rows: sourceBinder.rows,
                         hidePrices: false,

@@ -48,16 +48,15 @@ export async function generateMetadata({
 
     const { binder, owner, summary, previewCards } = data;
     const title = `${binder.name} — @${owner.displayUsername}`;
-    const completionSnippet =
-        summary.completionPercent !== null ? ` (${summary.completionPercent}% complete)` : '';
     const description =
         binder.description ||
-        `Browse @${owner.displayUsername}'s ${binder.name} Pokémon TCG binder — ${summary.totalSlots} ${summary.totalSlots === 1 ? 'card' : 'cards'} in a ${binder.cols}×${binder.rows} spread${completionSnippet} on CardLedger.`;
+        `Browse @${owner.displayUsername}'s ${binder.name} binder on CardLedger.`;
     const canonical = `/u/${encodeURIComponent(owner.username)}/${encodeURIComponent(binder.slug)}`;
 
     const { hash, key } = computeBinderOgKey({
         binderId: binder.id,
         name: binder.name,
+        description: binder.description,
         displayUsername: owner.displayUsername,
         avatarImageKey: owner.avatar.avatarImageKey,
         oauthImage: owner.avatar.oauthImage,
@@ -93,7 +92,7 @@ export async function generateMetadata({
             canonical
         },
         openGraph: {
-            title: `${title} | CardLedger`,
+            title,
             description,
             url: canonical,
             type: 'website',
@@ -109,7 +108,7 @@ export async function generateMetadata({
         },
         twitter: {
             card: 'summary_large_image',
-            title: `${title} | CardLedger`,
+            title,
             description,
             images: [ogUrl]
         }

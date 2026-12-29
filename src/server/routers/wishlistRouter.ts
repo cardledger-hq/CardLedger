@@ -312,15 +312,17 @@ export const wishlistRouter = router({
         }),
 
     /**
-     * Imports all cards from a publicly viewable binder into the signed-in
-     * caller's Wishlist, preserving exact variant/condition/grade specs and
-     * deduplicating against both the source binder and existing wishlist items.
+     * Imports cards from a publicly viewable binder into the signed-in caller's
+     * Wishlist, preserving exact variant/condition/grade specs, deduplicating
+     * against both the source binder and existing wishlist items, and by default
+     * skipping cards the caller already owns (`includeOwned: false`).
      */
     importFromPublicBinder: protectedProcedure
         .input(
             z.object({
                 username: z.string().trim().min(1).max(40),
-                binderSlug: z.string().trim().min(1).max(60)
+                binderSlug: z.string().trim().min(1).max(60),
+                includeOwned: z.boolean().default(false)
             })
         )
         .mutation(async ({ input, ctx }) => {
@@ -434,18 +436,29 @@ export const wishlistRouter = router({
                 });
             }
 
-            const existingItems = await prisma.wishlistItem.findMany({
-                where: { userId: viewerUserId, deletedAt: null },
-                select: {
-                    cardId: true,
-                    desiredVariant: true,
-                    desiredCondition: true,
-                    desiredGradingCompany: true,
-                    desiredGrade: true
-                }
-            });
+            const [existingItems, ownedEntries] = await Promise.all([
+                prisma.wishlistItem.findMany({
+                    where: { userId: viewerUserId, deletedAt: null },
+                    select: {
+                        cardId: true,
+                        desiredVariant: true,
+                        desiredCondition: true,
+                        desiredGradingCompany: true,
+                        desiredGrade: true
+                    }
+                }),
+                input.includeOwned
+                    ? Promise.resolve([] as Array<{ cardId: string }>)
+                    : prisma.collectionEntry.findMany({
+                          where: { userId: viewerUserId, deletedAt: null },
+                          select: { cardId: true },
+                          distinct: ['cardId']
+                      })
+            ]);
 
-            const seenKeys = new Set(existingItems.map(buildWishlistSpecDedupKey));
+            const ownedCardIds = new Set(ownedEntries.map((e) => e.cardId));
+            const existingWishlistKeys = new Set(existingItems.map(buildWishlistSpecDedupKey));
+            const seenBinderKeys = new Set<string>();
             const rowsToCreate: Array<{
                 id: string;
                 userId: string;
@@ -460,15 +473,26 @@ export const wishlistRouter = router({
                 notifyEmail: false;
             }> = [];
 
-            let skippedCount = 0;
+            let skippedOwnedCount = 0;
+            let skippedWishlistedCount = 0;
+            let skippedDuplicateInBinderCount = 0;
 
             for (const spec of candidateSpecs) {
                 const key = buildWishlistSpecDedupKey(spec);
-                if (seenKeys.has(key)) {
-                    skippedCount += 1;
+                if (seenBinderKeys.has(key)) {
+                    skippedDuplicateInBinderCount += 1;
                     continue;
                 }
-                seenKeys.add(key);
+                seenBinderKeys.add(key);
+
+                if (existingWishlistKeys.has(key)) {
+                    skippedWishlistedCount += 1;
+                    continue;
+                }
+                if (!input.includeOwned && ownedCardIds.has(spec.cardId)) {
+                    skippedOwnedCount += 1;
+                    continue;
+                }
                 rowsToCreate.push({
                     id: randomUUID(),
                     userId: viewerUserId,
@@ -492,7 +516,10 @@ export const wishlistRouter = router({
 
             return {
                 addedCount: rowsToCreate.length,
-                skippedCount
+                skippedOwnedCount,
+                skippedWishlistedCount,
+                skippedCount:
+                    skippedOwnedCount + skippedWishlistedCount + skippedDuplicateInBinderCount
             };
         })
 });

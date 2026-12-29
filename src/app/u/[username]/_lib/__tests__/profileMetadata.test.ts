@@ -106,7 +106,9 @@ describe('buildPublicProfileMetadata OG previews', () => {
         expect(images[0].url).toBe(`https://assets.cardledger.io/${expected.key}`);
         expect(images[0].width).toBe(1200);
         expect(images[0].height).toBe(630);
-        expect((meta.twitter as { card?: string })?.card).toBe('summary_large_image');
+        expect(meta.openGraph?.title).toBe('@Misty');
+        expect((meta.twitter as { card?: string; title?: string })?.card).toBe('summary_large_image');
+        expect((meta.twitter as { title?: string })?.title).toBe('@Misty');
     });
 
     it('uses versioned lazy write-through /api/og/wishlist fallback when wishlist OG key is null or stale', async () => {
@@ -131,6 +133,8 @@ describe('buildPublicProfileMetadata OG previews', () => {
         });
         const images = meta.openGraph?.images as Array<{ url: string }>;
         expect(images[0].url).toBe(`/api/og/wishlist/user_1?v=${expected.hash}`);
+        expect(meta.description).toBe("Browse @Misty's wishlist on CardLedger.");
+        expect(meta.openGraph?.title).toBe('Wishlist — @Misty');
     });
 
     it('resolves /api/og fallback against Vercel preview origin when VERCEL_ENV=preview', async () => {

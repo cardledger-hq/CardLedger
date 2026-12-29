@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getSessionCookie } from 'better-auth/cookies';
+import { buildSignInHref, sanitizeAuthRedirectPath } from '@/src/lib/authRedirect';
 
 const GUEST_ONLY_ROUTES = ['/sign-in', '/sign-up'];
 const PROTECTED_ROUTES = ['/dashboard', '/settings'];
@@ -9,11 +10,13 @@ export async function middleware(request: NextRequest) {
     const pathname = request.nextUrl.pathname;
 
     if (sessionCookie && GUEST_ONLY_ROUTES.some((route) => pathname.startsWith(route))) {
-        return NextResponse.redirect(new URL('/dashboard', request.url));
+        const nextPath = sanitizeAuthRedirectPath(request.nextUrl.searchParams.get('next'));
+        return NextResponse.redirect(new URL(nextPath, request.url));
     }
 
     if (!sessionCookie && PROTECTED_ROUTES.some((route) => pathname.startsWith(route))) {
-        return NextResponse.redirect(new URL('/sign-in', request.url));
+        const target = `${pathname}${request.nextUrl.search}`;
+        return NextResponse.redirect(new URL(buildSignInHref(target), request.url));
     }
 
     // If cookie exists, let them pass.

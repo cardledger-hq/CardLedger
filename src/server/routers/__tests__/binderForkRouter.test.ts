@@ -33,6 +33,9 @@ const mockPrisma = {
     binder: {
         findFirst: vi.fn()
     },
+    collectionEntry: {
+        findMany: vi.fn()
+    },
     wishlistItem: {
         findMany: vi.fn(),
         createMany: vi.fn()
@@ -63,6 +66,7 @@ describe('Copy / Fork Public Binder mutations', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mockPrisma.$executeRaw.mockResolvedValue(1);
+        mockPrisma.collectionEntry.findMany.mockResolvedValue([]);
     });
 
     it('binder.forkPublicBinder rejects private profiles and private binders with NOT_FOUND', async () => {
@@ -89,7 +93,7 @@ describe('Copy / Fork Public Binder mutations', () => {
         ).rejects.toMatchObject({ code: 'NOT_FOUND' });
     });
 
-    it('binder.forkPublicBinder preserves layout, slot positions, cover, and exact variant/grade specs as private Chase Slots (stripping notes)', async () => {
+    it('binder.forkPublicBinder preserves layout, slot positions, cover, and exact variant/grade specs as public Chase Slots by default (and honors explicit PRIVATE)', async () => {
         mockPrisma.user.findUnique.mockResolvedValue({ id: 'owner_1', isProfilePublic: true });
         mockPrisma.binder.findFirst.mockResolvedValue({
             id: 'b_src',
@@ -147,7 +151,7 @@ describe('Copy / Fork Public Binder mutations', () => {
         });
 
         expect(res.entryCount).toBe(2);
-        expect(res.binder.visibility).toBe(BinderVisibility.PRIVATE);
+        expect(res.binder.visibility).toBe(BinderVisibility.PUBLIC);
         expect(res.binder.slug).toBe('151-master-set-2');
         expect(res.binder.cols).toBe(4);
         expect(res.binder.rows).toBe(3);
@@ -176,15 +180,23 @@ describe('Copy / Fork Public Binder mutations', () => {
             desiredGrade: null,
             note: null
         });
+
+        // Explicit PRIVATE override
+        const privateFork = await caller.binder.forkPublicBinder({
+            username: 'ash',
+            binderSlug: '151-master-set',
+            visibility: BinderVisibility.PRIVATE
+        });
+        expect(privateFork.binder.visibility).toBe(BinderVisibility.PRIVATE);
     });
 
-    it('wishlist.importFromPublicBinder copies exact specs and deduplicates identical specs already wishlisted or repeated in binder', async () => {
+    it('wishlist.importFromPublicBinder skips already-owned cards by default, deduplicates specs, and allows includeOwned: true', async () => {
         mockPrisma.user.findUnique.mockResolvedValue({ id: 'owner_1', isProfilePublic: true });
         mockPrisma.binder.findFirst.mockResolvedValue({
             id: 'b_src',
             visibility: BinderVisibility.PUBLIC,
             entries: [
-                // Already in viewer wishlist -> skip
+                // Already in viewer wishlist -> skip (wishlisted)
                 {
                     cardId: null,
                     desiredVariant: null,
@@ -200,7 +212,7 @@ describe('Copy / Fork Public Binder mutations', () => {
                         grade: null
                     }
                 },
-                // Same cardId but PSA 10 -> distinct spec, import!
+                // Owned by viewer (sv3pt5-199) in a different spec (PSA 10) -> skipped by default, imported when includeOwned: true
                 {
                     cardId: null,
                     desiredVariant: null,
@@ -216,18 +228,28 @@ describe('Copy / Fork Public Binder mutations', () => {
                         grade: '10'
                     }
                 },
-                // Duplicate of the PSA 10 slot inside same binder -> skip!
+                // Unowned card -> imported!
                 {
-                    cardId: 'sv3pt5-199',
+                    cardId: 'base1-4',
                     desiredVariant: CardVariant.Holo,
-                    desiredCondition: CardCondition.graded,
-                    desiredGradingCompany: GradingCompany.PSA,
-                    desiredGrade: '10',
+                    desiredCondition: CardCondition.nearMint,
+                    desiredGradingCompany: null,
+                    desiredGrade: null,
+                    collectionEntry: null
+                },
+                // Duplicate of unowned card inside same binder -> skip!
+                {
+                    cardId: 'base1-4',
+                    desiredVariant: CardVariant.Holo,
+                    desiredCondition: CardCondition.nearMint,
+                    desiredGradingCompany: null,
+                    desiredGrade: null,
                     collectionEntry: null
                 }
             ]
         });
 
+        mockPrisma.collectionEntry.findMany.mockResolvedValue([{ cardId: 'sv3pt5-199' }]);
         mockPrisma.wishlistItem.findMany.mockResolvedValue([
             {
                 cardId: 'sv3pt5-199',
@@ -240,22 +262,41 @@ describe('Copy / Fork Public Binder mutations', () => {
         mockPrisma.wishlistItem.createMany.mockResolvedValue({ count: 1 });
 
         const caller = createCaller('viewer_1');
-        const res = await caller.wishlist.importFromPublicBinder({
+        const unownedOnly = await caller.wishlist.importFromPublicBinder({
             username: 'ash',
             binderSlug: '151-master-set'
         });
 
-        expect(res).toEqual({ addedCount: 1, skippedCount: 2 });
-        const created = mockPrisma.wishlistItem.createMany.mock.calls[0]?.[0]?.data;
-        expect(created).toHaveLength(1);
-        expect(created[0]).toMatchObject({
-            cardId: 'sv3pt5-199',
+        expect(unownedOnly).toEqual({
+            addedCount: 1,
+            skippedOwnedCount: 1,
+            skippedWishlistedCount: 1,
+            skippedCount: 3
+        });
+        const createdUnowned = mockPrisma.wishlistItem.createMany.mock.calls[0]?.[0]?.data;
+        expect(createdUnowned).toHaveLength(1);
+        expect(createdUnowned[0]).toMatchObject({
+            cardId: 'base1-4',
             desiredVariant: CardVariant.Holo,
-            desiredCondition: CardCondition.graded,
-            desiredGradingCompany: GradingCompany.PSA,
-            desiredGrade: '10',
+            desiredCondition: CardCondition.nearMint,
             intent: WishlistIntent.NONE,
             note: null
         });
+
+        // With includeOwned: true, both PSA 10 sv3pt5-199 and base1-4 are added (skips only wishlisted + dup)
+        mockPrisma.wishlistItem.createMany.mockClear();
+        const withOwned = await caller.wishlist.importFromPublicBinder({
+            username: 'ash',
+            binderSlug: '151-master-set',
+            includeOwned: true
+        });
+        expect(withOwned).toEqual({
+            addedCount: 2,
+            skippedOwnedCount: 0,
+            skippedWishlistedCount: 1,
+            skippedCount: 2
+        });
+        const createdAll = mockPrisma.wishlistItem.createMany.mock.calls[0]?.[0]?.data;
+        expect(createdAll).toHaveLength(2);
     });
 });

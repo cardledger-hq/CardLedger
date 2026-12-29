@@ -217,6 +217,10 @@ describe('PublicBinderViewer', () => {
         // Clicking "Open binder" flips back to Page 1 spread
         fireEvent.click(screen.getByRole('button', { name: /Open binder/i }));
         expect(screen.getByTestId('public-binder-page-grid-0')).toBeTruthy();
+
+        // Signed-out "Sign in to fork" preserves return-to-origin ?next=
+        const signInLink = screen.getByRole('link', { name: /Sign in to fork/i });
+        expect(signInLink.getAttribute('href')).toBe('/sign-in?next=%2Fu%2Fash%2Ftrade-binder');
     });
 
     it('opens CollectionEntryDetailModal on pocket tap and respects hidePrices (hides market value, keeps Asking Price)', () => {
@@ -336,7 +340,7 @@ describe('PublicBinderViewer', () => {
         expect(screen.queryByRole('region', { name: /Trade Match/i })).toBeNull();
     });
 
-    it('lets signed-in visitors fork the public binder into a private Chase Binder', async () => {
+    it('lets signed-in visitors fork the public binder (Public default with Private toggle)', async () => {
         mockSession.mockReturnValue({ data: { user: { id: 'viewer_misty' } } });
         useBinderStore.setState({ initialize: vi.fn(async () => {}) } as never);
         mockForkMutate.mockResolvedValue({
@@ -354,6 +358,11 @@ describe('PublicBinderViewer', () => {
         const forkItem = await screen.findByText(/Fork as Chase Binder/i);
         fireEvent.click(forkItem);
 
+        // Public is selected by default
+        expect(screen.getByRole('button', { name: /^Public$/i }).getAttribute('aria-pressed')).toBe(
+            'true'
+        );
+
         const nameInput = await screen.findByLabelText(/New binder name/i);
         fireEvent.change(nameInput, { target: { value: 'My 151 Chase' } });
         fireEvent.click(screen.getByRole('button', { name: /^Fork binder$/i }));
@@ -362,9 +371,84 @@ describe('PublicBinderViewer', () => {
             expect(mockForkMutate).toHaveBeenCalledWith({
                 username: 'ash',
                 binderSlug: 'trade-binder',
-                name: 'My 151 Chase'
+                name: 'My 151 Chase',
+                visibility: BinderVisibility.PUBLIC
             });
         });
         expect(mockPush).toHaveBeenCalledWith('/dashboard/binders/new_b1');
+    });
+
+    it('opens confirmation dialog for Add unowned cards to Wishlist, skips owned by default, and allows including owned', async () => {
+        mockSession.mockReturnValue({ data: { user: { id: 'viewer_misty' } } });
+        useWishlistStore.setState({
+            userId: 'viewer_misty',
+            items: [],
+            status: 'ready_from_cache',
+            initialize: vi.fn(async () => {})
+        } as never);
+        // Viewer already owns Charizard ex (sv3pt5-199), does NOT own Blastoise (base1-2)
+        useCollectionStore.setState({
+            userId: 'viewer_misty',
+            status: 'ready_from_cache',
+            entries: [
+                {
+                    id: 'vc_owned',
+                    userId: 'viewer_misty',
+                    cardId: 'sv3pt5-199',
+                    purchasePrice: 200,
+                    variant: CardVariant.Holo,
+                    condition: CardCondition.nearMint,
+                    gradingCompany: null,
+                    grade: null,
+                    certNumber: null,
+                    customMarketValue: null,
+                    tradeStatus: TradeStatus.NONE,
+                    askingPrice: null,
+                    tradeNote: null,
+                    createdAt: new Date(),
+                    updatedAt: new Date(),
+                    deletedAt: null
+                }
+            ]
+        });
+        mockImportWishlistMutate.mockResolvedValue({
+            addedCount: 1,
+            skippedOwnedCount: 1,
+            skippedWishlistedCount: 0,
+            skippedCount: 1
+        });
+
+        render(<PublicBinderViewer data={makePublicBinderData()} />);
+
+        const menuTrigger = screen.getByRole('button', { name: /Copy \/ Fork/i });
+        fireEvent.pointerDown(menuTrigger);
+        fireEvent.click(menuTrigger);
+
+        const wishlistItem = await screen.findByText(/Add unowned cards to Wishlist/i);
+        fireEvent.click(wishlistItem);
+
+        // Confirmation dialog opens instead of immediately mutating
+        expect(mockImportWishlistMutate).not.toHaveBeenCalled();
+        expect(await screen.findByText(/Already in your collection \(skipped\)/i)).toBeTruthy();
+        expect(screen.getByRole('button', { name: /^Add 1 card$/i })).toBeTruthy();
+
+        // Toggling "Also include cards I already own" updates button to Add 2 cards
+        const includeCheckbox = screen.getByRole('checkbox', {
+            name: /Also include cards I already own/i
+        });
+        fireEvent.click(includeCheckbox);
+        expect(screen.getByRole('button', { name: /^Add 2 cards$/i })).toBeTruthy();
+
+        // Uncheck back to default unowned-only and confirm
+        fireEvent.click(includeCheckbox);
+        fireEvent.click(screen.getByRole('button', { name: /^Add 1 card$/i }));
+
+        await waitFor(() => {
+            expect(mockImportWishlistMutate).toHaveBeenCalledWith({
+                username: 'ash',
+                binderSlug: 'trade-binder',
+                includeOwned: false
+            });
+        });
     });
 });

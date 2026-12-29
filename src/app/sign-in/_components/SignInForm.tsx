@@ -5,9 +5,10 @@ import { authClient } from '@/src/lib/auth-client';
 import { Button } from '@/src/components/ui/button';
 import { Input } from '@/src/components/ui/input';
 import { Label } from '@/src/components/ui/label';
+import { DEFAULT_AUTH_REDIRECT } from '@/src/lib/authRedirect';
 import Link from 'next/link';
 
-export function SignInForm() {
+export function SignInForm({ redirectTo = DEFAULT_AUTH_REDIRECT }: { redirectTo?: string }) {
     const [error, setError] = useState<string | null>(null);
 
     const [identifier, setIdentifier] = useState('');
@@ -29,7 +30,7 @@ export function SignInForm() {
                     fetchOptions: {
                         onSuccess: () => {
                             // strictly wait for the cookie, THEN redirect
-                            window.location.href = '/dashboard';
+                            window.location.href = redirectTo;
                         }
                     }
                 })
@@ -39,7 +40,7 @@ export function SignInForm() {
                     fetchOptions: {
                         onSuccess: () => {
                             // strictly wait for the cookie, THEN redirect
-                            window.location.href = '/dashboard';
+                            window.location.href = redirectTo;
                         }
                     }
                 });

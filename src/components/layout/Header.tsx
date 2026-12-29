@@ -2,7 +2,8 @@
 
 import { Suspense } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { buildSignInHref } from '@/src/lib/authRedirect';
 import { MobileNav } from './MobileNav';
 import { HeaderSearchBar } from '../search/HeaderSearchBar';
 import { ThemeToggle } from './ThemeToggle';
@@ -50,6 +51,18 @@ function HeaderSearchSlot() {
     }
 
     return <HeaderSearchBar />;
+}
+
+function HeaderSignInLink() {
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
+    const qs = searchParams.toString();
+    const currentPath = qs ? `${pathname}?${qs}` : pathname;
+    return (
+        <Button asChild variant='ghost' size='sm' className='text-sm'>
+            <Link href={buildSignInHref(currentPath)}>Sign In</Link>
+        </Button>
+    );
 }
 
 export function Header() {
@@ -115,9 +128,15 @@ export function Header() {
                     <div className='hidden items-center gap-2 md:flex'>
                         {/* Logged out */}
                         {!user && (
-                            <Button asChild variant='ghost' size='sm' className='text-sm'>
-                                <Link href='/sign-in'>Sign In</Link>
-                            </Button>
+                            <Suspense
+                                fallback={
+                                    <Button asChild variant='ghost' size='sm' className='text-sm'>
+                                        <Link href='/sign-in'>Sign In</Link>
+                                    </Button>
+                                }
+                            >
+                                <HeaderSignInLink />
+                            </Suspense>
                         )}
                         {isOffline && (
                             <TooltipProvider>

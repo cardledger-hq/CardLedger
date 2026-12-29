@@ -2,7 +2,8 @@
 
 import { Suspense, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { buildSignInHref } from '@/src/lib/authRedirect';
 import { HeaderSearchBar } from '../search/HeaderSearchBar';
 import { Activity, LogOut, Menu, Settings, User, X } from 'lucide-react';
 import { Button } from '../ui/button';
@@ -140,6 +141,18 @@ function BindersNavLinkInner({
                 </span>
             )}
         </Link>
+    );
+}
+
+function MobileSignInButton({ onClose }: { onClose: () => void }) {
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
+    const qs = searchParams.toString();
+    const currentPath = qs ? `${pathname}?${qs}` : pathname;
+    return (
+        <Button asChild className='w-full' onClick={onClose}>
+            <Link href={buildSignInHref(currentPath)}>Sign In</Link>
+        </Button>
     );
 }
 
@@ -369,13 +382,19 @@ export function MobileNav() {
                         ) : (
                             // LOGGED OUT
                             <div className='flex flex-col gap-4'>
-                                <Button
-                                    asChild
-                                    className='w-full'
-                                    onClick={() => setIsMenuOpen(false)}
+                                <Suspense
+                                    fallback={
+                                        <Button
+                                            asChild
+                                            className='w-full'
+                                            onClick={() => setIsMenuOpen(false)}
+                                        >
+                                            <Link href='/sign-in'>Sign In</Link>
+                                        </Button>
+                                    }
                                 >
-                                    <Link href='/sign-in'>Sign In</Link>
-                                </Button>
+                                    <MobileSignInButton onClose={() => setIsMenuOpen(false)} />
+                                </Suspense>
                                 <div className='flex items-center gap-1'>
                                     <CurrencyToggle />
                                     <ThemeToggle />

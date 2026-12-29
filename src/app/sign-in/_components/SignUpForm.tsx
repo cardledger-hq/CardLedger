@@ -5,8 +5,9 @@ import { Button } from '@/src/components/ui/button';
 import { Input } from '@/src/components/ui/input';
 import { Label } from '@/src/components/ui/label';
 import { validateUsername } from '@/src/shared-types/profile';
+import { DEFAULT_AUTH_REDIRECT } from '@/src/lib/authRedirect';
 
-export function SignUpForm() {
+export function SignUpForm({ redirectTo = DEFAULT_AUTH_REDIRECT }: { redirectTo?: string }) {
     const [error, setError] = useState<string | null>(null);
     const [username, setUsername] = useState('');
     const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
@@ -64,7 +65,8 @@ export function SignUpForm() {
                 email,
                 password,
                 username: validated.display,
-                name
+                name,
+                callbackURL: redirectTo
             });
 
             if (response.error) {
@@ -76,7 +78,7 @@ export function SignUpForm() {
                 setPassword('');
                 setError(`Success! Please verify email: ${response.data.user.email}`);
             } else {
-                window.location.href = '/dashboard';
+                window.location.href = redirectTo;
             }
         } catch {
             setError('Network error.');

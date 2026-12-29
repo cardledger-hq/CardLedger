@@ -25,7 +25,8 @@ import {
 } from 'lucide-react';
 import { BinderVisibility, CardCondition, TradeStatus } from '@/prisma/generated/enums';
 import type { PublicBinderFull, PublicBinderSlot } from '@/src/services/publicBinderService';
-import { getSlotCoordinates } from '@/src/shared-types/binder';
+import { buildWishlistSpecDedupKey, getSlotCoordinates } from '@/src/shared-types/binder';
+import { buildSignInHref } from '@/src/lib/authRedirect';
 import {
     buildBinderPageSlots,
     formatBinderDate,
@@ -51,10 +52,12 @@ import { useAuthSession } from '@/src/providers/SessionProvider';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useWishlistStore } from '@/src/lib/store/wishlistStore';
 import { useBinderStore } from '@/src/lib/store/binderStore';
+import { useProfileStore } from '@/src/lib/store/profileStore';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { trpcClient } from '@/src/utils/trpc';
 import { BinderCard } from '@/src/components/binders/BinderCard';
 import { PublicBinderCoverCard } from '@/src/components/binders/PublicBinderCoverCard';
+import { ClaimUsernameModal } from '@/src/components/profile/ClaimUsernameModal';
 import {
     CollectionEntryDetailModal,
     type CollectionEntryDetailItem,
@@ -296,6 +299,7 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
     const collectionStatus = useCollectionStore((s) => s.status);
     const viewerWishlistItems = useWishlistStore((s) => s.items);
     const wishlistStatus = useWishlistStore((s) => s.status);
+    const viewerProfile = useProfileStore((s) => s.profile);
 
     const { binder, owner, summary, slots } = data;
     const colorStyle = resolveBinderColorStyle(binder.color);
@@ -303,6 +307,12 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
     const encodedUsername = encodeURIComponent(owner.username);
     const encodedSlug = encodeURIComponent(binder.slug);
     const profileHref = `/u/${encodedUsername}`;
+    const binderHref = `${profileHref}/${encodedSlug}`;
+
+    const defaultForkVisibility =
+        viewerProfile !== null && viewerProfile.username === null
+            ? BinderVisibility.PRIVATE
+            : BinderVisibility.PUBLIC;
 
     const [viewMode, setViewMode] = useState<PublicBinderViewMode>('spread');
     const [currentPage, setCurrentPage] = useState(0); // 0-based spread/page index
@@ -314,8 +324,63 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
     // Copy / Fork state
     const [forkDialogOpen, setForkDialogOpen] = useState(false);
     const [forkName, setForkName] = useState(binder.name);
+    const [forkVisibility, setForkVisibility] = useState<BinderVisibility>(defaultForkVisibility);
+    const [claimUsernameOpen, setClaimUsernameOpen] = useState(false);
     const [isForking, setIsForking] = useState(false);
+    const [wishlistDialogOpen, setWishlistDialogOpen] = useState(false);
+    const [includeOwnedInWishlist, setIncludeOwnedInWishlist] = useState(false);
     const [isImportingWishlist, setIsImportingWishlist] = useState(false);
+
+    const wishlistImportPreview = useMemo(() => {
+        const ownedCardIds = new Set(viewerCollectionEntries.map((e) => e.cardId));
+        const existingWishlistKeys = new Set(
+            viewerWishlistItems.map((item) =>
+                buildWishlistSpecDedupKey({
+                    cardId: item.cardId,
+                    desiredVariant: item.desiredVariant,
+                    desiredCondition: item.desiredCondition,
+                    desiredGradingCompany: item.desiredGradingCompany,
+                    desiredGrade: item.desiredGrade
+                })
+            )
+        );
+        const seenBinderKeys = new Set<string>();
+        let uniqueSpecCount = 0;
+        let toAddCount = 0;
+        let skippedOwnedCount = 0;
+        let skippedWishlistedCount = 0;
+
+        for (const slot of slots) {
+            const key = buildWishlistSpecDedupKey({
+                cardId: slot.cardId,
+                desiredVariant: slot.variant,
+                desiredCondition: slot.condition,
+                desiredGradingCompany:
+                    slot.condition === CardCondition.graded ? slot.gradingCompany : null,
+                desiredGrade: slot.condition === CardCondition.graded ? slot.grade : null
+            });
+            if (seenBinderKeys.has(key)) continue;
+            seenBinderKeys.add(key);
+            uniqueSpecCount += 1;
+
+            if (existingWishlistKeys.has(key)) {
+                skippedWishlistedCount += 1;
+                continue;
+            }
+            if (!includeOwnedInWishlist && ownedCardIds.has(slot.cardId)) {
+                skippedOwnedCount += 1;
+                continue;
+            }
+            toAddCount += 1;
+        }
+
+        return {
+            uniqueSpecCount,
+            toAddCount,
+            skippedOwnedCount,
+            skippedWishlistedCount
+        };
+    }, [slots, viewerCollectionEntries, viewerWishlistItems, includeOwnedInWishlist]);
 
     const resolvedSlots = useMemo(
         () => slots.map((s) => toResolvedBinderSlot(s, binder.id)),
@@ -432,7 +497,7 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
             if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-            if (selectedSlotId || forkDialogOpen) return;
+            if (selectedSlotId || forkDialogOpen || wishlistDialogOpen || claimUsernameOpen) return;
             if (
                 document.querySelector(
                     '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]'
@@ -473,6 +538,8 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
         effectiveViewMode,
         selectedSlotId,
         forkDialogOpen,
+        wishlistDialogOpen,
+        claimUsernameOpen,
         openFromCover,
         handlePrevFromPage,
         safeStartPage,
@@ -528,7 +595,8 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
             const result = await trpcClient.binder.forkPublicBinder.mutate({
                 username: owner.username,
                 binderSlug: binder.slug,
-                name: trimmedName
+                name: trimmedName,
+                visibility: forkVisibility
             });
             await useBinderStore.getState().initialize(viewerUserId);
             setForkDialogOpen(false);
@@ -553,19 +621,32 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
         try {
             const result = await trpcClient.wishlist.importFromPublicBinder.mutate({
                 username: owner.username,
-                binderSlug: binder.slug
+                binderSlug: binder.slug,
+                includeOwned: includeOwnedInWishlist
             });
             await useWishlistStore.getState().initialize(viewerUserId);
+            setWishlistDialogOpen(false);
 
             if (result.addedCount === 0) {
-                toast.info(
-                    result.skippedCount > 0
-                        ? 'All cards from this binder are already on your Wishlist.'
-                        : 'This binder has no cards to import.'
-                );
+                if (result.skippedOwnedCount > 0 && result.skippedWishlistedCount === 0) {
+                    toast.info('You already own all cards from this binder.');
+                } else if (result.skippedCount > 0) {
+                    toast.info(
+                        'All eligible cards from this binder are already owned or on your Wishlist.'
+                    );
+                } else {
+                    toast.info('This binder has no cards to import.');
+                }
             } else {
+                const skipParts: string[] = [];
+                if (result.skippedOwnedCount > 0) {
+                    skipParts.push(`${result.skippedOwnedCount} owned`);
+                }
+                if (result.skippedWishlistedCount > 0) {
+                    skipParts.push(`${result.skippedWishlistedCount} already wishlisted`);
+                }
                 const skippedNote =
-                    result.skippedCount > 0 ? ` (${result.skippedCount} already wishlisted)` : '';
+                    skipParts.length > 0 ? ` (skipped ${skipParts.join(', ')})` : '';
                 toast.success(
                     `Added ${result.addedCount} ${result.addedCount === 1 ? 'card' : 'cards'} to your Wishlist${skippedNote}`,
                     {
@@ -863,10 +944,11 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                                         <span>Copy / Fork</span>
                                     </Button>
                                 </DropdownMenuTrigger>
-                                <DropdownMenuContent align='end' className='w-60'>
+                                <DropdownMenuContent align='end' className='w-64'>
                                     <DropdownMenuItem
                                         onSelect={() => {
                                             setForkName(binder.name);
+                                            setForkVisibility(defaultForkVisibility);
                                             setForkDialogOpen(true);
                                         }}
                                         className='flex cursor-pointer flex-col items-start gap-0.5 py-2'
@@ -876,14 +958,16 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                                             Fork as Chase Binder
                                         </span>
                                         <span className='text-[11px] text-muted-foreground'>
-                                            Clone layout &amp; exact card specs into a new private
-                                            binder
+                                            Clone layout &amp; exact card specs into a new binder
                                         </span>
                                     </DropdownMenuItem>
                                     <DropdownMenuSeparator />
                                     <DropdownMenuItem
                                         disabled={slots.length === 0 || isImportingWishlist}
-                                        onSelect={() => void handleImportToWishlist()}
+                                        onSelect={() => {
+                                            setIncludeOwnedInWishlist(false);
+                                            setWishlistDialogOpen(true);
+                                        }}
                                         className='flex cursor-pointer flex-col items-start gap-0.5 py-2'
                                     >
                                         <span className='flex items-center gap-1.5 font-medium'>
@@ -891,10 +975,10 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                                                 className='h-3.5 w-3.5'
                                                 aria-hidden='true'
                                             />
-                                            Add all cards to Wishlist
+                                            Add unowned cards to Wishlist
                                         </span>
                                         <span className='text-[11px] text-muted-foreground'>
-                                            Import unique card specs (skips duplicates)
+                                            Review &amp; skip cards you already own
                                         </span>
                                     </DropdownMenuItem>
                                 </DropdownMenuContent>
@@ -906,7 +990,7 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                                 size='sm'
                                 className='h-8 gap-1.5 text-xs'
                             >
-                                <Link href='/sign-in'>
+                                <Link href={buildSignInHref(binderHref)}>
                                     <Copy className='h-3.5 w-3.5' aria-hidden='true' />
                                     <span>Sign in to fork</span>
                                 </Link>
@@ -1478,10 +1562,11 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                     <DialogHeader>
                         <DialogTitle>Fork binder as Chase template</DialogTitle>
                         <DialogDescription>
-                            Creates a private {binder.cols}×{binder.rows} binder in your account
-                            with all {slots.length} {slots.length === 1 ? 'card' : 'cards'} placed
-                            in the exact same pockets as Chase Slots (keeping each card&apos;s
-                            variant &amp; grade).
+                            Creates a {forkVisibility === BinderVisibility.PUBLIC ? 'public' : 'private'}{' '}
+                            {binder.cols}×{binder.rows} binder in your account with all{' '}
+                            {slots.length} {slots.length === 1 ? 'card' : 'cards'} placed in the
+                            exact same pockets as Chase Slots (keeping each card&apos;s variant
+                            &amp; grade).
                         </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={handleForkToBinder} className='space-y-4'>
@@ -1495,6 +1580,53 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                                 autoFocus
                                 className='bg-background'
                             />
+                        </div>
+                        <div
+                            role='group'
+                            aria-labelledby='fork-visibility-group-label'
+                            className='space-y-1.5'
+                        >
+                            <span
+                                id='fork-visibility-group-label'
+                                className='block text-sm font-medium leading-none'
+                            >
+                                Visibility
+                            </span>
+                            <div className='grid grid-cols-2 rounded-md border border-border bg-muted/40 p-0.5'>
+                                <button
+                                    type='button'
+                                    aria-pressed={forkVisibility === BinderVisibility.PUBLIC}
+                                    onClick={() => {
+                                        if (
+                                            viewerProfile !== null &&
+                                            viewerProfile.username === null
+                                        ) {
+                                            setClaimUsernameOpen(true);
+                                            return;
+                                        }
+                                        setForkVisibility(BinderVisibility.PUBLIC);
+                                    }}
+                                    className={`rounded-sm px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                        forkVisibility === BinderVisibility.PUBLIC
+                                            ? 'bg-card text-foreground shadow-sm'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                    }`}
+                                >
+                                    Public
+                                </button>
+                                <button
+                                    type='button'
+                                    aria-pressed={forkVisibility === BinderVisibility.PRIVATE}
+                                    onClick={() => setForkVisibility(BinderVisibility.PRIVATE)}
+                                    className={`rounded-sm px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                        forkVisibility === BinderVisibility.PRIVATE
+                                            ? 'bg-card text-foreground shadow-sm'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                    }`}
+                                >
+                                    Private
+                                </button>
+                            </div>
                         </div>
                         <DialogFooter>
                             <Button
@@ -1517,6 +1649,98 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                     </form>
                 </DialogContent>
             </Dialog>
+
+            {/* Wishlist Import Confirmation Dialog */}
+            <Dialog open={wishlistDialogOpen} onOpenChange={setWishlistDialogOpen}>
+                <DialogContent className='sm:max-w-md'>
+                    <DialogHeader>
+                        <DialogTitle>Add cards to Wishlist</DialogTitle>
+                        <DialogDescription>
+                            Review what will be imported from &ldquo;{binder.name}&rdquo; before
+                            adding to your Wishlist.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className='space-y-4'>
+                        <div className='space-y-1.5 rounded-lg border border-border bg-muted/30 p-3 text-xs'>
+                            <div className='flex items-center justify-between text-foreground'>
+                                <span>Cards to add</span>
+                                <strong className='tabular-nums'>
+                                    {wishlistImportPreview.toAddCount}
+                                </strong>
+                            </div>
+                            {wishlistImportPreview.skippedOwnedCount > 0 && (
+                                <div className='flex items-center justify-between text-muted-foreground'>
+                                    <span>Already in your collection (skipped)</span>
+                                    <span className='tabular-nums'>
+                                        {wishlistImportPreview.skippedOwnedCount}
+                                    </span>
+                                </div>
+                            )}
+                            {wishlistImportPreview.skippedWishlistedCount > 0 && (
+                                <div className='flex items-center justify-between text-muted-foreground'>
+                                    <span>Already on your Wishlist (skipped)</span>
+                                    <span className='tabular-nums'>
+                                        {wishlistImportPreview.skippedWishlistedCount}
+                                    </span>
+                                </div>
+                            )}
+                            {wishlistImportPreview.toAddCount === 0 && (
+                                <p className='pt-1 text-muted-foreground'>
+                                    {wishlistImportPreview.skippedOwnedCount > 0
+                                        ? 'You already own every remaining card in this binder.'
+                                        : 'All cards from this binder are already on your Wishlist.'}
+                                </p>
+                            )}
+                        </div>
+
+                        <label className='flex cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-xs'>
+                            <input
+                                type='checkbox'
+                                checked={includeOwnedInWishlist}
+                                onChange={(e) => setIncludeOwnedInWishlist(e.target.checked)}
+                                className='h-3.5 w-3.5 accent-primary'
+                            />
+                            <span>Also include cards I already own</span>
+                        </label>
+                    </div>
+                    <DialogFooter>
+                        <Button
+                            type='button'
+                            variant='outline'
+                            onClick={() => setWishlistDialogOpen(false)}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type='button'
+                            disabled={
+                                isImportingWishlist || wishlistImportPreview.toAddCount === 0
+                            }
+                            onClick={() => void handleImportToWishlist()}
+                        >
+                            {isImportingWishlist && (
+                                <Loader2
+                                    className='mr-2 h-4 w-4 animate-spin'
+                                    aria-hidden='true'
+                                />
+                            )}
+                            {wishlistImportPreview.toAddCount > 0
+                                ? `Add ${wishlistImportPreview.toAddCount} ${
+                                      wishlistImportPreview.toAddCount === 1 ? 'card' : 'cards'
+                                  }`
+                                : 'Nothing to add'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <ClaimUsernameModal
+                isOpen={claimUsernameOpen}
+                onClose={() => setClaimUsernameOpen(false)}
+                title='Claim a @username to publish'
+                description='Set your @username first so your public binder has a personal link under /u/username.'
+                onClaimed={() => setForkVisibility(BinderVisibility.PUBLIC)}
+            />
         </main>
     );
 }

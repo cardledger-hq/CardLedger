@@ -5,7 +5,7 @@ import type { CardArtCrop } from '@/src/shared-types/profile';
  * Bump this version string whenever the 1200x630 OG layout changes so all
  * existing R2-cached OG images automatically roll to fresh versioned keys.
  */
-export const OG_TEMPLATE_VERSION = 'v1';
+export const OG_TEMPLATE_VERSION = 'v2';
 
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
@@ -44,6 +44,7 @@ function normalizeCropForHash(crop: CardArtCrop | null | undefined) {
 export interface BinderOgHashInput {
     binderId: string;
     name: string;
+    description: string | null;
     displayUsername: string;
     avatarImageKey: string | null;
     oauthImage: string | null;
@@ -91,6 +92,7 @@ export function computeBinderOgKey(input: BinderOgHashInput): { hash: string; ke
         k: 'binder',
         id: input.binderId,
         n: input.name,
+        d: input.description,
         u: input.displayUsername,
         a: input.avatarImageKey ?? input.oauthImage ?? null,
         ac: input.avatarImageKey ? normalizeCropForHash(input.avatarCrop) : null,
