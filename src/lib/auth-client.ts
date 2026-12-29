@@ -2,7 +2,9 @@ import { createAuthClient } from 'better-auth/react';
 import { usernameClient } from 'better-auth/client/plugins';
 
 export const authClient = createAuthClient({
-    baseURL: process.env.NEXT_PUBLIC_APP_URL || 'https://www.cardledger.io',
+    // Always use same-origin in the browser so localhost, production, apex, and
+    // Vercel preview deployments never trigger cross-origin CORS preflights.
+    baseURL: typeof window !== 'undefined' ? window.location.origin : undefined,
     plugins: [usernameClient()]
 });
 
