@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { PortfolioChart } from '@/src/components/portfolio/PortfolioChart';
 import { CollectionManagerModal } from '@/src/components/portfolio/CollectionManagerModal';
 import { PortfolioChartPoint } from '@/src/services/portfolioService';
@@ -257,7 +258,19 @@ export function PortfolioView({ history, entries }: PortfolioViewProps) {
 
             {/* The Holdings Table */}
             <div className='space-y-4'>
-                <h3 className='text-lg font-semibold'>Holdings</h3>
+                <div className='flex flex-wrap items-baseline justify-between gap-2'>
+                    <h3 className='text-lg font-semibold'>Holdings</h3>
+                    <p className='text-xs text-muted-foreground'>
+                        TCGplayer links are{' '}
+                        <Link
+                            href='/terms#affiliate-disclosure'
+                            className='underline underline-offset-2 hover:text-foreground'
+                        >
+                            affiliate links
+                        </Link>
+                        .
+                    </p>
+                </div>
                 <DataTable columns={columns} data={tableData} />
             </div>
 
