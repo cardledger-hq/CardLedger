@@ -125,25 +125,22 @@ export function BinderHubCard({
                     </div>
                 </Link>
 
-                {/* Quick share & settings buttons floated neatly over top-right corner of cover */}
+                {/* Compact bottom action bar so cover artwork stays 100% unobstructed */}
                 {(onEdit || (isPublic && onShare)) && (
-                    <div className='absolute right-1.5 top-1.5 z-10 flex items-center gap-1 sm:right-2 sm:top-2'>
+                    <div className='flex items-center justify-end gap-1 border-t border-border/60 bg-muted/20 px-2 py-1.5 sm:px-2.5'>
                         {isPublic && onShare && (
                             <Tooltip>
                                 <TooltipTrigger asChild>
                                     <Button
                                         type='button'
                                         variant='ghost'
-                                        size='icon'
+                                        size='sm'
                                         aria-label={`Share ${binder.name}`}
-                                        onClick={(e) => {
-                                            e.preventDefault();
-                                            e.stopPropagation();
-                                            onShare(binder);
-                                        }}
-                                        className='h-6 w-6 rounded-md bg-card/85 text-muted-foreground backdrop-blur-sm hover:bg-accent hover:text-foreground sm:h-7 sm:w-7'
+                                        onClick={() => onShare(binder)}
+                                        className='h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground'
                                     >
                                         <Share2 className='h-3.5 w-3.5' aria-hidden='true' />
+                                        <span>Share</span>
                                     </Button>
                                 </TooltipTrigger>
                                 <TooltipContent side='top' className='px-2 py-1 text-xs'>
@@ -159,12 +156,8 @@ export function BinderHubCard({
                                         variant='ghost'
                                         size='icon'
                                         aria-label={`Edit ${binder.name} settings`}
-                                        onClick={(e) => {
-                                            e.preventDefault();
-                                            e.stopPropagation();
-                                            onEdit(binder);
-                                        }}
-                                        className='h-6 w-6 rounded-md bg-card/85 text-muted-foreground backdrop-blur-sm hover:bg-accent hover:text-foreground sm:h-7 sm:w-7'
+                                        onClick={() => onEdit(binder)}
+                                        className='h-7 w-7 text-muted-foreground hover:text-foreground'
                                     >
                                         <Settings2 className='h-3.5 w-3.5' aria-hidden='true' />
                                     </Button>

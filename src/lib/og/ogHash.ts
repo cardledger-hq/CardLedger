@@ -5,7 +5,7 @@ import type { CardArtCrop } from '@/src/shared-types/profile';
  * Bump this version string whenever the 1200x630 OG layout changes so all
  * existing R2-cached OG images automatically roll to fresh versioned keys.
  */
-export const OG_TEMPLATE_VERSION = 'v3';
+export const OG_TEMPLATE_VERSION = 'v4';
 
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;

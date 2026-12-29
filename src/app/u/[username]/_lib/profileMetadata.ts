@@ -11,6 +11,7 @@ import {
     OG_IMAGE_WIDTH,
     resolveOgImageUrl
 } from '@/src/lib/og/ogHash';
+import { buildProfileOgAlt, buildWishlistOgAlt } from '@/src/lib/og/ogAlt';
 
 export type ProfileMetadataSectionKey =
     | 'collection'
@@ -125,11 +126,18 @@ export async function buildPublicProfileMetadata(
             expectedKey: key,
             expectedHash: hash
         }).url;
-        ogAlt = `@${profile.displayUsername}'s wishlist preview on CardLedger`;
+        ogAlt = buildWishlistOgAlt({
+            displayUsername: profile.displayUsername,
+            totalCount: profile.wishlistItems.length,
+            wtbCount,
+            wttCount,
+            previewCardNames: profile.wishlistItems.slice(0, 4).map((i) => i.cardName)
+        });
     } else {
-        const previewCards =
+        const previewSource =
             profile.showcase.spotlightCards.length > 0
                 ? profile.showcase.spotlightCards.slice(0, 4).map((c) => ({
+                      cardName: c.cardName,
                       imageKey: c.imageKey,
                       isChase: false
                   }))
@@ -139,9 +147,15 @@ export async function buildPublicProfileMetadata(
                   )
                       .slice(0, 4)
                       .map((c) => ({
+                          cardName: c.cardName,
                           imageKey: c.imageKey,
                           isChase: c.isChase
                       }));
+
+        const previewCards = previewSource.map(({ imageKey, isChase }) => ({
+            imageKey,
+            isChase
+        }));
 
         const { hash, key } = computeProfileOgKey({
             userId: profile.userId,
@@ -163,7 +177,13 @@ export async function buildPublicProfileMetadata(
             expectedKey: key,
             expectedHash: hash
         }).url;
-        ogAlt = `@${profile.displayUsername}'s collector profile on CardLedger`;
+        ogAlt = buildProfileOgAlt({
+            displayUsername: profile.displayUsername,
+            publicBinderCount: profile.stats.publicBinderCount,
+            tradeItemCount: profile.stats.tradeItemCount,
+            wishlistItemCount: profile.stats.wishlistItemCount,
+            previewCardNames: previewSource.map((c) => c.cardName)
+        });
     }
 
     return {
@@ -191,7 +211,7 @@ export async function buildPublicProfileMetadata(
             card: 'summary_large_image',
             title,
             description,
-            images: [ogUrl]
+            images: [{ url: ogUrl, alt: ogAlt }]
         }
     };
 }

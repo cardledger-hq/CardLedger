@@ -186,30 +186,112 @@ function BrandFooter() {
     );
 }
 
-function StatPill({
-    label,
-    accent,
-    fontSize = 27
+function Eyebrow({
+    primary,
+    secondary,
+    primaryColor = '#e4e4e7'
 }: {
-    label: string;
-    accent?: { bg: string; border: string; color: string };
-    fontSize?: number;
+    primary: string;
+    secondary?: string;
+    primaryColor?: string;
 }) {
     return (
         <div
             style={{
                 display: 'flex',
                 alignItems: 'center',
-                padding: '10px 22px',
-                borderRadius: '9999px',
-                background: accent?.bg ?? 'rgba(255,255,255,0.08)',
-                border: `1.5px solid ${accent?.border ?? 'rgba(255,255,255,0.18)'}`,
-                color: accent?.color ?? '#f4f4f5',
-                fontSize: `${fontSize}px`,
-                fontWeight: 600
+                gap: '12px',
+                fontSize: '23px',
+                fontWeight: 700
             }}
         >
-            {label}
+            <span
+                style={{
+                    color: primaryColor,
+                    letterSpacing: '0.12em',
+                    ...(secondary ? { marginRight: '-3px' } : {})
+                }}
+            >
+                {primary}
+            </span>
+            {secondary && (
+                <>
+                    <span style={{ color: '#71717a', fontWeight: 700, padding: '0 2px' }}>·</span>
+                    <span style={{ color: '#a1a1aa', fontWeight: 600, letterSpacing: '0.1em' }}>
+                        {secondary}
+                    </span>
+                </>
+            )}
+        </div>
+    );
+}
+
+interface InlineStatItem {
+    value: string;
+    label: string;
+    valueColor?: string;
+}
+
+function InlineStats({ items }: { items: readonly InlineStatItem[] }) {
+    return (
+        <div
+            style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'baseline',
+                gap: '18px'
+            }}
+        >
+            {items.map((item, idx) => (
+                <div
+                    key={`${item.value}-${item.label}`}
+                    style={{
+                        display: 'flex',
+                        alignItems: 'baseline',
+                        gap: '18px'
+                    }}
+                >
+                    {idx > 0 && (
+                        <span
+                            style={{
+                                fontSize: '28px',
+                                fontWeight: 600,
+                                color: '#52525b'
+                            }}
+                        >
+                            ·
+                        </span>
+                    )}
+                    <div
+                        style={{
+                            display: 'flex',
+                            alignItems: 'baseline',
+                            gap: '8px'
+                        }}
+                    >
+                        <span
+                            style={{
+                                fontSize: '32px',
+                                fontWeight: 700,
+                                color: item.valueColor ?? '#ffffff',
+                                letterSpacing: '-0.02em'
+                            }}
+                        >
+                            {item.value}
+                        </span>
+                        <span
+                            style={{
+                                fontSize: '28px',
+                                fontWeight: 600,
+                                color: '#a1a1aa',
+                                letterSpacing: '-0.01em'
+                            }}
+                        >
+                            {item.label}
+                        </span>
+                    </div>
+                </div>
+            ))}
         </div>
     );
 }
@@ -327,7 +409,29 @@ export async function renderBinderOgJpeg(input: BinderOgRenderInput): Promise<Bu
     const totalSlots = input.ownedCount + input.chaseCount;
     const title = truncateText(input.name, 38);
     const initials = getInitials(input.ownerName, input.displayUsername);
-    const titleSize = title.length <= 14 ? '86px' : title.length <= 24 ? '72px' : '58px';
+    const titleSize = title.length <= 14 ? '88px' : title.length <= 24 ? '74px' : '60px';
+
+    const statItems: InlineStatItem[] = [
+        {
+            value: String(totalSlots),
+            label: totalSlots === 1 ? 'card' : 'cards'
+        }
+    ];
+    if (input.chaseCount > 0) {
+        statItems.push(
+            input.completionPercent !== null
+                ? {
+                      value: `${input.completionPercent}%`,
+                      label: 'complete',
+                      valueColor: '#6ee7b7'
+                  }
+                : {
+                      value: String(input.chaseCount),
+                      label: 'chase',
+                      valueColor: '#6ee7b7'
+                  }
+        );
+    }
 
     return renderElementToJpeg(
         <div
@@ -378,7 +482,7 @@ export async function renderBinderOgJpeg(input: BinderOgRenderInput): Promise<Bu
                     position: 'relative'
                 }}
             >
-                {/* Left metadata column — top pills, optically centered bold hero, bottom brand */}
+                {/* Left metadata column — clean eyebrow, optically centered bold hero, bottom brand */}
                 <div
                     style={{
                         display: 'flex',
@@ -388,48 +492,7 @@ export async function renderBinderOgJpeg(input: BinderOgRenderInput): Promise<Bu
                         height: '554px'
                     }}
                 >
-                    {/* Header tag row */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                        <div
-                            style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '10px',
-                                padding: '9px 20px',
-                                borderRadius: '9999px',
-                                background: 'rgba(255,255,255,0.09)',
-                                border: '1.5px solid rgba(255,255,255,0.2)',
-                                fontSize: '22px',
-                                fontWeight: 700,
-                                color: '#f4f4f5',
-                                letterSpacing: '0.06em'
-                            }}
-                        >
-                            <div
-                                style={{
-                                    width: '12px',
-                                    height: '12px',
-                                    borderRadius: '9999px',
-                                    background: spineHex
-                                }}
-                            />
-                            BINDER
-                        </div>
-                        <div
-                            style={{
-                                display: 'flex',
-                                padding: '9px 20px',
-                                borderRadius: '9999px',
-                                background: 'rgba(255,255,255,0.06)',
-                                border: '1.5px solid rgba(255,255,255,0.14)',
-                                fontSize: '22px',
-                                fontWeight: 600,
-                                color: '#d4d4d8'
-                            }}
-                        >
-                            {input.cols}×{input.rows} spread
-                        </div>
-                    </div>
+                    <Eyebrow primary='BINDER' secondary={`${input.cols}×${input.rows} SPREAD`} />
 
                     {/* Optically centered hero block */}
                     <div
@@ -478,32 +541,9 @@ export async function renderBinderOgJpeg(input: BinderOgRenderInput): Promise<Bu
                             </span>
                         </div>
 
-                        {/* Stats strip */}
-                        <div
-                            style={{
-                                display: 'flex',
-                                flexWrap: 'wrap',
-                                gap: '14px',
-                                marginTop: '32px'
-                            }}
-                        >
-                            <StatPill
-                                label={`${totalSlots} ${totalSlots === 1 ? 'card' : 'cards'}`}
-                            />
-                            {input.chaseCount > 0 && (
-                                <StatPill
-                                    label={
-                                        input.completionPercent !== null
-                                            ? `${input.completionPercent}% complete`
-                                            : `${input.chaseCount} chase`
-                                    }
-                                    accent={{
-                                        bg: 'rgba(16,185,129,0.16)',
-                                        border: 'rgba(16,185,129,0.42)',
-                                        color: '#6ee7b7'
-                                    }}
-                                />
-                            )}
+                        {/* Clean typographic stats row */}
+                        <div style={{ display: 'flex', marginTop: '32px' }}>
+                            <InlineStats items={statItems} />
                         </div>
                     </div>
 
@@ -583,6 +623,27 @@ export async function renderProfileOgJpeg(input: ProfileOgRenderInput): Promise<
     const bio = input.bio ? truncateText(input.bio, 78) : null;
     const initials = getInitials(input.name, input.displayUsername);
 
+    const profileStats: InlineStatItem[] = [
+        {
+            value: String(input.publicBinderCount),
+            label: input.publicBinderCount === 1 ? 'binder' : 'binders'
+        }
+    ];
+    if (input.tradeItemCount !== null && input.tradeItemCount > 0) {
+        profileStats.push({
+            value: String(input.tradeItemCount),
+            label: 'FT/FS',
+            valueColor: '#7dd3fc'
+        });
+    }
+    if (input.wishlistItemCount !== null && input.wishlistItemCount > 0) {
+        profileStats.push({
+            value: String(input.wishlistItemCount),
+            label: 'wishlist',
+            valueColor: '#c4b5fd'
+        });
+    }
+
     return renderElementToJpeg(
         <div
             style={{
@@ -625,9 +686,7 @@ export async function renderProfileOgJpeg(input: ProfileOgRenderInput): Promise<
                     position: 'relative'
                 }}
             >
-                <div style={{ display: 'flex' }}>
-                    <StatPill label='COLLECTOR PROFILE' fontSize={22} />
-                </div>
+                <Eyebrow primary='COLLECTOR PROFILE' />
 
                 <div
                     style={{
@@ -681,40 +740,8 @@ export async function renderProfileOgJpeg(input: ProfileOgRenderInput): Promise<
                         </div>
                     )}
 
-                    <div
-                        style={{
-                            display: 'flex',
-                            flexWrap: 'wrap',
-                            gap: '12px',
-                            marginTop: '28px'
-                        }}
-                    >
-                        <StatPill
-                            fontSize={25}
-                            label={`${input.publicBinderCount} ${input.publicBinderCount === 1 ? 'Binder' : 'Binders'}`}
-                        />
-                        {input.tradeItemCount !== null && input.tradeItemCount > 0 && (
-                            <StatPill
-                                fontSize={25}
-                                label={`${input.tradeItemCount} For Trade / Sale`}
-                                accent={{
-                                    bg: 'rgba(14,165,233,0.16)',
-                                    border: 'rgba(14,165,233,0.42)',
-                                    color: '#7dd3fc'
-                                }}
-                            />
-                        )}
-                        {input.wishlistItemCount !== null && input.wishlistItemCount > 0 && (
-                            <StatPill
-                                fontSize={25}
-                                label={`${input.wishlistItemCount} Wishlist`}
-                                accent={{
-                                    bg: 'rgba(139,92,246,0.16)',
-                                    border: 'rgba(139,92,246,0.42)',
-                                    color: '#c4b5fd'
-                                }}
-                            />
-                        )}
+                    <div style={{ display: 'flex', marginTop: '28px' }}>
+                        <InlineStats items={profileStats} />
                     </div>
                 </div>
 
@@ -754,6 +781,27 @@ export interface WishlistOgRenderInput {
 
 export async function renderWishlistOgJpeg(input: WishlistOgRenderInput): Promise<Buffer> {
     const initials = getInitials(input.name, input.displayUsername);
+
+    const wishlistStats: InlineStatItem[] = [
+        {
+            value: String(input.totalCount),
+            label: input.totalCount === 1 ? 'card' : 'cards'
+        }
+    ];
+    if (input.wtbCount > 0) {
+        wishlistStats.push({
+            value: String(input.wtbCount),
+            label: 'WTB',
+            valueColor: '#6ee7b7'
+        });
+    }
+    if (input.wttCount > 0) {
+        wishlistStats.push({
+            value: String(input.wttCount),
+            label: 'WTT',
+            valueColor: '#7dd3fc'
+        });
+    }
 
     return renderElementToJpeg(
         <div
@@ -797,17 +845,7 @@ export async function renderWishlistOgJpeg(input: WishlistOgRenderInput): Promis
                     position: 'relative'
                 }}
             >
-                <div style={{ display: 'flex' }}>
-                    <StatPill
-                        label='WISHLIST'
-                        fontSize={22}
-                        accent={{
-                            bg: 'rgba(139,92,246,0.18)',
-                            border: 'rgba(139,92,246,0.45)',
-                            color: '#c4b5fd'
-                        }}
-                    />
-                </div>
+                <Eyebrow primary='WISHLIST' primaryColor='#c4b5fd' />
 
                 <div
                     style={{
@@ -855,37 +893,8 @@ export async function renderWishlistOgJpeg(input: WishlistOgRenderInput): Promis
                         </span>
                     </div>
 
-                    <div
-                        style={{
-                            display: 'flex',
-                            flexWrap: 'wrap',
-                            gap: '12px',
-                            marginTop: '30px'
-                        }}
-                    >
-                        <StatPill
-                            label={`${input.totalCount} ${input.totalCount === 1 ? 'Card' : 'Cards'}`}
-                        />
-                        {input.wtbCount > 0 && (
-                            <StatPill
-                                label={`${input.wtbCount} WTB`}
-                                accent={{
-                                    bg: 'rgba(16,185,129,0.16)',
-                                    border: 'rgba(16,185,129,0.42)',
-                                    color: '#6ee7b7'
-                                }}
-                            />
-                        )}
-                        {input.wttCount > 0 && (
-                            <StatPill
-                                label={`${input.wttCount} WTT`}
-                                accent={{
-                                    bg: 'rgba(14,165,233,0.16)',
-                                    border: 'rgba(14,165,233,0.42)',
-                                    color: '#7dd3fc'
-                                }}
-                            />
-                        )}
+                    <div style={{ display: 'flex', marginTop: '30px' }}>
+                        <InlineStats items={wishlistStats} />
                     </div>
                 </div>
 

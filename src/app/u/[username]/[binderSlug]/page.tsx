@@ -11,6 +11,7 @@ import {
     OG_IMAGE_WIDTH,
     resolveOgImageUrl
 } from '@/src/lib/og/ogHash';
+import { buildBinderOgAlt } from '@/src/lib/og/ogAlt';
 import { UserAvatar } from '@/src/components/profile/UserAvatar';
 import { PublicBinderViewer } from '@/src/components/binders/PublicBinderViewer';
 import { Button } from '@/src/components/ui/button';
@@ -82,7 +83,16 @@ export async function generateMetadata({
         expectedHash: hash
     }).url;
 
-    const ogAlt = `${binder.name} by @${owner.displayUsername} on CardLedger`;
+    const ogAlt = buildBinderOgAlt({
+        binderName: binder.name,
+        displayUsername: owner.displayUsername,
+        cols: binder.cols,
+        rows: binder.rows,
+        totalSlots: summary.totalSlots,
+        completionPercent: summary.completionPercent,
+        hasCustomCover: Boolean(binder.coverImageKey),
+        previewCardNames: previewCards.map((c) => c.cardName)
+    });
 
     return {
         title,
@@ -109,7 +119,7 @@ export async function generateMetadata({
             card: 'summary_large_image',
             title,
             description,
-            images: [ogUrl]
+            images: [{ url: ogUrl, alt: ogAlt }]
         }
     };
 }

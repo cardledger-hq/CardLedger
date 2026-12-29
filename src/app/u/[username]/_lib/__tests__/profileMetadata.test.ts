@@ -102,10 +102,23 @@ describe('buildPublicProfileMetadata OG previews', () => {
         );
 
         const meta = await buildPublicProfileMetadata('misty');
-        const images = meta.openGraph?.images as Array<{ url: string; width: number; height: number }>;
+        const images = meta.openGraph?.images as Array<{
+            url: string;
+            width: number;
+            height: number;
+            alt?: string;
+        }>;
+        const twitterImages = meta.twitter?.images as Array<{ url: string; alt?: string }>;
         expect(images[0].url).toBe(`https://assets.cardledger.io/${expected.key}`);
         expect(images[0].width).toBe(1200);
         expect(images[0].height).toBe(630);
+        expect(images[0].alt).toBe(
+            'Collector profile preview for @Misty — 1 public binder, 2 for trade or sale, 1 on wishlist.'
+        );
+        expect(twitterImages[0]).toEqual({
+            url: `https://assets.cardledger.io/${expected.key}`,
+            alt: images[0].alt
+        });
         expect(meta.openGraph?.title).toBe('@Misty');
         expect((meta.twitter as { card?: string; title?: string })?.card).toBe('summary_large_image');
         expect((meta.twitter as { title?: string })?.title).toBe('@Misty');
@@ -131,8 +144,11 @@ describe('buildPublicProfileMetadata OG previews', () => {
             label: 'Wishlist',
             path: 'wishlist'
         });
-        const images = meta.openGraph?.images as Array<{ url: string }>;
+        const images = meta.openGraph?.images as Array<{ url: string; alt?: string }>;
         expect(images[0].url).toBe(`/api/og/wishlist/user_1?v=${expected.hash}`);
+        expect(images[0].alt).toBe(
+            'Wishlist preview for @Misty — 1 card (1 want to buy), showing Charizard ex.'
+        );
         expect(meta.description).toBe("Browse @Misty's wishlist on CardLedger.");
         expect(meta.openGraph?.title).toBe('Wishlist — @Misty');
     });
