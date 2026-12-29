@@ -39,14 +39,22 @@ export function ClaimUsernameModal({
 
     const [username, setUsername] = useState('');
     const [checking, setChecking] = useState(false);
-    const [available, setAvailable] = useState<boolean | null>(null);
-    const [checkError, setCheckError] = useState<string | null>(null);
+    const [checkResult, setCheckResult] = useState<{
+        normalized: string;
+        available: boolean | null;
+        error: string | null;
+    } | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [submitError, setSubmitError] = useState<string | null>(null);
 
     const validation = username.trim().length > 0 ? validateUsername(username) : null;
+    const validNormalized = validation?.ok ? validation.normalized : null;
+    const matchingResult =
+        validNormalized && checkResult?.normalized === validNormalized ? checkResult : null;
     const effectiveAvailable =
-        !validation || !validation.ok || isOffline ? null : available;
+        !validNormalized || isOffline ? null : (matchingResult?.available ?? null);
+    const effectiveCheckError =
+        !validNormalized || isOffline ? null : (matchingResult?.error ?? null);
 
     useEffect(() => {
         if (!isOpen || isOffline) return;
@@ -58,16 +66,21 @@ export function ClaimUsernameModal({
         let cancelled = false;
         const timer = setTimeout(async () => {
             setChecking(true);
-            setCheckError(null);
             try {
                 const res = await trpcClient.profile.checkUsername.query({ username: v.display });
                 if (cancelled) return;
-                setAvailable(res.available);
-                setCheckError(res.error);
+                setCheckResult({
+                    normalized: v.normalized,
+                    available: res.available,
+                    error: res.error
+                });
             } catch {
                 if (!cancelled) {
-                    setAvailable(null);
-                    setCheckError('Unable to check availability right now.');
+                    setCheckResult({
+                        normalized: v.normalized,
+                        available: null,
+                        error: 'Unable to check availability right now.'
+                    });
                 }
             } finally {
                 if (!cancelled) setChecking(false);
@@ -99,7 +112,7 @@ export function ClaimUsernameModal({
             }
             toast.success(`Claimed @${v.display}`);
             setUsername('');
-            setAvailable(null);
+            setCheckResult(null);
             onClaimed?.(v.normalized);
             onClose();
         } finally {
@@ -159,8 +172,10 @@ export function ClaimUsernameModal({
                         {validation && !validation.ok && (
                             <p className='text-xs text-red-600 dark:text-red-400'>{validation.error}</p>
                         )}
-                        {validation?.ok && !checking && checkError && (
-                            <p className='text-xs text-red-600 dark:text-red-400'>{checkError}</p>
+                        {validation?.ok && !checking && effectiveCheckError && (
+                            <p className='text-xs text-red-600 dark:text-red-400'>
+                                {effectiveCheckError}
+                            </p>
                         )}
                         {validation?.ok && !checking && effectiveAvailable === true && (
                             <p className='text-xs text-emerald-600 dark:text-emerald-400'>
@@ -184,7 +199,7 @@ export function ClaimUsernameModal({
                                 submitting ||
                                 checking ||
                                 !validation?.ok ||
-                                effectiveAvailable === false
+                                effectiveAvailable !== true
                             }
                         >
                             {submitting && <Loader2 className='mr-2 h-4 w-4 animate-spin' />}

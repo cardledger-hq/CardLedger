@@ -198,8 +198,11 @@ function SettingsContent({
         profile.displayUsername ?? profile.username ?? ''
     );
     const [checkingUsername, setCheckingUsername] = useState(false);
-    const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
-    const [usernameCheckError, setUsernameCheckError] = useState<string | null>(null);
+    const [usernameCheckResult, setUsernameCheckResult] = useState<{
+        normalized: string;
+        available: boolean | null;
+        error: string | null;
+    } | null>(null);
     const [savingUsername, setSavingUsername] = useState(false);
 
     const cooldown = useMemo(
@@ -210,6 +213,7 @@ function SettingsContent({
     const usernameValidation =
         usernameInput.trim().length > 0 ? validateUsername(usernameInput) : null;
     const validUsernameDisplay = usernameValidation?.ok ? usernameValidation.display : null;
+    const validUsernameNormalized = usernameValidation?.ok ? usernameValidation.normalized : null;
     const isUnchangedUsername =
         Boolean(profile.username) &&
         usernameInput.trim() === (profile.displayUsername ?? profile.username);
@@ -219,23 +223,30 @@ function SettingsContent({
         usernameValidation.normalized === profile.username?.toLowerCase();
 
     useEffect(() => {
-        if (isOffline || isUnchangedUsername || !validUsernameDisplay) return;
+        if (isOffline || isUnchangedUsername || !validUsernameDisplay || !validUsernameNormalized) {
+            return;
+        }
 
         let cancelled = false;
         const timer = setTimeout(async () => {
             setCheckingUsername(true);
-            setUsernameCheckError(null);
             try {
                 const res = await trpcClient.profile.checkUsername.query({
                     username: validUsernameDisplay
                 });
                 if (cancelled) return;
-                setUsernameAvailable(res.available);
-                setUsernameCheckError(res.error);
+                setUsernameCheckResult({
+                    normalized: validUsernameNormalized,
+                    available: res.available,
+                    error: res.error
+                });
             } catch {
                 if (!cancelled) {
-                    setUsernameAvailable(null);
-                    setUsernameCheckError('Unable to check availability.');
+                    setUsernameCheckResult({
+                        normalized: validUsernameNormalized,
+                        available: null,
+                        error: 'Unable to check availability.'
+                    });
                 }
             } finally {
                 if (!cancelled) setCheckingUsername(false);
@@ -246,7 +257,13 @@ function SettingsContent({
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [usernameInput, isOffline, isUnchangedUsername, validUsernameDisplay]);
+    }, [
+        usernameInput,
+        isOffline,
+        isUnchangedUsername,
+        validUsernameDisplay,
+        validUsernameNormalized
+    ]);
 
     const handleSaveUsername = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -439,8 +456,18 @@ function SettingsContent({
         }
     };
 
+    const matchingUsernameCheck =
+        validUsernameNormalized && usernameCheckResult?.normalized === validUsernameNormalized
+            ? usernameCheckResult
+            : null;
     const effectiveUsernameAvailable =
-        isOffline || isUnchangedUsername || !usernameValidation?.ok ? null : usernameAvailable;
+        isOffline || isUnchangedUsername || !validUsernameNormalized
+            ? null
+            : (matchingUsernameCheck?.available ?? null);
+    const effectiveUsernameCheckError =
+        isOffline || isUnchangedUsername || !validUsernameNormalized
+            ? null
+            : (matchingUsernameCheck?.error ?? null);
 
     return (
         <div className='mx-auto max-w-4xl space-y-6 px-4 py-8 lg:px-8'>
@@ -552,7 +579,7 @@ function SettingsContent({
                                     checkingUsername ||
                                     isUnchangedUsername ||
                                     !usernameValidation?.ok ||
-                                    effectiveUsernameAvailable === false ||
+                                    (!isSameLowercase && effectiveUsernameAvailable !== true) ||
                                     (!isSameLowercase && Boolean(profile.username) && !cooldown.canChange)
                                 }
                             >
@@ -566,9 +593,14 @@ function SettingsContent({
                         {usernameValidation && !usernameValidation.ok && (
                             <p className='text-xs text-red-600 dark:text-red-400'>{usernameValidation.error}</p>
                         )}
-                        {usernameValidation?.ok && !isUnchangedUsername && !checkingUsername && usernameCheckError && (
-                            <p className='text-xs text-red-600 dark:text-red-400'>{usernameCheckError}</p>
-                        )}
+                        {usernameValidation?.ok &&
+                            !isUnchangedUsername &&
+                            !checkingUsername &&
+                            effectiveUsernameCheckError && (
+                                <p className='text-xs text-red-600 dark:text-red-400'>
+                                    {effectiveUsernameCheckError}
+                                </p>
+                            )}
                         {profile.username &&
                             !isUnchangedUsername &&
                             !isSameLowercase &&
