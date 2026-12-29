@@ -36,6 +36,26 @@ const serwist = new Serwist({
       }), 
     },
     {
+      // Optimized R2 card artwork (.avif) is not matched by defaultCache's static-image-assets regex.
+      matcher: ({ url }) =>
+        url.hostname === "assets.cardledger.io" &&
+        url.pathname.startsWith("/optimized/") &&
+        url.pathname.endsWith(".avif"),
+      handler: new StaleWhileRevalidate({
+        cacheName: "card-artwork-avif",
+        plugins: [
+          new CacheableResponsePlugin({
+            statuses: [0, 200],
+          }),
+          new ExpirationPlugin({
+            maxEntries: 500,
+            maxAgeSeconds: 60 * 60 * 24 * 30,
+            maxAgeFrom: "last-used",
+          }),
+        ],
+      }),
+    },
+    {
       // Google OAuth avatar URLs have no file extension, so defaultCache skips them.
       matcher: ({ url }) =>
         url.hostname === "lh3.googleusercontent.com" ||

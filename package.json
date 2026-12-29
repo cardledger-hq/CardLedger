@@ -6,7 +6,8 @@
     "scripts": {
         "check-env": "echo $DATABASE_URL",
         "dev": "next dev --turbopack",
-        "build": "prisma generate && next build --turbopack",
+        "build": "prisma generate && next build --turbopack && tsx scripts/buildSw.ts",
+        "build:sw": "tsx scripts/buildSw.ts",
         "build:analyze": "prisma generate && next experimental-analyze",
         "start": "next start",
         "test": "vitest",

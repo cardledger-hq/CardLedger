@@ -57,3 +57,7 @@ next-env.d.ts
 /prisma/generated
 .next
 .vscode
+
+# Generated PWA service worker (built by scripts/buildSw.ts)
+/public/sw.js
+/public/sw.js.map
