@@ -672,4 +672,171 @@ describe('ShowcaseEditor (DnD, Tooltips, A11y & Dark-Mode Contrast)', () => {
             ]);
         });
     });
+
+    it('reflects newly saved owner socials immediately from useProfileStore on Back navigation without reload', () => {
+        const serverData = makePublicProfile({
+            isOwner: true,
+            bio: 'Old server bio',
+            socialHandles: {}
+        });
+
+        useProfileStore.setState({
+            userId: 'user_1',
+            status: 'ready_from_network',
+            offline_mutations: [],
+            profile: {
+                id: 'user_1',
+                name: 'Misty Waterflower',
+                image: null,
+                username: 'misty',
+                displayUsername: 'Misty',
+                usernameUpdatedAt: null,
+                bio: 'Updated bio from settings',
+                socialHandles: { x: 'misty_tcg' },
+                isProfilePublic: true,
+                wishlistVisibility: ProfileSectionVisibility.INHERIT_PROFILE,
+                tradeListVisibility: ProfileSectionVisibility.INHERIT_PROFILE,
+                portfolioVisibility: ProfileSectionVisibility.INHERIT_PROFILE,
+                showPortfolioCostBasis: false,
+                avatarCardId: 'sv3-223',
+                avatarCrop: { x: 40, y: 25, zoom: 2, rotate: -15 },
+                showcaseBinderId: null,
+                updatedAt: new Date('2026-06-02T00:00:00Z'),
+                createdAt: new Date('2026-01-01T00:00:00Z')
+            }
+        });
+
+        render(
+            <ProfileDataProvider data={serverData}>
+                <ProfileHeaderShell data={serverData} />
+            </ProfileDataProvider>
+        );
+
+        expect(screen.getByText('Updated bio from settings')).toBeTruthy();
+        expect(screen.getByText('@misty_tcg')).toBeTruthy();
+        expect(screen.queryByRole('link', { name: /Add social links/i })).toBeNull();
+    });
+
+    it('does not clobber fresh server data with unverified IndexedDB cache or for visitors', () => {
+        const ownerServerData = makePublicProfile({
+            isOwner: true,
+            socialHandles: { x: 'fresh_on_server' }
+        });
+
+        useProfileStore.setState({
+            userId: 'user_1',
+            status: 'ready_from_cache',
+            offline_mutations: [],
+            profile: {
+                id: 'user_1',
+                name: 'Misty Waterflower',
+                image: null,
+                username: 'misty',
+                displayUsername: 'Misty',
+                usernameUpdatedAt: null,
+                bio: 'Stale cached bio',
+                socialHandles: {},
+                isProfilePublic: true,
+                wishlistVisibility: ProfileSectionVisibility.INHERIT_PROFILE,
+                tradeListVisibility: ProfileSectionVisibility.INHERIT_PROFILE,
+                portfolioVisibility: ProfileSectionVisibility.INHERIT_PROFILE,
+                showPortfolioCostBasis: false,
+                avatarCardId: null,
+                avatarCrop: null,
+                showcaseBinderId: null,
+                updatedAt: new Date('2026-01-02T00:00:00Z'),
+                createdAt: new Date('2026-01-01T00:00:00Z')
+            }
+        });
+
+        const { unmount } = render(
+            <ProfileDataProvider data={ownerServerData}>
+                <ProfileHeaderShell data={ownerServerData} />
+            </ProfileDataProvider>
+        );
+        expect(screen.getByText('@fresh_on_server')).toBeTruthy();
+        unmount();
+
+        // Visitors never overlay their own profileStore onto another user's profile
+        useProfileStore.setState({ status: 'ready_from_network' });
+        const visitorData = makePublicProfile({
+            isOwner: false,
+            socialHandles: { x: 'other_collector' }
+        });
+        render(
+            <ProfileDataProvider data={visitorData}>
+                <ProfileHeaderShell data={visitorData} />
+            </ProfileDataProvider>
+        );
+        expect(screen.getByText('@other_collector')).toBeTruthy();
+    });
+
+    it('uses consistent sizes="192px" across Showcase overview cards and the spotlight picker modal for cache reuse', () => {
+        const profileData = makePublicProfile({ isOwner: true });
+        const { container, unmount } = render(
+            <ProfileDataProvider data={profileData}>
+                <ProfileOverviewView />
+            </ProfileDataProvider>
+        );
+
+        const overviewImg = container.querySelector('img[alt="Charizard ex"]');
+        expect(overviewImg?.getAttribute('sizes')).toBe('192px');
+        unmount();
+
+        useProfileStore.setState({
+            userId: 'user_1',
+            profile: {
+                id: 'user_1',
+                name: 'Misty',
+                image: null,
+                username: 'misty',
+                displayUsername: 'Misty',
+                usernameUpdatedAt: null,
+                bio: null,
+                socialHandles: {},
+                isProfilePublic: true,
+                wishlistVisibility: ProfileSectionVisibility.INHERIT_PROFILE,
+                tradeListVisibility: ProfileSectionVisibility.INHERIT_PROFILE,
+                portfolioVisibility: ProfileSectionVisibility.INHERIT_PROFILE,
+                showPortfolioCostBasis: false,
+                avatarCardId: null,
+                avatarCrop: null,
+                showcaseBinderId: null,
+                updatedAt: new Date('2026-06-01T00:00:00Z'),
+                createdAt: new Date('2026-01-01T00:00:00Z')
+            },
+            showcaseCards: []
+        });
+        useCollectionStore.setState({
+            entries: [
+                {
+                    id: 'ce_1',
+                    userId: 'user_1',
+                    cardId: 'sv3-223',
+                    variant: CardVariant.Holo,
+                    condition: CardCondition.graded,
+                    gradingCompany: GradingCompany.PSA,
+                    grade: '10',
+                    certNumber: null,
+                    purchasePrice: 100,
+                    customMarketValue: null,
+                    tradeStatus: TradeStatus.NONE,
+                    askingPrice: null,
+                    tradeNote: null,
+                    createdAt: new Date('2026-01-01T00:00:00Z'),
+                    updatedAt: new Date('2026-01-01T00:00:00Z'),
+                    deletedAt: null
+                }
+            ]
+        });
+
+        render(
+            <TooltipProvider>
+                <ShowcaseEditor initialPickerSlotIndex={0} />
+            </TooltipProvider>
+        );
+
+        const pickerImg = document.body.querySelector('img[alt="sv3-223"]');
+        expect(pickerImg?.getAttribute('sizes')).toBe('192px');
+    });
 });

@@ -151,7 +151,7 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                                       grade={card.grade}
                                                       density='compact'
                                                       variant='artwork-only'
-                                                      sizes='200px'
+                                                      sizes='192px'
                                                   />
                                               );
                                           }
@@ -169,7 +169,7 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                               grade={card.grade}
                                               density='compact'
                                               variant='artwork-only'
-                                              sizes='200px'
+                                              sizes='192px'
                                           />
                                       ))}
                             </div>
@@ -225,7 +225,7 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                             gradingCompany={item.gradingCompany}
                                             grade={item.grade}
                                             density='compact'
-                                            sizes='180px'
+                                            sizes='192px'
                                         />
                                     ))}
                                 </div>
@@ -318,7 +318,7 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                             }
                                             wishlistIntent={item.intent}
                                             density='compact'
-                                            sizes='180px'
+                                            sizes='192px'
                                         />
                                     ))}
                                 </div>

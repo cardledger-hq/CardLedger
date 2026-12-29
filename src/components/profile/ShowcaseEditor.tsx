@@ -250,7 +250,7 @@ function ShowcaseSlotCell({
                         src={imageKey}
                         alt={cardName}
                         fill
-                        sizes='200px'
+                        sizes='192px'
                         className='object-cover'
                     />
                     <span className='absolute left-1.5 top-1.5 rounded bg-background/85 px-1.5 py-0.5 text-[10px] font-semibold text-foreground backdrop-blur-sm'>
@@ -704,7 +704,7 @@ export function ShowcaseEditor({
                                                   src={activeDragMeta.imageKey}
                                                   alt={activeDragMeta.cardName}
                                                   fill
-                                                  sizes='128px'
+                                                  sizes='192px'
                                                   className='object-cover'
                                               />
                                           </div>
@@ -807,7 +807,7 @@ export function ShowcaseEditor({
                                                     src={imageKey}
                                                     alt={cardName}
                                                     fill
-                                                    sizes='140px'
+                                                    sizes='192px'
                                                     className='object-cover'
                                                 />
                                                 {isGraded && (
