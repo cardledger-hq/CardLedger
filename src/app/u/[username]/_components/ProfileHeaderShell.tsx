@@ -24,6 +24,7 @@ import { UserAvatar } from '@/src/components/profile/UserAvatar';
 import { SectionSubNav, type SectionSubNavItem } from '@/src/components/layout/SectionSubNav';
 import { Button } from '@/src/components/ui/button';
 import { toast } from 'sonner';
+import { sharePublicLink } from '@/src/lib/shareLink';
 import { useLiveOwnerProfile, useOptionalPublicProfileData } from './ProfileDataContext';
 
 export function ProfileHeaderShell({ data: propData }: { data: PublicProfileFull }) {
@@ -60,24 +61,13 @@ export function ProfileHeaderShell({ data: propData }: { data: PublicProfileFull
         data.ownerPrivacy?.portfolioVisibility === ProfileSectionVisibility.PRIVATE;
 
     const handleShare = async () => {
-        const url =
-            typeof window !== 'undefined'
-                ? `${window.location.origin}/u/${encodedUsername}`
-                : `https://www.cardledger.io/u/${encodedUsername}`;
-
-        if (typeof window !== 'undefined' && data.isProfilePublic) {
-            void fetch(`/api/og/profile/${encodeURIComponent(data.userId)}`, {
-                method: 'GET',
-                cache: 'no-store'
-            }).catch(() => {});
-        }
-
-        try {
-            await navigator.clipboard.writeText(url);
-            toast.success('Profile link copied');
-        } catch {
-            toast.error('Could not copy link');
-        }
+        await sharePublicLink({
+            path: `/u/${encodedUsername}`,
+            ogWarmPath: data.isProfilePublic
+                ? `/api/og/profile/${encodeURIComponent(data.userId)}`
+                : null,
+            successMessage: 'Profile link copied'
+        });
     };
 
     const handleCopyDiscord = async (handle: string) => {

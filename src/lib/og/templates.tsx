@@ -187,41 +187,24 @@ function BrandFooter() {
 }
 
 function Eyebrow({
-    primary,
-    secondary,
-    primaryColor = '#e4e4e7'
+    label,
+    color = '#a1a1aa'
 }: {
-    primary: string;
-    secondary?: string;
-    primaryColor?: string;
+    label: string;
+    color?: string;
 }) {
     return (
         <div
             style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '12px',
                 fontSize: '23px',
-                fontWeight: 700
+                fontWeight: 700,
+                letterSpacing: '0.14em',
+                color
             }}
         >
-            <span
-                style={{
-                    color: primaryColor,
-                    letterSpacing: '0.12em',
-                    ...(secondary ? { marginRight: '-3px' } : {})
-                }}
-            >
-                {primary}
-            </span>
-            {secondary && (
-                <>
-                    <span style={{ color: '#71717a', fontWeight: 700, padding: '0 2px' }}>·</span>
-                    <span style={{ color: '#a1a1aa', fontWeight: 600, letterSpacing: '0.1em' }}>
-                        {secondary}
-                    </span>
-                </>
-            )}
+            {label}
         </div>
     );
 }
@@ -492,7 +475,7 @@ export async function renderBinderOgJpeg(input: BinderOgRenderInput): Promise<Bu
                         height: '554px'
                     }}
                 >
-                    <Eyebrow primary='BINDER' secondary={`${input.cols}×${input.rows} SPREAD`} />
+                    <Eyebrow label='BINDER' color='#e4e4e7' />
 
                     {/* Optically centered hero block */}
                     <div
@@ -686,7 +669,7 @@ export async function renderProfileOgJpeg(input: ProfileOgRenderInput): Promise<
                     position: 'relative'
                 }}
             >
-                <Eyebrow primary='COLLECTOR PROFILE' />
+                <Eyebrow label='COLLECTOR PROFILE' />
 
                 <div
                     style={{
@@ -845,7 +828,7 @@ export async function renderWishlistOgJpeg(input: WishlistOgRenderInput): Promis
                     position: 'relative'
                 }}
             >
-                <Eyebrow primary='WISHLIST' primaryColor='#c4b5fd' />
+                <Eyebrow label='WISHLIST' color='#c4b5fd' />
 
                 <div
                     style={{

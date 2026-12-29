@@ -86,8 +86,6 @@ export async function generateMetadata({
     const ogAlt = buildBinderOgAlt({
         binderName: binder.name,
         displayUsername: owner.displayUsername,
-        cols: binder.cols,
-        rows: binder.rows,
         totalSlots: summary.totalSlots,
         completionPercent: summary.completionPercent,
         hasCustomCover: Boolean(binder.coverImageKey),

@@ -26,8 +26,6 @@ export function formatCardListSnippet(cardNames: readonly string[]): string | nu
 export function buildBinderOgAlt(params: {
     binderName: string;
     displayUsername: string;
-    cols: number;
-    rows: number;
     totalSlots: number;
     completionPercent: number | null;
     hasCustomCover: boolean;
@@ -47,7 +45,7 @@ export function buildBinderOgAlt(params: {
         visualClause = ', currently empty';
     }
 
-    return `Preview of "${params.binderName}" binder by @${params.displayUsername} — ${cardLabel} in a ${params.cols}×${params.rows} spread${completionClause}${visualClause}.`;
+    return `Preview of "${params.binderName}" binder by @${params.displayUsername} — ${cardLabel}${completionClause}${visualClause}.`;
 }
 
 export function buildProfileOgAlt(params: {

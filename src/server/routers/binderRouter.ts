@@ -5,6 +5,7 @@ import { prisma } from '@/src/lib/prisma';
 import { revalidateUserProfileCache } from '@/src/services/profileService';
 import { revalidatePublicBinderCache } from '@/src/services/publicBinderService';
 import { purgeBinderOgImage } from '@/src/services/ogImageService';
+import { loadPublicBinderSpecsForViewer } from '@/src/server/lib/publicBinderAccess';
 import { TRPCError } from '@trpc/server';
 import {
     BinderVisibility,
@@ -1165,133 +1166,18 @@ export const binderRouter = router({
         )
         .mutation(async ({ input, ctx }) => {
             const viewerUserId = ctx.user.id;
-            const normalizedUsername = input.username.toLowerCase();
-            const normalizedSlug = input.binderSlug.toLowerCase();
-
-            const sourceOwner = await prisma.user.findUnique({
-                where: { username: normalizedUsername },
-                select: { id: true, isProfilePublic: true }
-            });
-            if (!sourceOwner) {
-                throw new TRPCError({ code: 'NOT_FOUND', message: 'Binder not found.' });
-            }
-
-            const isSelf = sourceOwner.id === viewerUserId;
-            if (!isSelf && !sourceOwner.isProfilePublic) {
-                throw new TRPCError({ code: 'NOT_FOUND', message: 'Binder not found.' });
-            }
-
-            const sourceBinder = await prisma.binder.findFirst({
-                where: {
-                    userId: sourceOwner.id,
-                    slug: { equals: normalizedSlug, mode: 'insensitive' },
-                    deletedAt: null
-                },
-                select: {
-                    id: true,
-                    name: true,
-                    visibility: true,
-                    cols: true,
-                    rows: true,
-                    color: true,
-                    coverCardId: true,
-                    coverCrop: true,
-                    entries: {
-                        where: { deletedAt: null },
-                        orderBy: { slotIndex: 'asc' },
-                        select: {
-                            slotIndex: true,
-                            cardId: true,
-                            desiredVariant: true,
-                            desiredCondition: true,
-                            desiredGradingCompany: true,
-                            desiredGrade: true,
-                            collectionEntry: {
-                                select: {
-                                    deletedAt: true,
-                                    cardId: true,
-                                    variant: true,
-                                    condition: true,
-                                    gradingCompany: true,
-                                    grade: true
-                                }
-                            }
-                        }
-                    }
-                }
-            });
-
-            if (
-                !sourceBinder ||
-                (!isSelf && sourceBinder.visibility !== BinderVisibility.PUBLIC)
-            ) {
-                throw new TRPCError({ code: 'NOT_FOUND', message: 'Binder not found.' });
-            }
-
-            const preparedSlots: Array<{
-                id: string;
-                slotIndex: number;
-                cardId: string;
-                desiredVariant: CardVariant | null;
-                desiredCondition: CardCondition | null;
-                desiredGradingCompany: GradingCompany | null;
-                desiredGrade: string | null;
-            }> = [];
-
-            for (const entry of sourceBinder.entries) {
-                if (entry.collectionEntry && entry.collectionEntry.deletedAt === null) {
-                    const ce = entry.collectionEntry;
-                    const normalized = normalizeDesiredGrading({
-                        desiredVariant: ce.variant,
-                        desiredCondition: ce.condition,
-                        desiredGradingCompany:
-                            ce.condition === CardCondition.graded ? ce.gradingCompany : null,
-                        desiredGrade: ce.condition === CardCondition.graded ? ce.grade : null
-                    });
-                    const spec = normalized.ok
-                        ? normalized.value
-                        : {
-                              desiredVariant: ce.variant,
-                              desiredCondition: CardCondition.nearMint,
-                              desiredGradingCompany: null,
-                              desiredGrade: null
-                          };
-                    preparedSlots.push({
-                        id: randomUUID(),
-                        slotIndex: entry.slotIndex,
-                        cardId: ce.cardId,
-                        ...spec
-                    });
-                } else if (entry.cardId) {
-                    const normalized = normalizeDesiredGrading({
-                        desiredVariant: entry.desiredVariant,
-                        desiredCondition: entry.desiredCondition,
-                        desiredGradingCompany: entry.desiredGradingCompany,
-                        desiredGrade: entry.desiredGrade
-                    });
-                    const spec = normalized.ok
-                        ? normalized.value
-                        : {
-                              desiredVariant: null,
-                              desiredCondition: null,
-                              desiredGradingCompany: null,
-                              desiredGrade: null
-                          };
-                    preparedSlots.push({
-                        id: randomUUID(),
-                        slotIndex: entry.slotIndex,
-                        cardId: entry.cardId,
-                        ...spec
-                    });
-                }
-            }
-
-            if (preparedSlots.length > MAX_FORK_BINDER_SLOTS) {
-                throw new TRPCError({
-                    code: 'BAD_REQUEST',
-                    message: `Binders with more than ${MAX_FORK_BINDER_SLOTS} slots cannot be forked at once.`
+            const { binder: sourceBinder, specs: preparedSpecs } =
+                await loadPublicBinderSpecsForViewer({
+                    viewerUserId,
+                    username: input.username,
+                    binderSlug: input.binderSlug,
+                    tooManySlotsMessage: `Binders with more than ${MAX_FORK_BINDER_SLOTS} slots cannot be forked at once.`
                 });
-            }
+
+            const preparedSlots = preparedSpecs.map((slot) => ({
+                id: randomUUID(),
+                ...slot
+            }));
 
             const finalName = (input.name?.trim() || sourceBinder.name).slice(0, 80);
             const newBinderId = randomUUID();

@@ -11,7 +11,7 @@ import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useCardStore } from '@/src/lib/store/cardStore';
 import { useProfileStore } from '@/src/lib/store/profileStore';
 import { BinderVisibility } from '@/prisma/generated/enums';
-import { toast } from 'sonner';
+import { sharePublicLink } from '@/src/lib/shareLink';
 import { computeBinderSummary, resolveBinderSlots } from '@/src/shared-types/binderView';
 import { BinderHubCard } from '@/src/components/binders/BinderHubCard';
 import { BinderFormModal } from '@/src/components/binders/BinderFormModal';
@@ -51,29 +51,17 @@ export function BindersHubView() {
     const handleShareBinder = async (binder: FrontendBinder) => {
         if (!ownerUsername || binder.visibility !== BinderVisibility.PUBLIC) return;
         const publicBinderPath = `/u/${encodeURIComponent(ownerUsername)}/${encodeURIComponent(binder.slug)}`;
-        const shareUrl =
-            typeof window !== 'undefined'
-                ? `${window.location.origin}${publicBinderPath}`
-                : `https://www.cardledger.io${publicBinderPath}`;
-
-        if (typeof window !== 'undefined' && isProfilePublic) {
-            void fetch(`/api/og/binder/${encodeURIComponent(binder.id)}`, {
-                method: 'GET',
-                cache: 'no-store'
-            }).catch(() => {});
-        }
-
-        try {
-            await navigator.clipboard.writeText(shareUrl);
-            toast.success('Public binder link copied', {
-                action: {
-                    label: 'View',
-                    onClick: () => router.push(publicBinderPath)
-                }
-            });
-        } catch {
-            toast.error('Could not copy link');
-        }
+        await sharePublicLink({
+            path: publicBinderPath,
+            ogWarmPath: isProfilePublic
+                ? `/api/og/binder/${encodeURIComponent(binder.id)}`
+                : null,
+            successMessage: 'Public binder link copied',
+            action: {
+                label: 'View',
+                onClick: () => router.push(publicBinderPath)
+            }
+        });
     };
 
     const [createOpen, setCreateOpen] = useState(false);

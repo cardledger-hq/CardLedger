@@ -20,7 +20,7 @@ import {
     WISHLIST_INTENT_SHORT_LABELS
 } from '@/src/shared-types/wishlist';
 import { Button } from '@/src/components/ui/button';
-import { toast } from 'sonner';
+import { sharePublicLink } from '@/src/lib/shareLink';
 
 const INTENT_FILTERS: readonly { label: string; value: 'ALL' | WishlistIntent }[] = [
     { label: 'All', value: 'ALL' },
@@ -102,24 +102,14 @@ export function PublicWishlistTab({
     const handleShareWishlist = async () => {
         if (!ownerUsername) return;
         const encodedUsername = encodeURIComponent(ownerUsername);
-        const url =
-            typeof window !== 'undefined'
-                ? `${window.location.origin}/u/${encodedUsername}/wishlist`
-                : `https://www.cardledger.io/u/${encodedUsername}/wishlist`;
-
-        if (typeof window !== 'undefined' && isPubliclyShareable && ownerUserId) {
-            void fetch(`/api/og/wishlist/${encodeURIComponent(ownerUserId)}`, {
-                method: 'GET',
-                cache: 'no-store'
-            }).catch(() => {});
-        }
-
-        try {
-            await navigator.clipboard.writeText(url);
-            toast.success('Wishlist link copied');
-        } catch {
-            toast.error('Could not copy link');
-        }
+        await sharePublicLink({
+            path: `/u/${encodedUsername}/wishlist`,
+            ogWarmPath:
+                isPubliclyShareable && ownerUserId
+                    ? `/api/og/wishlist/${encodeURIComponent(ownerUserId)}`
+                    : null,
+            successMessage: 'Wishlist link copied'
+        });
     };
 
     if (items.length === 0) {

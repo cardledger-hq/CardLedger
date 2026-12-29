@@ -18,49 +18,43 @@ describe('OG accessible alt text helpers', () => {
         expect(formatCardListSnippet([])).toBeNull();
     });
 
-    it('builds descriptive binder OG alt text covering grid, counts, completion, and cover modes', () => {
+    it('builds descriptive binder OG alt text covering counts, completion, and cover modes', () => {
         expect(
             buildBinderOgAlt({
                 binderName: 'test2',
                 displayUsername: 'viet456',
-                cols: 4,
-                rows: 3,
                 totalSlots: 4,
                 completionPercent: null,
                 hasCustomCover: false,
                 previewCardNames: ['Surskit', 'Snivy', 'Snivy', 'Servine']
             })
         ).toBe(
-            'Preview of "test2" binder by @viet456 — 4 cards in a 4×3 spread, showing Surskit, Snivy, and Servine.'
+            'Preview of "test2" binder by @viet456 — 4 cards, showing Surskit, Snivy, and Servine.'
         );
 
         expect(
             buildBinderOgAlt({
                 binderName: '151 Master Set',
                 displayUsername: 'Ash',
-                cols: 3,
-                rows: 3,
                 totalSlots: 108,
                 completionPercent: 78,
                 hasCustomCover: true,
                 previewCardNames: ['Charizard ex']
             })
         ).toBe(
-            'Preview of "151 Master Set" binder by @Ash — 108 cards in a 3×3 spread, 78% complete, featuring custom cover artwork.'
+            'Preview of "151 Master Set" binder by @Ash — 108 cards, 78% complete, featuring custom cover artwork.'
         );
 
         expect(
             buildBinderOgAlt({
                 binderName: 'New Binder',
                 displayUsername: 'Ash',
-                cols: 4,
-                rows: 3,
                 totalSlots: 0,
                 completionPercent: null,
                 hasCustomCover: false,
                 previewCardNames: []
             })
-        ).toBe('Preview of "New Binder" binder by @Ash — 0 cards in a 4×3 spread, currently empty.');
+        ).toBe('Preview of "New Binder" binder by @Ash — 0 cards, currently empty.');
     });
 
     it('builds descriptive profile and wishlist OG alt text', () => {

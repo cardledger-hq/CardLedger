@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useSyncExternalStore, useCallback, useEffect, useRef } from 'react';
+import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -82,21 +82,9 @@ import {
 } from './BinderPickerPanel';
 import { BinderSlotModal } from './BinderSlotModal';
 import { useBinderCardLookup } from './useBinderCardLookup';
+import { useIsDesktopLg } from '@/hooks/useIsDesktopLg';
+import { sharePublicLink } from '@/src/lib/shareLink';
 import { toast } from 'sonner';
-
-function useIsDesktopLg() {
-    const subscribe = useCallback((cb: () => void) => {
-        if (typeof window === 'undefined' || !window.matchMedia) return () => {};
-        const mq = window.matchMedia('(min-width: 1024px)');
-        mq.addEventListener('change', cb);
-        return () => mq.removeEventListener('change', cb);
-    }, []);
-    const getSnapshot = useCallback(() => {
-        if (typeof window === 'undefined' || !window.matchMedia) return true;
-        return window.matchMedia('(min-width: 1024px)').matches;
-    }, []);
-    return useSyncExternalStore(subscribe, getSnapshot, () => true);
-}
 
 type PocketDragData = {
     type: 'binder-entry';
@@ -990,29 +978,17 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
 
     const handleSharePublicBinder = async () => {
         if (!publicBinderPath) return;
-        const shareUrl =
-            typeof window !== 'undefined'
-                ? `${window.location.origin}${publicBinderPath}`
-                : `https://www.cardledger.io${publicBinderPath}`;
-
-        if (typeof window !== 'undefined' && isProfilePublic) {
-            void fetch(`/api/og/binder/${encodeURIComponent(binder.id)}`, {
-                method: 'GET',
-                cache: 'no-store'
-            }).catch(() => {});
-        }
-
-        try {
-            await navigator.clipboard.writeText(shareUrl);
-            toast.success('Public binder link copied', {
-                action: {
-                    label: 'View',
-                    onClick: () => router.push(publicBinderPath)
-                }
-            });
-        } catch {
-            toast.error('Could not copy link');
-        }
+        await sharePublicLink({
+            path: publicBinderPath,
+            ogWarmPath: isProfilePublic
+                ? `/api/og/binder/${encodeURIComponent(binder.id)}`
+                : null,
+            successMessage: 'Public binder link copied',
+            action: {
+                label: 'View',
+                onClick: () => router.push(publicBinderPath)
+            }
+        });
     };
 
     const shareButton = publicBinderPath ? (

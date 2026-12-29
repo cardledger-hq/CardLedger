@@ -10,7 +10,6 @@ import {
     TradeStatus
 } from '@/prisma/generated/enums';
 import type { Decimal } from '@prisma/client/runtime/client';
-import { CardPrices } from '@/src/shared-types/price-api';
 import { resolveEntryMarketValue } from '@/src/shared-types/grading';
 import {
     CardArtCrop,
@@ -23,6 +22,11 @@ import {
     getProfileUserTag,
     type PublicProfileAvatar
 } from '@/src/services/profileService';
+import {
+    mapMarketStats,
+    toNullableRawPrice,
+    toRoundedCurrency as toNum
+} from '@/src/services/marketStatsMapper';
 
 export function getBinderIdTag(binderId: string): string {
     return `binder:id:${binderId}`;
@@ -69,40 +73,6 @@ export function revalidatePublicBinderCache(params: {
             // Outside Next.js request context (e.g. Vitest)
         }
     }
-}
-
-function toNum(val: Decimal | number | null | undefined): number | null {
-    if (val === null || val === undefined) return null;
-    const num = Number(val);
-    return Number.isFinite(num) ? Math.round(num * 100) / 100 : null;
-}
-
-function toNullableRawPrice(val: Decimal | number | null | undefined): number | null {
-    if (val === null || val === undefined) return null;
-    const num = Number(val);
-    return Number.isFinite(num) ? num : null;
-}
-
-function mapMarketStats(
-    stats:
-        | {
-              tcgNearMintLatest: Decimal | null;
-              tcgNormalLatest: Decimal | null;
-              tcgHoloLatest: Decimal | null;
-              tcgReverseLatest: Decimal | null;
-              tcgFirstEditionLatest: Decimal | null;
-          }
-        | null
-        | undefined
-): CardPrices | null {
-    if (!stats) return null;
-    return {
-        tcgNearMint: toNum(stats.tcgNearMintLatest),
-        tcgNormal: toNum(stats.tcgNormalLatest),
-        tcgHolo: toNum(stats.tcgHoloLatest),
-        tcgReverse: toNum(stats.tcgReverseLatest),
-        tcgFirstEdition: toNum(stats.tcgFirstEditionLatest)
-    };
 }
 
 export interface PublicBinderOwner {

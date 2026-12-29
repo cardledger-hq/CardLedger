@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -57,7 +57,10 @@ import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { trpcClient } from '@/src/utils/trpc';
 import { BinderCard } from '@/src/components/binders/BinderCard';
 import { PublicBinderCoverCard } from '@/src/components/binders/PublicBinderCoverCard';
+import { BinderVisibilityToggle } from '@/src/components/binders/BinderVisibilityToggle';
 import { ClaimUsernameModal } from '@/src/components/profile/ClaimUsernameModal';
+import { useIsDesktopLg } from '@/hooks/useIsDesktopLg';
+import { sharePublicLink } from '@/src/lib/shareLink';
 import {
     CollectionEntryDetailModal,
     type CollectionEntryDetailItem,
@@ -89,20 +92,6 @@ import {
     DropdownMenuTrigger
 } from '@/src/components/ui/dropdown-menu';
 import { toast } from 'sonner';
-
-function useIsDesktopLg() {
-    const subscribe = useCallback((cb: () => void) => {
-        if (typeof window === 'undefined' || !window.matchMedia) return () => {};
-        const mq = window.matchMedia('(min-width: 1024px)');
-        mq.addEventListener('change', cb);
-        return () => mq.removeEventListener('change', cb);
-    }, []);
-    const getSnapshot = useCallback(() => {
-        if (typeof window === 'undefined' || !window.matchMedia) return true;
-        return window.matchMedia('(min-width: 1024px)').matches;
-    }, []);
-    return useSyncExternalStore(subscribe, getSnapshot, () => true);
-}
 
 type PublicBinderViewMode = 'cover' | 'spread' | 'single' | 'grid' | 'list';
 type AvailabilityFilter = 'ALL' | 'FOR_TRADE' | 'FOR_SALE';
@@ -561,29 +550,14 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
     };
 
     const handleShare = async () => {
-        const shareUrl =
-            typeof window !== 'undefined'
-                ? `${window.location.origin}/u/${encodedUsername}/${encodedSlug}`
-                : `https://www.cardledger.io/u/${encodedUsername}/${encodedSlug}`;
-
-        // Quietly warm the R2-cached OG image if this binder is publicly visible
-        if (
-            typeof window !== 'undefined' &&
-            data.isProfilePublic &&
-            binder.visibility === BinderVisibility.PUBLIC
-        ) {
-            void fetch(`/api/og/binder/${encodeURIComponent(binder.id)}`, {
-                method: 'GET',
-                cache: 'no-store'
-            }).catch(() => {});
-        }
-
-        try {
-            await navigator.clipboard.writeText(shareUrl);
-            toast.success('Binder link copied');
-        } catch {
-            toast.error('Could not copy link');
-        }
+        await sharePublicLink({
+            path: binderHref,
+            ogWarmPath:
+                data.isProfilePublic && binder.visibility === BinderVisibility.PUBLIC
+                    ? `/api/og/binder/${encodeURIComponent(binder.id)}`
+                    : null,
+            successMessage: 'Binder link copied'
+        });
     };
 
     const handleForkToBinder = async (e: React.FormEvent) => {
@@ -1581,53 +1555,15 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                                 className='bg-background'
                             />
                         </div>
-                        <div
-                            role='group'
-                            aria-labelledby='fork-visibility-group-label'
-                            className='space-y-1.5'
-                        >
-                            <span
-                                id='fork-visibility-group-label'
-                                className='block text-sm font-medium leading-none'
-                            >
-                                Visibility
-                            </span>
-                            <div className='grid grid-cols-2 rounded-md border border-border bg-muted/40 p-0.5'>
-                                <button
-                                    type='button'
-                                    aria-pressed={forkVisibility === BinderVisibility.PUBLIC}
-                                    onClick={() => {
-                                        if (
-                                            viewerProfile !== null &&
-                                            viewerProfile.username === null
-                                        ) {
-                                            setClaimUsernameOpen(true);
-                                            return;
-                                        }
-                                        setForkVisibility(BinderVisibility.PUBLIC);
-                                    }}
-                                    className={`rounded-sm px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                                        forkVisibility === BinderVisibility.PUBLIC
-                                            ? 'bg-card text-foreground shadow-sm'
-                                            : 'text-muted-foreground hover:text-foreground'
-                                    }`}
-                                >
-                                    Public
-                                </button>
-                                <button
-                                    type='button'
-                                    aria-pressed={forkVisibility === BinderVisibility.PRIVATE}
-                                    onClick={() => setForkVisibility(BinderVisibility.PRIVATE)}
-                                    className={`rounded-sm px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                                        forkVisibility === BinderVisibility.PRIVATE
-                                            ? 'bg-card text-foreground shadow-sm'
-                                            : 'text-muted-foreground hover:text-foreground'
-                                    }`}
-                                >
-                                    Private
-                                </button>
-                            </div>
-                        </div>
+                        <BinderVisibilityToggle
+                            labelId='fork-visibility-group-label'
+                            value={forkVisibility}
+                            onChange={setForkVisibility}
+                            requiresUsernameForPublic={
+                                viewerProfile !== null && viewerProfile.username === null
+                            }
+                            onRequireUsername={() => setClaimUsernameOpen(true)}
+                        />
                         <DialogFooter>
                             <Button
                                 type='button'
