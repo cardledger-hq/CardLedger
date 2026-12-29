@@ -63,7 +63,8 @@ export function LegalDocument({
 
                     <span className='inline-flex items-center gap-1.5 text-xs text-muted-foreground'>
                         <Calendar className='h-3.5 w-3.5' aria-hidden='true' />
-                        Last updated: <strong className='font-medium text-foreground'>{LEGAL_LAST_UPDATED}</strong>
+                        Effective / Last updated:{' '}
+                        <strong className='font-medium text-foreground'>{LEGAL_LAST_UPDATED}</strong>
                     </span>
                 </div>
 

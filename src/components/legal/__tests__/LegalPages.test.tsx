@@ -16,8 +16,11 @@ describe('Legal pages & compliance (#170)', () => {
 
         expect(screen.getByRole('heading', { level: 1, name: /Privacy Policy/i })).toBeTruthy();
         expect(screen.getAllByText(LEGAL_LAST_UPDATED).length).toBeGreaterThan(0);
+        expect(screen.getAllByText(/Effective \/ Last updated/i).length).toBeGreaterThan(0);
         expect(screen.getAllByText(LEGAL_CONTACT_EMAIL).length).toBeGreaterThan(0);
         expect(screen.getAllByText(/Do Not Track/i).length).toBeGreaterThan(0);
+        expect(screen.getAllByText(/Shine the Light/i).length).toBeGreaterThan(0);
+        expect(screen.getAllByText(/California Minors/i).length).toBeGreaterThan(0);
         expect(screen.getAllByText(/CalOPPA/i).length).toBeGreaterThan(0);
         expect(screen.getAllByText(/CCPA\/CPRA/i).length).toBeGreaterThan(0);
         expect(screen.getAllByText(/certNumber/i).length).toBeGreaterThan(0);

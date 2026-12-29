@@ -240,9 +240,11 @@ export default function PrivacyPolicyPage() {
                         <strong>External Marketplace &amp; Affiliate Links:</strong> Card pages and
                         portfolios include outbound links to third-party marketplaces such as{' '}
                         <strong>TCGplayer</strong> (through which we participate in an affiliate
-                        program) and <strong>eBay</strong> Sold listings. Once you click an outbound
-                        link, your interaction is governed by that third party&apos;s own privacy
-                        policy.
+                        program) and <strong>eBay</strong> Sold listings. When you click an outbound
+                        TCGplayer affiliate link, TCGplayer or its affiliate network may place a
+                        referral cookie on their domain to attribute qualifying purchases. Once you
+                        leave {LEGAL_SERVICE_NAME}, your interaction is governed by that third
+                        party&apos;s own privacy policy.
                     </li>
                 </ul>
                 <p>
@@ -311,16 +313,35 @@ export default function PrivacyPolicyPage() {
                         ).
                     </li>
                     <li>
-                        <strong>No Sale / No Sharing &amp; Non-Discrimination:</strong> We do not
-                        sell or share personal information as defined by the CCPA/CPRA, and we will
-                        never discriminate against you (such as denying service or degrading
+                        <strong>No Sale / No Sharing &amp; Shine the Light:</strong> We do not sell
+                        or share personal information as defined by the CCPA/CPRA, we do not
+                        disclose personal information to third parties for their own direct
+                        marketing purposes (California &ldquo;Shine the Light&rdquo; law), and we
+                        will never discriminate against you (such as denying service or degrading
                         features) for exercising any privacy right.
                     </li>
                     <li>
-                        <strong>California &ldquo;Do Not Track&rdquo; (CalOPPA) Disclosure:</strong>{' '}
+                        <strong>
+                            California &ldquo;Do Not Track&rdquo; &amp; Third-Party Tracking
+                            (CalOPPA) Disclosures:
+                        </strong>{' '}
                         {LEGAL_SERVICE_NAME} does not track users over time and across third-party
                         websites to provide targeted advertising, and therefore does not alter its
                         data collection practices in response to browser Do Not Track (DNT) signals.
+                        We likewise do not permit third-party advertising networks to collect
+                        personal information about your online activities across other websites
+                        through {LEGAL_SERVICE_NAME}; however, if you sign in via Google or Discord
+                        OAuth or follow outbound links (such as TCGplayer affiliate links or eBay),
+                        those external services operate under their own privacy policies.
+                    </li>
+                    <li>
+                        <strong>California Minors&apos; Content Removal:</strong> If you are a
+                        California resident under 18 with a registered account, you may remove
+                        public content you have posted (such as bio text, showcase selections, or
+                        public binders) directly in the app or by emailing{' '}
+                        <a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a> (note
+                        that removal may not ensure complete elimination of copies cached elsewhere
+                        on the internet).
                     </li>
                 </ul>
             </section>

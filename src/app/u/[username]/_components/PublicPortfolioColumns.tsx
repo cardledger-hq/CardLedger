@@ -340,7 +340,8 @@ export function createPublicPortfolioColumns({
                     <a
                         href={getTcgPlayerUrl(null, name, setName)}
                         target='_blank'
-                        rel='noopener noreferrer nofollow'
+                        rel='noopener noreferrer sponsored nofollow'
+                        title='Affiliate link — CardLedger may earn a commission from qualifying purchases'
                         className='inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400'
                     >
                         <ExternalLink className='h-3 w-3' />

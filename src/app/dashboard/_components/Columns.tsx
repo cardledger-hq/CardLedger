@@ -321,7 +321,8 @@ export function createPortfolioColumns(
                         <a
                             href={url}
                             target='_blank'
-                            rel='noopener noreferrer nofollow'
+                            rel='noopener noreferrer sponsored nofollow'
+                            title='Affiliate link — CardLedger may earn a commission from qualifying purchases'
                             className='inline-flex items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-600 transition hover:bg-emerald-500/20 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300'
                         >
                             <ExternalLink className='h-3 w-3' />

@@ -105,18 +105,28 @@ export function Footer() {
                 </div>
 
                 {/* Legal / Disclaimer Section */}
-                <div className='mt-12 flex flex-col gap-2 opacity-60'>
-                    <p className='text-[10px] leading-tight'>
+                <div className='mt-12 flex flex-col gap-2 border-t border-border/60 pt-6 text-muted-foreground/80'>
+                    <p className='text-xs leading-relaxed'>
+                        <strong className='font-medium text-foreground/80'>
+                            Affiliate Disclosure:
+                        </strong>{' '}
                         As an affiliate of TCGplayer, CardLedger earns from qualifying purchases.
-                        Links to TCGplayer throughout this site are affiliate links.
+                        Links to TCGplayer throughout this site are{' '}
+                        <Link
+                            href='/terms#affiliate-disclosure'
+                            className='underline underline-offset-2 hover:text-foreground'
+                        >
+                            affiliate links
+                        </Link>
+                        .
                     </p>
-                    <p className='text-[10px] leading-tight'>
+                    <p className='text-[11px] leading-snug opacity-80'>
                         The literal and graphical information presented on this website about the
                         Pokémon Trading Card Game, including card text and images, are copyright The
                         Pokémon Company (Pokémon), Nintendo, Game Freak, Creatures, and/or Wizards
                         of the Coast.
                     </p>
-                    <p className='text-[10px] leading-tight'>
+                    <p className='text-[11px] leading-snug opacity-80'>
                         This website is not produced by, endorsed by, supported by, or affiliated
                         with The Pokémon Company (Pokémon), Nintendo, Game Freak, Creatures, or
                         Wizards of the Coast.
