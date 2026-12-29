@@ -160,8 +160,25 @@ export function resolveOgImageUrl(params: {
             isCachedInR2: true
         };
     }
+    const relativePath = `/api/og/${params.kind}/${encodeURIComponent(params.id)}?v=${params.expectedHash}`;
+
+    // On Vercel Preview deployments, resolve against the preview deployment host
+    // instead of production `metadataBase` so preview unfurls hit the preview route.
+    if (process.env.VERCEL_ENV === 'preview') {
+        const previewHost = (process.env.VERCEL_BRANCH_URL || process.env.VERCEL_URL || '').trim();
+        if (previewHost) {
+            const origin = /^https?:\/\//i.test(previewHost)
+                ? previewHost.replace(/\/$/, '')
+                : `https://${previewHost.replace(/\/$/, '')}`;
+            return {
+                url: `${origin}${relativePath}`,
+                isCachedInR2: false
+            };
+        }
+    }
+
     return {
-        url: `/api/og/${params.kind}/${encodeURIComponent(params.id)}?v=${params.expectedHash}`,
+        url: relativePath,
         isCachedInR2: false
     };
 }

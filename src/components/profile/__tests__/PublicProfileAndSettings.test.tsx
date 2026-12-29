@@ -395,7 +395,7 @@ describe('UserAvatar & Profile Subpage Components', () => {
         );
         expect(
             screen.getByText(
-                /You own 1 card on @Misty's Wishlist \(1 marked For Trade \/ Sale\)\./i
+                /You have 1 card marked For Trade \/ Sale on @Misty's Wishlist\./i
             )
         ).toBeTruthy();
 

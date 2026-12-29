@@ -109,14 +109,10 @@ export function TradeMatchBadge({
         );
     }
 
-    const ownedText =
-        ownedCount && ownedCount > 1 ? `You own ${ownedCount}` : 'You own this';
-    const ftText =
-        forTradeOrSaleCount && forTradeOrSaleCount > 0
-            ? ` (${forTradeOrSaleCount} FT/FS)`
-            : '';
+    const count = forTradeOrSaleCount ?? ownedCount ?? 1;
+    const base = count > 1 ? `You have ${count} FT/FS` : 'Your FT/FS';
     const specSuffix = !isExact ? (compact ? ' · diff spec' : ' · Different variant/grade') : '';
-    const label = `${ownedText}${ftText}${specSuffix}`;
+    const label = `${base}${specSuffix}`;
 
     return (
         <span

@@ -293,7 +293,9 @@ describe('PublicBinderViewer', () => {
             screen.getByText(/@Ash has 1 card from your Wishlist marked For Trade \/ Sale\./i)
         ).toBeTruthy();
         expect(
-            screen.getByText(/You own 1 Chase Slot in this binder \(1 marked FT\/FS\)\./i)
+            screen.getByText(
+                /You have 1 card marked For Trade \/ Sale for a Chase Slot in this binder\./i
+            )
         ).toBeTruthy();
 
         // Switch to Compact Grid view
@@ -301,6 +303,37 @@ describe('PublicBinderViewer', () => {
         expect(screen.getByTestId('public-binder-compact-grid')).toBeTruthy();
         expect(screen.getByText('Charizard ex')).toBeTruthy();
         expect(screen.getByText('Blastoise')).toBeTruthy();
+    });
+
+    it('does not show Trade Match banner when viewer only owns matching Chase cards in Personal Collection (NONE)', () => {
+        mockSession.mockReturnValue({ data: { user: { id: 'viewer_misty' } } });
+        useCollectionStore.setState({
+            userId: 'viewer_misty',
+            status: 'ready_from_cache',
+            entries: [
+                {
+                    id: 'vc_personal',
+                    userId: 'viewer_misty',
+                    cardId: 'base1-2',
+                    purchasePrice: 50,
+                    variant: CardVariant.Holo,
+                    condition: CardCondition.nearMint,
+                    gradingCompany: null,
+                    grade: null,
+                    certNumber: null,
+                    customMarketValue: null,
+                    tradeStatus: TradeStatus.NONE,
+                    askingPrice: null,
+                    tradeNote: null,
+                    createdAt: new Date(),
+                    updatedAt: new Date(),
+                    deletedAt: null
+                }
+            ]
+        });
+
+        render(<PublicBinderViewer data={makePublicBinderData()} />);
+        expect(screen.queryByRole('region', { name: /Trade Match/i })).toBeNull();
     });
 
     it('lets signed-in visitors fork the public binder into a private Chase Binder', async () => {

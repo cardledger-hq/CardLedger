@@ -140,12 +140,13 @@ export function evaluateSpecMatch(
     return 'exact';
 }
 
-function groupActiveOwnedByCardId<T extends OwnedCopyLike>(
+function groupTradeableOwnedByCardId<T extends OwnedCopyLike>(
     entries: readonly T[]
 ): Map<string, T[]> {
     const map = new Map<string, T[]>();
     for (const entry of entries) {
         if (entry.deletedAt != null) continue;
+        if (!isAvailableForTradeOrSale(entry.tradeStatus)) continue;
         const list = map.get(entry.cardId);
         if (list) {
             list.push(entry);
@@ -214,13 +215,14 @@ function matchOwnedCopyAgainstWants(
 
 /**
  * Zero-query client-side match on another collector's public Wishlist against
- * the signed-in visitor's local `collectionStore`.
+ * the signed-in visitor's local `collectionStore` (strictly copies marked
+ * For Trade / For Sale; Personal Collection copies with `NONE` are ignored).
  */
 export function computeWishlistTradeMatches(
     publicWishlistItems: readonly PublicWishlistMatchTarget[],
     viewerCollectionEntries: readonly OwnedCopyLike[]
 ): WishlistTradeMatchResult {
-    const ownedByCard = groupActiveOwnedByCardId(viewerCollectionEntries);
+    const ownedByCard = groupTradeableOwnedByCardId(viewerCollectionEntries);
     const byItemId = new Map<string, WishlistCardMatch>();
     const uniqueMatchedCards = new Set<string>();
     let exactMatchCount = 0;
@@ -281,14 +283,14 @@ export function computeTradeListMatches(
 /**
  * Zero-query bidirectional client-side match on a public Binder:
  * - Their FT/FS owned cards matching the visitor's `wishlistStore`
- * - Their Chase Slots matching the visitor's `collectionStore`
+ * - Their Chase Slots matching the visitor's FT/FS copies in `collectionStore`
  */
 export function computeBinderTradeMatches(
     publicBinderSlots: readonly PublicBinderSlotMatchTarget[],
     viewerCollectionEntries: readonly OwnedCopyLike[],
     viewerWishlistItems: readonly ViewerWishlistItemLike[]
 ): BinderTradeMatchResult {
-    const ownedByCard = groupActiveOwnedByCardId(viewerCollectionEntries);
+    const ownedByCard = groupTradeableOwnedByCardId(viewerCollectionEntries);
     const wantsByCard = groupActiveWishlistByCardId(viewerWishlistItems);
 
     const wantMatchesBySlotId = new Map<string, TradeCardMatch>();

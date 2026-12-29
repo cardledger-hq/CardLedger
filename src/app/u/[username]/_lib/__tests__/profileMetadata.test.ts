@@ -133,6 +133,26 @@ describe('buildPublicProfileMetadata OG previews', () => {
         expect(images[0].url).toBe(`/api/og/wishlist/user_1?v=${expected.hash}`);
     });
 
+    it('resolves /api/og fallback against Vercel preview origin when VERCEL_ENV=preview', async () => {
+        const prevEnv = process.env.VERCEL_ENV;
+        const prevBranch = process.env.VERCEL_BRANCH_URL;
+        process.env.VERCEL_ENV = 'preview';
+        process.env.VERCEL_BRANCH_URL = 'cardledger-git-feat-preview.vercel.app';
+        try {
+            mockGetCachedProfile.mockResolvedValue(makeProfile());
+            const meta = await buildPublicProfileMetadata('misty');
+            const images = meta.openGraph?.images as Array<{ url: string }>;
+            expect(images[0].url).toMatch(
+                /^https:\/\/cardledger-git-feat-preview\.vercel\.app\/api\/og\/profile\/user_1\?v=/
+            );
+        } finally {
+            if (prevEnv === undefined) delete process.env.VERCEL_ENV;
+            else process.env.VERCEL_ENV = prevEnv;
+            if (prevBranch === undefined) delete process.env.VERCEL_BRANCH_URL;
+            else process.env.VERCEL_BRANCH_URL = prevBranch;
+        }
+    });
+
     it('omits OG images and sets noindex on private profiles and private sections', async () => {
         mockGetCachedProfile.mockResolvedValue({
             status: 'private',

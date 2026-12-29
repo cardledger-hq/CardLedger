@@ -247,7 +247,9 @@ function PublicBinderPageGrid({
                             {hasTradeMatch && isMatchedByFilter && (
                                 <span
                                     aria-label={
-                                        wantMatch ? 'On your wishlist' : 'You own this chase card'
+                                        wantMatch
+                                            ? 'On your wishlist'
+                                            : 'You have this chase card marked For Trade / Sale'
                                     }
                                     className={`pointer-events-none absolute left-1 top-1 z-10 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold shadow-sm ${
                                         wantMatch
@@ -257,7 +259,7 @@ function PublicBinderPageGrid({
                                 >
                                     <Sparkles className='h-2.5 w-2.5' aria-hidden='true' />
                                     <span className='hidden sm:inline'>
-                                        {wantMatch ? 'Want' : 'Own'}
+                                        {wantMatch ? 'Want' : 'FT/FS'}
                                     </span>
                                 </span>
                             )}
@@ -344,14 +346,10 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
             );
         }
         if (tradeMatchResult.haveMatchCount > 0) {
-            const ftSub =
-                tradeMatchResult.haveForTradeOrSaleCount > 0
-                    ? ` (${tradeMatchResult.haveForTradeOrSaleCount} marked FT/FS)`
-                    : '';
             lines.push(
-                `You own ${tradeMatchResult.haveMatchCount} Chase ${
-                    tradeMatchResult.haveMatchCount === 1 ? 'Slot' : 'Slots'
-                } in this binder${ftSub}.`
+                tradeMatchResult.haveMatchCount === 1
+                    ? 'You have 1 card marked For Trade / Sale for a Chase Slot in this binder.'
+                    : `You have ${tradeMatchResult.haveMatchCount} cards marked For Trade / Sale for Chase Slots in this binder.`
             );
         }
         return lines;
@@ -606,14 +604,11 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
         }
         const have = tradeMatchResult.haveMatchesBySlotId.get(selectedSlot.id);
         if (have) {
-            const ftText =
-                have.forTradeOrSaleCount > 0 ? ` (${have.forTradeOrSaleCount} FT/FS)` : '';
+            const count = have.forTradeOrSaleCount;
             return {
                 kind: 'have',
                 quality: have.quality,
-                label: `You own ${have.ownedCount} ${
-                    have.ownedCount === 1 ? 'copy' : 'copies'
-                }${ftText}`
+                label: `You have ${count} ${count === 1 ? 'copy' : 'copies'} marked For Trade / Sale`
             };
         }
         return null;

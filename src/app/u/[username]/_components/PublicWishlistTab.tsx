@@ -131,19 +131,15 @@ export function PublicWishlistTab({
     }
 
     const ownerHandle = ownerDisplayUsername ? `@${ownerDisplayUsername}'s` : 'this';
-    const ftSub =
-        wishlistMatches.forTradeOrSaleMatchCount > 0
-            ? ` (${wishlistMatches.forTradeOrSaleMatchCount} marked For Trade / Sale)`
-            : '';
 
     return (
         <div className='space-y-4'>
             {isSignedInVisitor && wishlistMatches.matchedItemCount > 0 && (
                 <TradeMatchBanner
                     messages={[
-                        `You own ${wishlistMatches.matchedItemCount} ${
+                        `You have ${wishlistMatches.matchedItemCount} ${
                             wishlistMatches.matchedItemCount === 1 ? 'card' : 'cards'
-                        } on ${ownerHandle} Wishlist${ftSub}.`
+                        } marked For Trade / Sale on ${ownerHandle} Wishlist.`
                     ]}
                     matchCount={wishlistMatches.matchedItemCount}
                     matchesOnly={effectiveMatchesOnly}
