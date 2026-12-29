@@ -1,6 +1,6 @@
 import { create } from 'zustand/react';
-import { persist, PersistStorage, StorageValue } from 'zustand/middleware';
-import { get, set, del } from 'idb-keyval';
+import { persist } from 'zustand/middleware';
+import { createIndexedDbStorage, isClientNetworkError } from './storeUtils';
 import { WishlistItem } from '@/prisma/generated/browser';
 import {
     CardCondition,
@@ -80,36 +80,7 @@ function normalizeWishlistItem(
     };
 }
 
-function isClientNetworkError(error: any): boolean {
-    const code = error?.data?.code;
-    if (
-        code === 'BAD_REQUEST' ||
-        code === 'NOT_FOUND' ||
-        code === 'UNAUTHORIZED' ||
-        code === 'FORBIDDEN' ||
-        code === 'CONFLICT'
-    ) {
-        return false;
-    }
-    return (
-        code === 'FETCH_ERROR' ||
-        code === 'CLIENT_OFFLINE' ||
-        error?.message?.toLowerCase().includes('fetch') ||
-        error?.message?.toLowerCase().includes('network') ||
-        (error?.name === 'TRPCClientError' && !error?.data?.httpStatus) ||
-        (typeof navigator !== 'undefined' && !navigator.onLine)
-    );
-}
-
-const indexedDbStorage: PersistStorage<PersistedState> = {
-    getItem: async (name: string) => (await get(name)) || null,
-    setItem: async (name: string, value: StorageValue<PersistedState>) => {
-        await set(name, value);
-    },
-    removeItem: async (name: string) => {
-        await del(name);
-    }
-};
+const indexedDbStorage = createIndexedDbStorage<PersistedState>();
 
 export type WishlistStoreState = PersistedState & {
     status: 'idle' | 'loading' | 'ready_from_cache' | 'ready_from_network' | 'error';

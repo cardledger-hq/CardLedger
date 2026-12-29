@@ -10,49 +10,15 @@ import {
     CardCondition,
     CardVariant,
     GradingCompany,
-    MarketStats,
     Prisma,
     TradeStatus
 } from '@/prisma/generated/client';
-import { CardPrices } from '@/src/shared-types/price-api';
 import { isValidGrade, normalizeCertNumber } from '@/src/shared-types/grading';
 import { normalizeOptionalText } from '@/src/shared-types/binder';
-import { Decimal } from '@prisma/client/runtime/client';
-
-function toNum(val: number | Decimal | null | undefined): number | null {
-    if (val === null || val === undefined) return null;
-    if (typeof val === 'number') return val;
-    // Check for Prisma Decimal .toNumber()
-    if (val instanceof Decimal || (typeof val === 'object' && 'toNumber' in val)) {
-        return Math.round(val.toNumber() * 100) / 100;
-    }
-    const num = Number(val);
-    return isNaN(num) ? null : Math.round(num * 100) / 100;
-}
-
-function mapMarketStatsToVariants(
-    marketStats:
-        | Pick<
-              MarketStats,
-              | 'tcgNearMintLatest'
-              | 'tcgNormalLatest'
-              | 'tcgHoloLatest'
-              | 'tcgReverseLatest'
-              | 'tcgFirstEditionLatest'
-          >
-        | null
-        | undefined
-): CardPrices | null {
-    if (!marketStats) return null;
-
-    return {
-        tcgNearMint: toNum(marketStats.tcgNearMintLatest),
-        tcgNormal: toNum(marketStats.tcgNormalLatest),
-        tcgHolo: toNum(marketStats.tcgHoloLatest),
-        tcgReverse: toNum(marketStats.tcgReverseLatest),
-        tcgFirstEdition: toNum(marketStats.tcgFirstEditionLatest)
-    };
-}
+import {
+    mapMarketStats as mapMarketStatsToVariants,
+    toNullableRawPrice as toNullablePrice
+} from '@/src/services/marketStatsMapper';
 
 // Helper to check if a variant physically exists on a card
 function validateVariant(
@@ -85,12 +51,6 @@ function validateVariant(
     if (card.hasFirstEdition) return CardVariant.FirstEdition;
 
     return CardVariant.Normal;
-}
-
-function toNullablePrice(val: Decimal | number | null | undefined): number | null {
-    if (val === null || val === undefined) return null;
-    const num = Number(val);
-    return Number.isFinite(num) ? num : null;
 }
 
 interface ConditionGradingFields {

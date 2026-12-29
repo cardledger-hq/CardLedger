@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Globe, Lock, Settings2, Share2 } from 'lucide-react';
+import { Settings2, Share2 } from 'lucide-react';
 import { BinderVisibility } from '@/prisma/generated/enums';
 import { FrontendBinder } from '@/src/lib/store/binderStore';
 import {
@@ -12,6 +12,7 @@ import {
     ResolvedBinderSlot
 } from '@/src/shared-types/binderView';
 import { BinderCoverArtwork } from '@/src/components/binders/BinderCoverArtwork';
+import { BinderMetadataBadges } from '@/src/components/binders/BinderMetadataBadges';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { Button } from '@/src/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
@@ -84,31 +85,13 @@ export function BinderHubCard({
                         </div>
 
                         <div className='mt-auto flex items-center justify-between gap-2 pt-0.5'>
-                            <div className='flex min-w-0 flex-wrap items-center gap-1 text-[10px] font-medium sm:text-[11px]'>
-                                <span className='rounded border border-border bg-muted/60 px-1.5 py-0.5 tabular-nums text-foreground'>
-                                    {binder.cols}×{binder.rows}
-                                </span>
-                                <span
-                                    className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 ${
-                                        isPublic
-                                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                                            : 'border-border bg-muted/40 text-muted-foreground'
-                                    }`}
-                                >
-                                    {isPublic ? (
-                                        <Globe className='h-3 w-3' aria-hidden='true' />
-                                    ) : (
-                                        <Lock className='h-3 w-3' aria-hidden='true' />
-                                    )}
-                                    {isPublic ? 'Public' : 'Private'}
-                                </span>
-                                {summary.completionPercent !== null && (
-                                    <span className='rounded border border-border bg-muted/60 px-1.5 py-0.5 tabular-nums text-muted-foreground'>
-                                        {summary.completionPercent}%
-                                        <span className='hidden sm:inline'> complete</span>
-                                    </span>
-                                )}
-                            </div>
+                            <BinderMetadataBadges
+                                cols={binder.cols}
+                                rows={binder.rows}
+                                visibility={binder.visibility}
+                                completionPercent={summary.completionPercent}
+                                showCompleteSuffix
+                            />
 
                             {!binder.hidePrices && (
                                 <span className='shrink-0 text-xs font-semibold tabular-nums text-foreground sm:text-sm'>

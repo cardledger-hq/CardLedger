@@ -1,6 +1,6 @@
 import { create } from 'zustand';
-import { persist, PersistStorage, StorageValue } from 'zustand/middleware';
-import { get, set, del } from 'idb-keyval';
+import { persist } from 'zustand/middleware';
+import { createIndexedDbStorage } from './storeUtils';
 import { PointerFile } from '@/src/shared-types/card-index';
 import { MarketStats } from '@/src/shared-types/price-api';
 
@@ -17,22 +17,7 @@ type MarketStoreState = MarketStats & {
     initialize: () => Promise<void>;
 };
 
-const indexedDbStorage: PersistStorage<PersistedState> = {
-    getItem: async (name: string): Promise<{ state: PersistedState; version: number } | null> => {
-        //console.log(`[IndexedDB]: Reading '${name}'...`);
-        const item = (await get(name)) || null;
-        //console.log('[IndexedDB]: Read complete.', item ? 'Data found.' : 'No data found.');
-        return item;
-    },
-    setItem: async (name: string, value: StorageValue<PersistedState>): Promise<void> => {
-        //console.log(`[IndexedDB]: Writing to '${name}'...`);
-        await set(name, value);
-        //console.log('[IndexedDB]: Write complete.');
-    },
-    removeItem: async (name: string) => {
-        await del(name);
-    }
-};
+const indexedDbStorage = createIndexedDbStorage<PersistedState>();
 
 // copies IndexedDB to faster Zustand store
 export const useMarketStore = create<MarketStoreState>()(

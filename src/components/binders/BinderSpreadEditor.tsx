@@ -82,7 +82,7 @@ import {
 } from './BinderPickerPanel';
 import { BinderSlotModal } from './BinderSlotModal';
 import { useBinderCardLookup } from './useBinderCardLookup';
-import { useIsDesktopLg } from '@/hooks/useIsDesktopLg';
+import { useIsDesktopLg } from '@/hooks/useMediaQuery';
 import { sharePublicLink } from '@/src/lib/shareLink';
 import { toast } from 'sonner';
 

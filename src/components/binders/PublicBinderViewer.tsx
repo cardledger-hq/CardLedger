@@ -59,7 +59,7 @@ import { BinderCard } from '@/src/components/binders/BinderCard';
 import { PublicBinderCoverCard } from '@/src/components/binders/PublicBinderCoverCard';
 import { BinderVisibilityToggle } from '@/src/components/binders/BinderVisibilityToggle';
 import { ClaimUsernameModal } from '@/src/components/profile/ClaimUsernameModal';
-import { useIsDesktopLg } from '@/hooks/useIsDesktopLg';
+import { useIsDesktopLg } from '@/hooks/useMediaQuery';
 import { sharePublicLink } from '@/src/lib/shareLink';
 import {
     CollectionEntryDetailModal,

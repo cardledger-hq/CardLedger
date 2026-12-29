@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { Globe, Lock } from 'lucide-react';
 import type {
     PublicProfileAvatar,
     PublicProfileBinderCard
@@ -11,6 +10,7 @@ import {
     resolveBinderColorStyle
 } from '@/src/shared-types/binderView';
 import { BinderCoverArtwork } from '@/src/components/binders/BinderCoverArtwork';
+import { BinderMetadataBadges } from '@/src/components/binders/BinderMetadataBadges';
 import { UserAvatar } from '@/src/components/profile/UserAvatar';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 
@@ -110,30 +110,13 @@ export function PublicBinderPreviewCard({
                         {attributionLine}
                     </div>
 
-                    <div className='mt-auto flex flex-wrap items-center gap-1 text-[10px] font-medium'>
-                        <span className='rounded border border-border bg-muted/60 px-1.5 py-0.5 tabular-nums text-foreground'>
-                            {binder.cols}×{binder.rows}
-                        </span>
-                        <span
-                            className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 ${
-                                binder.visibility === 'PUBLIC'
-                                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                                    : 'border-border bg-muted/40 text-muted-foreground'
-                            }`}
-                        >
-                            {binder.visibility === 'PUBLIC' ? (
-                                <Globe className='h-3 w-3' aria-hidden='true' />
-                            ) : (
-                                <Lock className='h-3 w-3' aria-hidden='true' />
-                            )}
-                            {binder.visibility === 'PUBLIC' ? 'Public' : 'Private'}
-                        </span>
-                        {binder.completionPercent !== null && (
-                            <span className='rounded border border-border bg-muted/60 px-1.5 py-0.5 tabular-nums text-muted-foreground'>
-                                {binder.completionPercent}%
-                            </span>
-                        )}
-                    </div>
+                    <BinderMetadataBadges
+                        cols={binder.cols}
+                        rows={binder.rows}
+                        visibility={binder.visibility}
+                        completionPercent={binder.completionPercent}
+                        className='mt-auto flex flex-wrap items-center gap-1 text-[10px] font-medium'
+                    />
 
                     <div className='flex items-baseline justify-between gap-2 border-t border-border/60 pt-1.5 text-[11px]'>
                         <span className='min-w-0 truncate tabular-nums text-muted-foreground'>
@@ -186,30 +169,13 @@ export function PublicBinderPreviewCard({
                         {attributionLine}
                     </div>
 
-                    <div className='mt-auto flex flex-wrap items-center gap-1 text-[10px] font-medium sm:text-[11px]'>
-                        <span className='rounded border border-border bg-muted/60 px-1.5 py-0.5 tabular-nums text-foreground'>
-                            {binder.cols}×{binder.rows}
-                        </span>
-                        <span
-                            className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 ${
-                                binder.visibility === 'PUBLIC'
-                                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                                    : 'border-border bg-muted/40 text-muted-foreground'
-                            }`}
-                        >
-                            {binder.visibility === 'PUBLIC' ? (
-                                <Globe className='h-3 w-3' aria-hidden='true' />
-                            ) : (
-                                <Lock className='h-3 w-3' aria-hidden='true' />
-                            )}
-                            {binder.visibility === 'PUBLIC' ? 'Public' : 'Private'}
-                        </span>
-                        {binder.completionPercent !== null && (
-                            <span className='rounded border border-border bg-muted/60 px-1.5 py-0.5 tabular-nums text-muted-foreground'>
-                                {binder.completionPercent}%
-                            </span>
-                        )}
-                    </div>
+                    <BinderMetadataBadges
+                        cols={binder.cols}
+                        rows={binder.rows}
+                        visibility={binder.visibility}
+                        completionPercent={binder.completionPercent}
+                        className='mt-auto flex flex-wrap items-center gap-1 text-[10px] font-medium sm:text-[11px]'
+                    />
 
                     <div className='flex items-baseline justify-between gap-2 border-t border-border/60 pt-1.5 text-[11px] sm:pt-2 sm:text-xs'>
                         <span className='min-w-0 truncate tabular-nums text-muted-foreground'>

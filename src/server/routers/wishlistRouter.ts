@@ -13,18 +13,13 @@ import {
     WishlistIntent
 } from '@/prisma/generated/client';
 import { Decimal } from '@prisma/client/runtime/client';
+import { toNullableRawPrice as toNullablePrice } from '@/src/services/marketStatsMapper';
 import {
     buildWishlistSpecDedupKey,
     MAX_FORK_BINDER_SLOTS,
     normalizeDesiredGrading,
     normalizeOptionalText
 } from '@/src/shared-types/binder';
-
-function toNullablePrice(val: Decimal | number | null | undefined): number | null {
-    if (val === null || val === undefined) return null;
-    const num = Number(val);
-    return Number.isFinite(num) ? num : null;
-}
 
 function serializeWishlistItem<
     T extends {

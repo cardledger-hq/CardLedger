@@ -1,6 +1,5 @@
 'use client';
 
-import { useCallback, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import {
     Calendar,
@@ -46,21 +45,8 @@ import {
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
+import { useIsSmUp } from '@/hooks/useMediaQuery';
 import { toast } from 'sonner';
-
-function useIsSmUp() {
-    const subscribe = useCallback((cb: () => void) => {
-        if (typeof window === 'undefined' || !window.matchMedia) return () => {};
-        const mq = window.matchMedia('(min-width: 640px)');
-        mq.addEventListener('change', cb);
-        return () => mq.removeEventListener('change', cb);
-    }, []);
-    const getSnapshot = useCallback(() => {
-        if (typeof window === 'undefined' || !window.matchMedia) return true;
-        return window.matchMedia('(min-width: 640px)').matches;
-    }, []);
-    return useSyncExternalStore(subscribe, getSnapshot, () => true);
-}
 
 export interface CollectionEntryDetailItem {
     id: string;

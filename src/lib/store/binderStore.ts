@@ -1,6 +1,10 @@
 import { create } from 'zustand/react';
-import { persist, PersistStorage, StorageValue } from 'zustand/middleware';
-import { get, set, del } from 'idb-keyval';
+import { persist } from 'zustand/middleware';
+import {
+    createIndexedDbStorage,
+    isClientNetworkError,
+    nextMonotonicTimestamp
+} from './storeUtils';
 import { Binder, BinderEntry } from '@/prisma/generated/browser';
 import {
     BinderVisibility,
@@ -154,20 +158,6 @@ export type BinderOfflineMutation =
       }
     | { type: 'REMOVE_ENTRY'; entryId: string; timestamp: number };
 
-function nextMonotonicTimestamp(
-    ...existingTimestamps: Array<Date | string | null | undefined>
-): number {
-    let ts = Date.now();
-    for (const raw of existingTimestamps) {
-        if (!raw) continue;
-        const ms = raw instanceof Date ? raw.getTime() : new Date(raw).getTime();
-        if (Number.isFinite(ms) && ms >= ts) {
-            ts = ms + 1;
-        }
-    }
-    return ts;
-}
-
 function normalizeBinder(
     raw: Partial<FrontendBinder> & { id: string; userId: string; name: string; slug: string }
 ): FrontendBinder {
@@ -210,36 +200,7 @@ function normalizeBinderEntry(
     };
 }
 
-function isClientNetworkError(error: any): boolean {
-    const code = error?.data?.code;
-    if (
-        code === 'BAD_REQUEST' ||
-        code === 'NOT_FOUND' ||
-        code === 'UNAUTHORIZED' ||
-        code === 'FORBIDDEN' ||
-        code === 'CONFLICT'
-    ) {
-        return false;
-    }
-    return (
-        code === 'FETCH_ERROR' ||
-        code === 'CLIENT_OFFLINE' ||
-        error?.message?.toLowerCase().includes('fetch') ||
-        error?.message?.toLowerCase().includes('network') ||
-        (error?.name === 'TRPCClientError' && !error?.data?.httpStatus) ||
-        (typeof navigator !== 'undefined' && !navigator.onLine)
-    );
-}
-
-const indexedDbStorage: PersistStorage<PersistedState> = {
-    getItem: async (name: string) => (await get(name)) || null,
-    setItem: async (name: string, value: StorageValue<PersistedState>) => {
-        await set(name, value);
-    },
-    removeItem: async (name: string) => {
-        await del(name);
-    }
-};
+const indexedDbStorage = createIndexedDbStorage<PersistedState>();
 
 export type BinderStoreState = PersistedState & {
     status: 'idle' | 'loading' | 'ready_from_cache' | 'ready_from_network' | 'error';
