@@ -114,7 +114,6 @@ describe('ogImageService', () => {
         const expected = computeBinderOgKey({
             binderId: 'b1',
             name: '151 Set',
-            description: null,
             displayUsername: 'Ash',
             avatarImageKey: null,
             oauthImage: null,
@@ -129,25 +128,6 @@ describe('ogImageService', () => {
             coverCrop: null,
             previewCards: []
         });
-        const withDesc = computeBinderOgKey({
-            binderId: 'b1',
-            name: '151 Set',
-            description: 'Updated description',
-            displayUsername: 'Ash',
-            avatarImageKey: null,
-            oauthImage: null,
-            avatarCrop: null,
-            color: 'fire',
-            cols: 3,
-            rows: 3,
-            ownedCount: 0,
-            chaseCount: 0,
-            completionPercent: null,
-            coverImageKey: null,
-            coverCrop: null,
-            previewCards: []
-        });
-        expect(withDesc.hash).not.toBe(expected.hash);
 
         mockPrisma.ogImageCache.findUnique.mockResolvedValue({ imageKey: expected.key });
         mockPrisma.binder.findFirst.mockResolvedValue({

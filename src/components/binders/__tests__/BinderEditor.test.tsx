@@ -946,10 +946,11 @@ describe('BinderSpreadEditor (BDD)', () => {
                 );
             });
 
-            // Switching binder to PRIVATE hides the Share button
+            // Switching binder to PRIVATE hides the Share button, and description renders in editor header
             mockBinders = [
                 {
                     ...makeBaseBinder(),
+                    description: 'Vintage holos & SIR trades',
                     visibility: BinderVisibility.PRIVATE
                 }
             ];
@@ -959,6 +960,7 @@ describe('BinderSpreadEditor (BDD)', () => {
                 </TooltipProvider>
             );
             expect(screen.queryByRole('button', { name: /^Share$/i })).toBeNull();
+            expect(screen.getByText('Vintage holos & SIR trades')).toBeTruthy();
         } finally {
             useProfileStore.setState({ profile: null });
             fetchSpy.mockRestore();

@@ -9,6 +9,9 @@ import { useAuthSession } from '@/src/providers/SessionProvider';
 import { FrontendBinder, useBinderStore } from '@/src/lib/store/binderStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useCardStore } from '@/src/lib/store/cardStore';
+import { useProfileStore } from '@/src/lib/store/profileStore';
+import { BinderVisibility } from '@/prisma/generated/enums';
+import { toast } from 'sonner';
 import { computeBinderSummary, resolveBinderSlots } from '@/src/shared-types/binderView';
 import { BinderHubCard } from '@/src/components/binders/BinderHubCard';
 import { BinderFormModal } from '@/src/components/binders/BinderFormModal';
@@ -40,8 +43,38 @@ export function BindersHubView() {
     const initializeBinders = useBinderStore((s) => s.initialize);
 
     const collectionEntries = useCollectionStore((s) => s.entries);
+    const ownerUsername = useProfileStore((s) => s.profile?.username ?? null);
+    const isProfilePublic = useProfileStore((s) => s.profile?.isProfilePublic ?? true);
     const cardMapSize = useCardStore((s) => s.cardMap.size);
     const cardLookup = useBinderCardLookup();
+
+    const handleShareBinder = async (binder: FrontendBinder) => {
+        if (!ownerUsername || binder.visibility !== BinderVisibility.PUBLIC) return;
+        const publicBinderPath = `/u/${encodeURIComponent(ownerUsername)}/${encodeURIComponent(binder.slug)}`;
+        const shareUrl =
+            typeof window !== 'undefined'
+                ? `${window.location.origin}${publicBinderPath}`
+                : `https://www.cardledger.io${publicBinderPath}`;
+
+        if (typeof window !== 'undefined' && isProfilePublic) {
+            void fetch(`/api/og/binder/${encodeURIComponent(binder.id)}`, {
+                method: 'GET',
+                cache: 'no-store'
+            }).catch(() => {});
+        }
+
+        try {
+            await navigator.clipboard.writeText(shareUrl);
+            toast.success('Public binder link copied', {
+                action: {
+                    label: 'View',
+                    onClick: () => router.push(publicBinderPath)
+                }
+            });
+        } catch {
+            toast.error('Could not copy link');
+        }
+    };
 
     const [createOpen, setCreateOpen] = useState(false);
     const [editingBinder, setEditingBinder] = useState<FrontendBinder | null>(null);
@@ -147,6 +180,7 @@ export function BindersHubView() {
                             summary={summary}
                             coverImageKey={coverImageKey}
                             onEdit={(b) => setEditingBinder(b)}
+                            onShare={ownerUsername ? (b) => void handleShareBinder(b) : undefined}
                         />
                     ))}
                 </div>

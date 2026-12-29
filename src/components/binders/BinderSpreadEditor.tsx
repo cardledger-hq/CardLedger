@@ -1197,6 +1197,11 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                             </div>
 
                             {isDesktop && metadataStrip}
+                            {isDesktop && binder.description && (
+                                <p className='mt-0.5 line-clamp-2 max-w-3xl text-xs leading-relaxed text-muted-foreground'>
+                                    {binder.description}
+                                </p>
+                            )}
                         </div>
 
                         {!isDesktop && (
@@ -1207,8 +1212,17 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                         )}
                     </div>
 
-                    {/* Row 2 (mobile): Full-width metadata strip */}
-                    {!isDesktop && metadataStrip}
+                    {/* Row 2 (mobile): Full-width metadata strip & optional description */}
+                    {!isDesktop && (
+                        <div className='space-y-1'>
+                            {metadataStrip}
+                            {binder.description && (
+                                <p className='line-clamp-2 text-xs leading-relaxed text-muted-foreground'>
+                                    {binder.description}
+                                </p>
+                            )}
+                        </div>
+                    )}
 
                     {/* Row 3 (mobile): Balanced View Mode | Add cards; Desktop: Right Toolbar Controls */}
                     {isDesktop ? (

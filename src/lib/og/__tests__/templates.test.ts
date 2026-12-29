@@ -14,7 +14,6 @@ describe('OG 1200x630 JPEG templates', () => {
         const [binderBuf, profileBuf, wishlistBuf] = await Promise.all([
             renderBinderOgJpeg({
                 name: '151 Master Set',
-                description: 'All English 151 cards in order',
                 displayUsername: 'Ash',
                 ownerName: 'Ash Ketchum',
                 avatarDataUri: null,

@@ -317,7 +317,6 @@ export async function resolveOrGenerateBinderOg(binderId: string): Promise<OgRes
     const { key: expectedKey } = computeBinderOgKey({
         binderId: binder.id,
         name: binder.name,
-        description: binder.description ?? null,
         displayUsername,
         avatarImageKey,
         oauthImage: binder.user.image ?? null,
@@ -373,7 +372,6 @@ export async function resolveOrGenerateBinderOg(binderId: string): Promise<OgRes
 
     const jpegBuffer = await renderBinderOgJpeg({
         name: binder.name,
-        description: binder.description ?? null,
         displayUsername,
         ownerName: binder.user.name ?? null,
         avatarDataUri,

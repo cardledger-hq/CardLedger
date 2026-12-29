@@ -56,7 +56,6 @@ export async function generateMetadata({
     const { hash, key } = computeBinderOgKey({
         binderId: binder.id,
         name: binder.name,
-        description: binder.description,
         displayUsername: owner.displayUsername,
         avatarImageKey: owner.avatar.avatarImageKey,
         oauthImage: owner.avatar.oauthImage,
