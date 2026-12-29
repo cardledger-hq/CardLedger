@@ -2,19 +2,21 @@ import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { prisma } from '@/src/lib/prisma';
 import { nextCookies } from 'better-auth/next-js';
-import { username } from 'better-auth/plugins';
+import { oAuthProxy, username } from 'better-auth/plugins';
 import { Resend } from 'resend';
 import {
     isAllowedUsername,
     USERNAME_MAX_LENGTH,
     USERNAME_MIN_LENGTH
 } from '@/src/shared-types/profile';
+import { resolveAuthRuntimeConfig } from './authConfig';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
+const authRuntime = resolveAuthRuntimeConfig(process.env);
 
 export const auth = betterAuth({
-    baseURL: process.env.BETTER_AUTH_URL,
-    trustedOrigins: ['https://cardledger.io', 'https://www.cardledger.io', 'http://localhost:3000'],
+    baseURL: authRuntime.baseURL,
+    trustedOrigins: authRuntime.trustedOrigins,
     database: prismaAdapter(prisma, {
         provider: 'postgresql'
     }),
@@ -66,6 +68,13 @@ export const auth = betterAuth({
             maxUsernameLength: USERNAME_MAX_LENGTH,
             usernameValidator: (value) => isAllowedUsername(value)
         }),
+        ...(authRuntime.enableOAuthProxy
+            ? [
+                  oAuthProxy({
+                      productionURL: authRuntime.productionURL
+                  })
+              ]
+            : []),
         nextCookies()
     ]
 });
