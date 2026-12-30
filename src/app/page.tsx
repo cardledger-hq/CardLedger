@@ -4,16 +4,12 @@ import Link from 'next/link';
 import { Metadata } from 'next';
 import { HomeAuthButtons } from '../components/layout/HomeAuthButtons';
 import { FadeInView } from '../components/layout/FadeInView';
-import {
-    BarChart3,
-    CheckCircle2,
-    Search,
-    Zap,
-    ChartNoAxesCombined,
-    ArrowRight
-} from 'lucide-react';
+import { Search, ArrowRight } from 'lucide-react';
 import { HeroAssetInspector } from '../components/layout/HeroAssetInspector';
+import { RoadmapSection } from '../components/layout/RoadmapSection';
 import {
+    BinderSharingShowcase,
+    WishlistTradeShowcase,
     PortfolioShowcase,
     DatabaseShowcase,
     SyncShowcase
@@ -24,15 +20,14 @@ export const ensureStatic = 'navigation';
 export const metadata: Metadata = {
     title: 'Your Pokémon TCG Collection Manager',
     description:
-        'Track, manage, and browse your entire Pokémon TCG collection. Fast, modern, and powerful tools for every collector.'
+        'Organize unlimited free binders, separate wishlists from portfolio value, and track daily pricing across 21,000+ Pokémon TCG cards—even offline.'
 };
 
 export default function Home() {
     return (
         <div className='flex flex-col'>
             {/* Hero Section */}
-            <section className='relative flex flex-col items-center gap-6 overflow-hidden py-12 text-center md:py-12'>
-                {/* Background image behind hero text */}
+            <section className='relative flex flex-col items-center gap-5 overflow-hidden pb-6 pt-10 text-center md:pb-8 md:pt-12'>
                 <div className='pointer-events-none absolute inset-0 -z-10 overflow-hidden'>
                     <Image
                         src='/hero/dashboard-bg.avif'
@@ -44,25 +39,21 @@ export default function Home() {
                     />
                     <div className='absolute inset-0 bg-gradient-to-b from-background via-background/80 to-background' />
                 </div>
-                <div className='container mx-auto flex flex-col items-center gap-5 px-4'>
-                    <h1 className='max-w-[800px] text-4xl font-extrabold tracking-tight md:text-5xl lg:text-6xl'>
+                <div className='mx-auto flex max-w-4xl flex-col items-center gap-4 px-4'>
+                    <h1 className='max-w-[720px] text-4xl font-bold tracking-tight md:text-5xl'>
                         The operating system <br />
-                        <span className='bg-gradient-to-b from-zinc-900 to-zinc-300 bg-clip-text text-transparent dark:from-white dark:to-zinc-400'>
+                        <span className='bg-gradient-to-b from-zinc-900 to-zinc-400 bg-clip-text text-transparent dark:from-white dark:to-zinc-400'>
                             for serious collectors.
                         </span>
                     </h1>
 
-                    <p className='max-w-[540px] text-base text-muted-foreground md:text-lg'>
-                        Stop relying on manual spreadsheets. CardLedger automates your pricing,
-                        tracks historical value, and organizes your assets in one place.
+                    <p className='max-w-[540px] text-base leading-relaxed text-muted-foreground md:text-[17px]'>
+                        Build unlimited free binders, track daily pricing across 21,000+ cards, and
+                        keep your trade list ready—even offline on the convention floor.
                     </p>
 
-                    <div className='flex flex-col gap-3 sm:flex-row'>
-                        <Button
-                            asChild
-                            size='lg'
-                            className='h-11 w-52 px-6 text-base'
-                        >
+                    <div className='flex flex-col gap-2.5 pt-1 sm:flex-row'>
+                        <Button asChild size='lg' className='h-11 w-48 px-5 text-sm font-medium'>
                             <Link href='/cards'>
                                 Search Database <Search className='ml-2 h-4 w-4' />
                             </Link>
@@ -72,171 +63,149 @@ export default function Home() {
 
                     <Link
                         href='/sets'
-                        className='group mt-2 inline-flex items-center rounded-full border border-border bg-secondary px-3 py-1 text-sm font-medium text-secondary-foreground backdrop-blur-sm transition-all duration-150 hover:bg-muted/70'
+                        className='group mt-1 inline-flex items-center rounded-full border border-border bg-secondary px-3 py-1 text-xs font-medium text-secondary-foreground transition-colors hover:bg-muted/70'
                     >
                         Browse Expansion Sets
                         <ArrowRight className='ml-1 h-3 w-3 transition-transform group-hover:translate-x-1' />
                     </Link>
-
                 </div>
             </section>
 
             {/* Interactive Inspector Section */}
-            <section className='overflow-hidden'>
+            <section className='overflow-hidden pb-6 md:pb-10'>
                 <HeroAssetInspector />
             </section>
 
-            {/* Features Section 1 */}
+            {/* Section 1: Unlimited Custom Binders & Sharing (Signature Full-Width Spread) */}
+            <section id='binders-sharing' className='border-y border-border bg-muted/25'>
+                <div className='mx-auto flex max-w-6xl flex-col gap-8 px-4 py-14 sm:px-6 md:gap-10 md:py-20'>
+                    <div className='flex max-w-2xl flex-col gap-3.5'>
+                        <h2 className='text-3xl font-semibold tracking-tight md:text-[34px] md:leading-[1.15]'>
+                            Binders that work like the real thing.
+                        </h2>
+                        <p className='text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
+                            Build unlimited free binders for master sets, thematic pages, or
+                            show-ready trade lists in 2×2, 3×3, and 4×3 spreads—no paywalled folder
+                            caps. Faded chase slots show missing cards at a glance and fulfill in
+                            one tap, and every binder shares via a clean link instead of snapping
+                            photos of physical pages.
+                        </p>
+                    </div>
+
+                    <BinderSharingShowcase />
+                </div>
+            </section>
+
+            {/* Section 2: Wishlists & Trade Availability */}
+            <section id='wishlist-trade' className='bg-background'>
+                <div className='mx-auto grid max-w-6xl gap-8 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-12 lg:items-center lg:gap-12'>
+                    <div className='flex flex-col gap-4 lg:col-span-5'>
+                        <h2 className='text-3xl font-semibold tracking-tight md:text-[34px] md:leading-[1.15]'>
+                            Keep your hunt list separate from your portfolio.
+                        </h2>
+                        <p className='max-w-[46ch] text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
+                            Keep a dedicated WTB / WTT wishlist with $0 impact on your portfolio
+                            value—then move hunted cards straight into your collection with one-tap
+                            &ldquo;Got it!&rdquo; when you pick them up. Tag owned duplicates For
+                            Trade or For Sale with asking prices for card shows and trade threads.
+                        </p>
+                    </div>
+
+                    <div className='lg:order-first lg:col-span-7'>
+                        <WishlistTradeShowcase />
+                    </div>
+                </div>
+            </section>
+
+            {/* Section 3: Catalog & Database */}
             <FadeInView>
-                <section className='border-y border-border bg-muted/30'>
-                    <div className='container mx-auto grid gap-8 px-4 py-16 md:grid-cols-2 md:items-center md:gap-12'>
-                        <div className='flex flex-col gap-5'>
-                            <div className='flex h-10 w-10 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600'>
-                                <Search className='h-5 w-5' />
-                            </div>
-                            <h2 className='text-2xl font-bold tracking-tight md:text-3xl'>
-                                Every card in our database.
-                                <br />
-                                <span className='text-muted-foreground'>
-                                    One click to your portfolio.
-                                </span>
+                <section className='border-y border-border bg-muted/25'>
+                    <div className='mx-auto grid max-w-6xl gap-8 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-12 lg:items-center lg:gap-12'>
+                        <div className='flex flex-col gap-4 lg:col-span-5'>
+                            <h2 className='text-3xl font-semibold tracking-tight md:text-[34px] md:leading-[1.15]'>
+                                Every card indexed. One click to track.
                             </h2>
-                            <p className='text-base text-muted-foreground'>
-                                21,000+ cards with live pricing. Search, filter, and instantly add
-                                to your collection. No manual entry, no spreadsheets—just click and
-                                track.
+                            <p className='max-w-[46ch] text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
+                                Search 21,000+ cards with daily variant-level pricing across every
+                                English expansion. Filter instantly on-device by set, artist,
+                                rarity, or type and add any card to your collection or wishlist in
+                                one tap—without touching a spreadsheet.
                             </p>
-                            <ul className='grid gap-2'>
-                                {[
-                                    '21,000+ cards with live market data',
-                                    'Instant add-to-collection from any card',
-                                    'Advanced search and filtering by any attribute'
-                                ].map((item) => (
-                                    <li
-                                        key={item}
-                                        className='flex items-center gap-2 text-sm md:text-base'
-                                    >
-                                        <CheckCircle2 className='h-4 w-4 text-blue-600' />
-                                        <span>{item}</span>
-                                    </li>
-                                ))}
-                            </ul>
                         </div>
-                        {/* Visual Placeholder */}
-                        <div className='relative overflow-hidden rounded-xl border border-border bg-background shadow-lg'>
+                        <div className='overflow-hidden rounded-xl border border-border bg-card shadow-sm lg:col-span-7'>
                             <DatabaseShowcase />
                         </div>
                     </div>
                 </section>
             </FadeInView>
 
-            {/* Features Section 2 */}
+            {/* Section 4: Portfolio Analytics */}
             <FadeInView>
-                <section className='container mx-auto grid gap-8 px-4 py-16 md:grid-cols-2 md:items-center md:gap-12'>
-                    <div className='flex flex-col gap-5 md:pl-10'>
-                        <div className='flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-purple-500/10 text-purple-600'>
-                            <ChartNoAxesCombined className='h-5 w-5' />
+                <section className='bg-background'>
+                    <div className='mx-auto grid max-w-6xl gap-8 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-12 lg:items-center lg:gap-12'>
+                        <div className='flex flex-col gap-4 lg:col-span-5'>
+                            <h2 className='text-3xl font-semibold tracking-tight md:text-[34px] md:leading-[1.15]'>
+                                Watch your collection against cost basis.
+                            </h2>
+                            <p className='max-w-[46ch] text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
+                                Variant-level market prices update every 24 hours to plot your
+                                historical collection value directly against what you paid.
+                                Multi-currency display keeps your cost basis private while wishlists
+                                and unowned chase slots stay strictly out of the curve.
+                            </p>
                         </div>
-                        <h2 className='text-2xl font-bold tracking-tight md:text-3xl'>
-                            Watch your portfolio grow.
-                        </h2>
-                        <p className='text-base text-muted-foreground'>
-                            We pull market data daily so you know exactly what your cards are worth.
-                            Spot trends before they happen.
-                        </p>
-                        <div className='grid gap-3 pt-2'>
-                            <div className='flex gap-3 rounded-lg border border-border p-3'>
-                                <Zap className='mt-0.5 h-4 w-4 text-yellow-500' />
-                                <div>
-                                    <h3 className='text-sm font-semibold'>Real-time Updates</h3>
-                                    <p className='text-sm text-muted-foreground'>
-                                        Market prices update every 24 hours.
-                                    </p>
-                                </div>
-                            </div>
-                            <div className='flex gap-3 rounded-lg border border-border p-3'>
-                                <BarChart3 className='mt-0.5 h-4 w-4 shrink-0 text-purple-500' />
-                                <div>
-                                    <h3 className='text-sm font-semibold'>Portfolio Analytics</h3>
-                                    <p className='text-sm text-muted-foreground'>
-                                        Visualize your collection&apos;s total value over time.
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
 
-                    {/* Visual Placeholder */}
-                    <div className='relative overflow-hidden rounded-xl border border-border bg-background shadow-lg md:order-first'>
-                        <PortfolioShowcase />
+                        <div className='overflow-hidden rounded-xl border border-border bg-card shadow-sm lg:order-first lg:col-span-7'>
+                            <PortfolioShowcase />
+                        </div>
                     </div>
                 </section>
             </FadeInView>
 
-            {/* Features Section 3: Offline & Sync */}
+            {/* Section 5: Offline & Sync */}
             <FadeInView>
-                <section className='border-y border-border bg-muted/30'>
-                    <div className='container mx-auto grid gap-8 px-4 py-16 md:grid-cols-2 md:items-center md:gap-12'>
-                        <div className='flex flex-col gap-5'>
-                            <div className='flex h-10 w-10 items-center justify-center rounded-lg bg-green-500/10 text-green-600'>
-                                <CheckCircle2 className='h-5 w-5' />
-                            </div>
-                            <h2 className='text-2xl font-bold tracking-tight md:text-3xl'>
-                                Flawless offline mode.
-                                <br />
-                                <span className='text-muted-foreground'>
-                                    Built for the convention floor.
-                                </span>
+                <section className='border-y border-border bg-muted/25'>
+                    <div className='mx-auto grid max-w-6xl gap-8 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-12 lg:items-center lg:gap-12'>
+                        <div className='flex flex-col gap-4 lg:col-span-5'>
+                            <h2 className='text-3xl font-semibold tracking-tight md:text-[34px] md:leading-[1.15]'>
+                                Local-first offline mode for card shows.
                             </h2>
-                            <p className='text-base text-muted-foreground'>
-                                Cell service dead at the card show? No problem. CardLedger is
-                                engineered with a local-first architecture. Browse the entire
-                                21,000+ card catalog and manage your portfolio completely offline.
+                            <p className='max-w-[46ch] text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
+                                No cell service on the convention floor? Browse the full 21,000+
+                                card catalog with zero-latency search and filtering in airplane
+                                mode—rearrange binders and log pickups while optimistic edits queue
+                                locally, flush automatically on reconnect, and sync in real time
+                                across phone and desktop.
                             </p>
-                            <ul className='grid gap-2'>
-                                {[
-                                    'Zero-latency local search and filtering',
-                                    'Make edits offline; auto-sync when connected',
-                                    'Real-time cross-device updates'
-                                ].map((item) => (
-                                    <li
-                                        key={item}
-                                        className='flex items-center gap-2 text-sm md:text-base'
-                                    >
-                                        <CheckCircle2 className='h-4 w-4 text-green-600' />
-                                        <span>{item}</span>
-                                    </li>
-                                ))}
-                            </ul>
                         </div>
-                        {/* Visual Placeholder */}
-                        <div className='relative overflow-hidden rounded-xl border border-border bg-background shadow-lg'>
+                        <div className='overflow-hidden rounded-xl border border-border bg-card shadow-sm lg:col-span-7'>
                             <SyncShowcase />
                         </div>
                     </div>
                 </section>
             </FadeInView>
 
+            {/* Section 6: Live Public Roadmap (#188) */}
+            <RoadmapSection />
+
             {/* Bottom CTA */}
-            <FadeInView>
-                <section className='border-t border-border'>
-                    <div className='container mx-auto flex flex-col items-center gap-6 px-4 py-16 text-center'>
-                        <h2 className='text-2xl font-bold tracking-tight md:text-4xl'>
-                            Ready to organize your collection?
-                        </h2>
-                        <p className='max-w-[500px] text-base text-muted-foreground md:text-lg'>
-                            Join other collectors who treat their hobby like the asset class it
-                            is.
-                        </p>
-                        <div className='flex flex-col gap-3 sm:flex-row'>
-                            <Button asChild size='lg' className='h-10 px-8 text-base'>
-                                <Link href='/cards'>Start Cataloging Now</Link>
-                            </Button>
-                            <HomeAuthButtons />
-                        </div>
+            <section className='border-t border-border bg-muted/25'>
+                <div className='mx-auto flex max-w-3xl flex-col items-center gap-5 px-4 py-14 text-center sm:px-6 md:py-20'>
+                    <h2 className='text-3xl font-semibold tracking-tight md:text-[34px]'>
+                        Ready to organize your collection?
+                    </h2>
+                    <p className='max-w-[46ch] text-base leading-relaxed text-muted-foreground md:text-[17px]'>
+                        Build unlimited free binders, keep your hunt list straight, and share clean
+                        links in minutes.
+                    </p>
+                    <div className='flex flex-col gap-2.5 sm:flex-row'>
+                        <Button asChild size='lg' className='h-11 px-7 text-sm font-medium'>
+                            <Link href='/cards'>Start Cataloging Now</Link>
+                        </Button>
+                        <HomeAuthButtons />
                     </div>
-                </section>
-            </FadeInView>
+                </div>
+            </section>
         </div>
     );
 }

@@ -144,14 +144,13 @@ function BinderSlotModalContent({
         onClose();
     };
 
-    const handleFulfillWithCopy = async (collectionEntryId: string) => {
-        try {
-            await updateEntry(slot.id, { fulfillWithCollectionEntryId: collectionEntryId });
-            toast.success('Chase slot fulfilled');
-            onClose();
-        } catch {
+    const handleFulfillWithCopy = (collectionEntryId: string) => {
+        // Optimistic update happens synchronously inside binderStore; close immediately for 0ms local-first UX.
+        void updateEntry(slot.id, { fulfillWithCollectionEntryId: collectionEntryId }).catch(() => {
             // Store rolls back and displays error toast
-        }
+        });
+        toast.success('Chase slot fulfilled');
+        onClose();
     };
 
     const isGraded =

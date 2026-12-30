@@ -1,12 +1,11 @@
 'use client';
 import { useRef, useEffect, useState } from 'react';
-import { CheckCircle2, Database, Zap, Clock } from 'lucide-react';
 import { PokemonCard } from '../cards/PokemonCard';
 
 const STATS = [
-    { value: '21,000+', label: 'Cards', icon: Database },
-    { value: '24hrs', label: 'Price Updates', icon: Clock },
-    { value: '1998', label: 'Earliest Set', icon: Zap }
+    { value: '21,000+', label: 'Cards' },
+    { value: '24hrs', label: 'Price updates' },
+    { value: '1998', label: 'Earliest set' }
 ];
 
 const SHOWCASE_CARDS = [
@@ -79,7 +78,7 @@ const DATA_POINTS = [
     },
     {
         label: 'Complete pricing history',
-        items: ['Daily market snapshots', 'All condition grades', 'Historical trends']
+        items: ['Daily market snapshots', 'Variant-level market prices', 'Historical price curves']
     },
     {
         label: 'Instant search & filter',
@@ -106,39 +105,35 @@ export default function DatabaseShowcase() {
                 const firstRect = firstCard.getBoundingClientRect();
                 const lastRect = lastCardOfFirstSet.getBoundingClientRect();
                 // Calculate total height of one set including the gap after the last card
-                const oneSetHeight = lastRect.bottom - firstRect.top + 20; // 20px is gap-5 (1.25rem)
+                const oneSetHeight = lastRect.bottom - firstRect.top + 16; // 16px is gap-4 (1rem)
                 setScrollHeight(oneSetHeight);
             }
         }
     }, []);
 
     return (
-        <div className='relative flex h-full min-h-[350px] w-full flex-col gap-6 overflow-hidden bg-gradient-to-br from-blue-500/5 via-purple-500/5 to-transparent p-6 md:min-h-[500px]'>
-            <div className='pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:40px_40px] opacity-20' />
-
-            {/* Stats Header */}
-            <div className='relative z-10 grid grid-cols-3 gap-3'>
+        <div className='relative flex h-[380px] w-full flex-col overflow-hidden bg-card'>
+            {/* Quiet top metrics bar */}
+            <div className='grid grid-cols-3 divide-x divide-border border-b border-border bg-muted/20'>
                 {STATS.map((stat, i) => (
-                    <div
-                        key={i}
-                        className='rounded-lg border border-border bg-background/80 p-3 text-center backdrop-blur-sm'
-                    >
-                        <stat.icon className='mx-auto mb-1 h-4 w-4 text-blue-500' />
-                        <div className='font-mono text-lg font-bold'>{stat.value}</div>
-                        <div className='text-xs text-muted-foreground'>{stat.label}</div>
+                    <div key={i} className='px-3 py-2.5 text-center'>
+                        <div className='font-mono text-base font-bold text-foreground'>
+                            {stat.value}
+                        </div>
+                        <div className='text-[11px] text-muted-foreground'>{stat.label}</div>
                     </div>
                 ))}
             </div>
 
-            <div className='relative z-10 grid flex-1 gap-8 overflow-hidden md:grid-cols-2'>
-                {/* LEFT PANEL: The Infinite Card Stream */}
-                <div className='relative hidden h-[450px] overflow-hidden md:block'>
-                    <div className='pointer-events-none absolute inset-0 z-20 [mask-image:linear-gradient(to_bottom,transparent_0%,black_15%,black_85%,transparent_100%)]' />
+            <div className='grid min-h-0 flex-1 overflow-hidden md:grid-cols-[224px_1fr]'>
+                {/* LEFT PANEL: Calm Card Stream */}
+                <div className='relative hidden h-full overflow-hidden border-r border-border/70 bg-muted/10 md:block'>
+                    <div className='pointer-events-none absolute inset-0 z-20 [mask-image:linear-gradient(to_bottom,transparent_0%,black_12%,black_88%,transparent_100%)]' />
 
-                    <div className='absolute inset-0 flex justify-center py-4'>
+                    <div className='absolute inset-0 flex justify-center py-3'>
                         <div
                             ref={scrollRef}
-                            className='scroll-container flex w-[280px] flex-col gap-5 px-4'
+                            className='scroll-container flex w-[184px] flex-col gap-4'
                             style={
                                 {
                                     '--scroll-height': `${scrollHeight}px`
@@ -146,11 +141,7 @@ export default function DatabaseShowcase() {
                             }
                         >
                             {scrollerCards.map((card, i) => (
-                                <div
-                                    key={`${card.id}-${i}`}
-                                    data-card-index={i}
-                                    className='transform cursor-pointer transition-transform duration-300 hover:z-10 hover:scale-105'
-                                >
+                                <div key={`${card.id}-${i}`} data-card-index={i}>
                                     <PokemonCard card={card} priority={false} />
                                 </div>
                             ))}
@@ -158,34 +149,18 @@ export default function DatabaseShowcase() {
                     </div>
                 </div>
 
-                {/* RIGHT PANEL: Feature List */}
-                <div className='flex flex-col justify-center gap-6'>
-                    <div className='space-y-3'>
-                        {DATA_POINTS.map((section, i) => (
-                            <div
-                                key={i}
-                                className='group rounded-lg border border-border bg-background/60 p-4 backdrop-blur-sm transition-colors hover:bg-background/80'
-                            >
-                                <div className='mb-2 flex items-center gap-3'>
-                                    <div className='flex h-8 w-8 items-center justify-center rounded-full bg-blue-500/10 transition-colors group-hover:bg-blue-500/20'>
-                                        <CheckCircle2 className='h-4 w-4 text-blue-600' />
-                                    </div>
-                                    <div className='text-sm font-medium'>{section.label}</div>
-                                </div>
-                                <div className='ml-11 flex flex-wrap gap-x-3 gap-y-1'>
-                                    {section.items.map((item, j) => (
-                                        <span
-                                            key={j}
-                                            className='flex items-center gap-1.5 text-sm text-muted-foreground'
-                                        >
-                                            <span className='h-1 w-1 rounded-full bg-blue-500/40' />
-                                            {item}
-                                        </span>
-                                    ))}
-                                </div>
+                {/* RIGHT PANEL: Clean hairline-divided capabilities list */}
+                <div className='flex flex-col justify-center divide-y divide-border/70 px-5 py-3'>
+                    {DATA_POINTS.map((section, i) => (
+                        <div key={i} className='py-3.5 first:pt-0 last:pb-0'>
+                            <div className='text-sm font-semibold text-foreground'>
+                                {section.label}
                             </div>
-                        ))}
-                    </div>
+                            <p className='mt-1 text-xs leading-relaxed text-muted-foreground'>
+                                {section.items.join(' · ')}
+                            </p>
+                        </div>
+                    ))}
                 </div>
             </div>
 
@@ -203,7 +178,6 @@ export default function DatabaseShowcase() {
                         transform: translateY(0);
                     }
                     100% {
-                        /* Move by exactly one set of cards */
                         transform: translateY(calc(-1 * var(--scroll-height, 0px)));
                     }
                 }

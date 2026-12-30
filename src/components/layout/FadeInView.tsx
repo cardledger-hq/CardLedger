@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 
 interface FadeInViewProps {
     children: ReactNode;
@@ -9,16 +10,19 @@ interface FadeInViewProps {
 
 export function FadeInView({ children, className }: FadeInViewProps) {
     const ref = useRef<HTMLDivElement>(null);
-    const [isVisible, setIsVisible] = useState(false);
+    const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+    const [hasEntered, setHasEntered] = useState(false);
 
     useEffect(() => {
+        if (prefersReducedMotion) return;
+
         const el = ref.current;
         if (!el) return;
 
         const observer = new IntersectionObserver(
             ([entry]) => {
                 if (entry.isIntersecting) {
-                    setIsVisible(true);
+                    setHasEntered(true);
                     observer.unobserve(el);
                 }
             },
@@ -27,7 +31,9 @@ export function FadeInView({ children, className }: FadeInViewProps) {
 
         observer.observe(el);
         return () => observer.disconnect();
-    }, []);
+    }, [prefersReducedMotion]);
+
+    const isVisible = prefersReducedMotion || hasEntered;
 
     return (
         <div
@@ -36,7 +42,9 @@ export function FadeInView({ children, className }: FadeInViewProps) {
             style={{
                 opacity: isVisible ? 1 : 0,
                 transform: isVisible ? 'translateY(0)' : 'translateY(40px)',
-                transition: 'opacity 0.8s ease-out, transform 0.8s ease-out'
+                transition: prefersReducedMotion
+                    ? 'none'
+                    : 'opacity 0.8s ease-out, transform 0.8s ease-out'
             }}
         >
             {children}

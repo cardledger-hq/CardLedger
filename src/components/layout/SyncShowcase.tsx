@@ -5,9 +5,9 @@ import { WifiOff, RefreshCw, CheckCircle2, Clock, PlusCircle, Edit2, Trash2 } fr
 type SyncState = 'offline' | 'connecting' | 'synced';
 
 const MOCK_QUEUE = [
-    { id: 1, action: 'Added to Collection', target: 'Charizard - Base Set', icon: PlusCircle, color: 'text-blue-500' },
-    { id: 2, action: 'Updated Purchase Price', target: 'Lugia - Neo Genesis', icon: Edit2, color: 'text-purple-500' },
-    { id: 3, action: 'Removed from Collection', target: 'Pikachu ex - Ascended Heroes', icon: Trash2, color: 'text-red-500'}
+    { id: 1, action: 'Added to Binder', target: 'Charizard - Base Set', icon: PlusCircle, color: 'text-blue-500' },
+    { id: 2, action: 'Marked For Trade', target: 'Lugia - Neo Genesis', icon: Edit2, color: 'text-purple-500' },
+    { id: 3, action: 'Removed from Wishlist', target: 'Pikachu ex - Ascended Heroes', icon: Trash2, color: 'text-red-500'}
 ];
 
 export function SyncShowcase() {
@@ -39,12 +39,9 @@ export function SyncShowcase() {
     }, []);
 
     return (
-        <div className='relative flex h-full min-h-[350px] w-full flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-green-500/5 via-amber-500/5 to-transparent p-6 md:min-h-[450px]'>
-            {/* Background Grid */}
-            <div className='pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:40px_40px] opacity-20' />
-
+        <div className='relative flex h-[340px] w-full flex-col items-center justify-center overflow-hidden bg-muted/15 p-5'>
             {/* Mock Mobile Device / App Frame */}
-            <div className='relative z-10 flex w-full max-w-[320px] flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-2xl'>
+            <div className='relative z-10 flex w-full max-w-[320px] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-md'>
                 
                 {/* Header & Dynamic Status Badge */}
                 <div className='flex items-center justify-between border-b border-border bg-muted/30 px-4 py-3'>

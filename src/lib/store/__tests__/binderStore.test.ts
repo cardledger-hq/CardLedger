@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BinderVisibility } from '@/prisma/generated/enums';
 
+const mockAddCollectionMutate = vi.fn();
 const mockCreateBinderMutate = vi.fn();
 const mockUpdateBinderMutate = vi.fn();
 const mockResizeBinderMutate = vi.fn();
@@ -27,6 +28,9 @@ vi.mock('sonner', () => ({
 
 vi.mock('@/src/utils/trpc', () => ({
     trpcClient: {
+        collection: {
+            addToCollection: { mutate: (...args: unknown[]) => mockAddCollectionMutate(...args) }
+        },
         binder: {
             getBinders: { query: (...args: unknown[]) => mockGetBindersQuery(...args) },
             createBinder: { mutate: (...args: unknown[]) => mockCreateBinderMutate(...args) },
@@ -42,6 +46,7 @@ vi.mock('@/src/utils/trpc', () => ({
 }));
 
 import { useBinderStore, type FrontendBinder, type FrontendBinderEntry } from '../binderStore';
+import { useCollectionStore } from '../collectionStore';
 
 function makeBinder(overrides: Partial<FrontendBinder> = {}): FrontendBinder {
     const now = new Date('2026-12-28T00:00:00Z');
@@ -411,5 +416,75 @@ describe('binderStore LWW timestamps & pullChanges race safety', () => {
         expect(mockAddEntryMutate).not.toHaveBeenCalled();
         expect(useBinderStore.getState().binders).toEqual([]);
         expect(useBinderStore.getState().entries).toEqual([]);
+    });
+
+    it('returns collectionStore.addEntry immediately and serializes chase fulfillment after addToCollection lands', async () => {
+        useCollectionStore.getState().clearStore();
+        useCollectionStore.setState({
+            userId: 'user_1',
+            entries: [],
+            lastSynced: Date.now(),
+            status: 'ready_from_network'
+        });
+
+        const binder = makeBinder();
+        const chaseSlot = makeEntry({ id: 'be_chase', binderId: binder.id, cardId: 'base1-4' });
+        useBinderStore.setState({
+            userId: 'user_1',
+            binders: [binder],
+            entries: [chaseSlot],
+            lastSynced: Date.now(),
+            status: 'ready_from_network'
+        });
+
+        const callOrder: string[] = [];
+        let resolveCollectionAdd!: (value: unknown) => void;
+        mockAddCollectionMutate.mockImplementationOnce(
+            () =>
+                new Promise((resolve) => {
+                    callOrder.push('collection.add:start');
+                    resolveCollectionAdd = resolve;
+                })
+        );
+        mockUpdateEntryMutate.mockImplementationOnce(async (payload: Record<string, unknown>) => {
+            callOrder.push('binder.fulfill:sent');
+            return {
+                success: true,
+                ignored: false,
+                entry: {
+                    ...chaseSlot,
+                    collectionEntryId: payload.fulfillWithCollectionEntryId,
+                    cardId: null,
+                    updatedAt: new Date()
+                }
+            };
+        });
+
+        // 1. collectionStore.addEntry returns immediately at 0ms while server addToCollection is still pending
+        const createdCopy = await useCollectionStore.getState().addEntry({
+            cardId: 'base1-4',
+            purchasePrice: 450
+        });
+        expect(createdCopy).not.toBeNull();
+        expect(useCollectionStore.getState().entries).toHaveLength(1);
+
+        // 2. Fulfilling the chase slot immediately flips local binder slot to owned, but waits on addToCollection before network
+        const fulfillPromise = useBinderStore.getState().updateEntry(chaseSlot.id, {
+            fulfillWithCollectionEntryId: createdCopy!.id
+        });
+        expect(useBinderStore.getState().entries[0]?.collectionEntryId).toBe(createdCopy!.id);
+        expect(useBinderStore.getState().entries[0]?.cardId).toBeNull();
+        expect(mockUpdateEntryMutate).not.toHaveBeenCalled();
+
+        // 3. Once collection add commits, binder fulfillment fires immediately in order
+        callOrder.push('collection.add:resolve');
+        resolveCollectionAdd({ id: createdCopy!.id });
+        await fulfillPromise;
+
+        expect(callOrder).toEqual([
+            'collection.add:start',
+            'collection.add:resolve',
+            'binder.fulfill:sent'
+        ]);
     });
 });
