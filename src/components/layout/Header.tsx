@@ -26,9 +26,9 @@ import {
 export interface HeaderNavItem {
     href: string;
     label: string;
-    /** Match pathname exactly (used for `/dashboard` so Portfolio/Binders don't highlight Collection). */
+    /** Match pathname exactly (used for `/collection` so Portfolio/Binders don't highlight Collection). */
     exact?: boolean;
-    /** Extra prefix used for active-state matching (e.g. `/dashboard/binders`). */
+    /** Extra prefix used for active-state matching (e.g. `/binders`). */
     matchPrefix?: string;
     /** Only render at `lg` and up (Portfolio lives in UserNav below that breakpoint). */
     lgOnly?: boolean;
@@ -42,13 +42,13 @@ export const catalogNavItems: HeaderNavItem[] = [
 
 /** Personal workspace: collection tools (also Guest Mode-ready for #146). */
 export const workspaceNavItems: HeaderNavItem[] = [
-    { href: '/dashboard', label: 'Collection', exact: true },
-    { href: '/dashboard/binders', label: 'Binders', matchPrefix: '/dashboard/binders' },
-    { href: '/dashboard/wishlist', label: 'Wishlist', matchPrefix: '/dashboard/wishlist' },
+    { href: '/collection', label: 'Collection', exact: true },
+    { href: '/binders', label: 'Binders', matchPrefix: '/binders' },
+    { href: '/wishlist', label: 'Wishlist', matchPrefix: '/wishlist' },
     {
-        href: '/dashboard/portfolio',
+        href: '/portfolio',
         label: 'Portfolio',
-        matchPrefix: '/dashboard/portfolio',
+        matchPrefix: '/portfolio',
         lgOnly: true
     }
 ];
@@ -76,8 +76,14 @@ function ActiveNavLink({
         <Link
             href={href}
             aria-current={isActive ? 'page' : undefined}
-            className={`whitespace-nowrap text-[13px] font-medium transition-colors hover:text-primary lg:text-sm ${
-                isActive ? 'text-foreground' : 'text-muted-foreground'
+            className={`whitespace-nowrap rounded-md px-1.5 py-1 text-xs font-medium transition-colors hover:text-primary lg:text-[13px] ${
+                isActive
+                    ? className?.includes('workspace-link')
+                        ? 'bg-primary/10 text-foreground'
+                        : 'text-foreground'
+                    : className?.includes('workspace-link')
+                      ? 'text-foreground/80 hover:bg-accent/50'
+                      : 'text-muted-foreground'
             } ${className ?? ''}`}
         >
             {label}
@@ -100,13 +106,11 @@ function BindersNavLink({ lgOnly }: { lgOnly?: boolean }) {
     return (
         <Link
             href={href}
-            aria-current={
-                isInsideSpecificBinder || pathname === '/dashboard/binders' ? 'page' : undefined
-            }
-            className={`whitespace-nowrap text-[13px] font-medium transition-colors hover:text-primary lg:text-sm ${
-                isInsideSpecificBinder || pathname === '/dashboard/binders'
-                    ? 'text-foreground'
-                    : 'text-muted-foreground'
+            aria-current={isInsideSpecificBinder || pathname === '/binders' ? 'page' : undefined}
+            className={`whitespace-nowrap rounded-md px-1.5 py-1 text-xs font-medium transition-colors hover:bg-accent/50 hover:text-primary lg:text-[13px] ${
+                isInsideSpecificBinder || pathname === '/binders'
+                    ? 'bg-primary/10 text-foreground'
+                    : 'text-foreground/80'
             } ${lgOnly ? 'hidden lg:inline' : ''}`}
         >
             Binders
@@ -142,7 +146,7 @@ function WorkspaceNavLinks() {
     return (
         <>
             {workspaceNavItems.map((item) =>
-                item.href === '/dashboard/binders' ? (
+                item.href === '/binders' ? (
                     <BindersNavLink key={item.href} lgOnly={item.lgOnly} />
                 ) : (
                     <ActiveNavLink
@@ -151,7 +155,9 @@ function WorkspaceNavLinks() {
                         label={item.label}
                         exact={item.exact}
                         matchPrefix={item.matchPrefix}
-                        className={item.lgOnly ? 'hidden lg:inline' : undefined}
+                        className={
+                            item.lgOnly ? 'workspace-link hidden lg:inline' : 'workspace-link'
+                        }
                     />
                 )
             )}
@@ -177,7 +183,7 @@ export function Header() {
                     {/* Desktop navigation: Catalog + Personal Workspace on the main bar */}
                     <nav
                         aria-label='Primary'
-                        className='hidden items-center gap-3 text-sm font-medium md:flex lg:gap-5'
+                        className='hidden items-center gap-2.5 text-xs font-medium md:flex lg:gap-4'
                     >
                         {catalogNavItems.map((item) => (
                             <Suspense
@@ -185,7 +191,7 @@ export function Header() {
                                 fallback={
                                     <Link
                                         href={item.href}
-                                        className='whitespace-nowrap text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary lg:text-sm'
+                                        className='whitespace-nowrap text-xs font-medium text-muted-foreground transition-colors hover:text-primary lg:text-[13px]'
                                     >
                                         {item.label}
                                     </Link>
@@ -196,7 +202,7 @@ export function Header() {
                         ))}
 
                         {/* Divider between Catalog and Personal Workspace */}
-                        <span aria-hidden='true' className='mx-0.5 h-4 w-px shrink-0 bg-border' />
+                        <span aria-hidden='true' className='mx-1 h-4 w-px shrink-0 bg-border' />
 
                         <Suspense
                             fallback={
@@ -205,7 +211,7 @@ export function Header() {
                                         <Link
                                             key={item.href}
                                             href={item.href}
-                                            className={`whitespace-nowrap text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary lg:text-sm ${
+                                            className={`whitespace-nowrap text-xs font-medium text-muted-foreground transition-colors hover:text-primary lg:text-[13px] ${
                                                 item.lgOnly ? 'hidden lg:inline' : ''
                                             }`}
                                         >
@@ -223,7 +229,7 @@ export function Header() {
                                 fallback={
                                     <Link
                                         href='/admin/analytics'
-                                        className='whitespace-nowrap text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary lg:text-sm'
+                                        className='whitespace-nowrap text-xs font-medium text-muted-foreground transition-colors hover:text-primary lg:text-[13px]'
                                     >
                                         Analytics
                                     </Link>

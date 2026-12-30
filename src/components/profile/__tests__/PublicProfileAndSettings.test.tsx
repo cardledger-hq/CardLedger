@@ -479,7 +479,7 @@ describe('UserAvatar & Profile Subpage Components', () => {
         const bindersSection = screen.getByLabelText(/Public binders preview/i);
         expect(
             within(bindersSection).getByRole('link', { name: /Manage binders/i }).getAttribute('href')
-        ).toBe('/dashboard/binders');
+        ).toBe('/binders');
     });
 
     it('filters PublicTradeListTab and PublicCollectionTab using shared ProfileCardTile', () => {

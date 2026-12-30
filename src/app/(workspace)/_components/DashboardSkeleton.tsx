@@ -3,7 +3,7 @@ import { CardFilterControlsSkeleton } from '@/src/components/search/CardFilterCo
 import { CardGridSkeleton } from '@/src/components/cards/CardGridSkeleton';
 
 /**
- * Neutral shell fallback for `src/app/dashboard/layout.tsx` while the server
+ * Neutral shell fallback for `src/app/(workspace)/layout.tsx` while the server
  * session check streams in. Keeps route transitions neutral so Collection's
  * card-grid skeleton never flashes over Portfolio or Wishlist. No stacked
  * sub-nav — workspace tabs live on the main headerbar (issue #163).

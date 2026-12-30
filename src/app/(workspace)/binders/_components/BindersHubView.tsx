@@ -53,9 +53,7 @@ export function BindersHubView() {
         const publicBinderPath = `/u/${encodeURIComponent(ownerUsername)}/${encodeURIComponent(binder.slug)}`;
         await sharePublicLink({
             path: publicBinderPath,
-            ogWarmPath: isProfilePublic
-                ? `/api/og/binder/${encodeURIComponent(binder.id)}`
-                : null,
+            ogWarmPath: isProfilePublic ? `/api/og/binder/${encodeURIComponent(binder.id)}` : null,
             successMessage: 'Public binder link copied',
             action: {
                 label: 'View',
@@ -103,8 +101,7 @@ export function BindersHubView() {
     }, [binders, binderEntries, collectionEntries, cardLookup]);
 
     const isLoading =
-        (status === 'loading' && binders.length === 0) ||
-        (binders.length > 0 && cardMapSize === 0);
+        (status === 'loading' && binders.length === 0) || (binders.length > 0 && cardMapSize === 0);
 
     if (isOpeningBinder) {
         return (
@@ -126,7 +123,7 @@ export function BindersHubView() {
             <div className='flex flex-wrap items-center justify-between gap-3'>
                 <div className='space-y-0.5'>
                     <h1 className='text-2xl font-bold tracking-tight text-foreground'>Binders</h1>
-                    <p className='text-sm text-muted-foreground tabular-nums'>
+                    <p className='text-sm tabular-nums text-muted-foreground'>
                         {binders.length === 0
                             ? 'Organize owned cards and chase lists into fixed-pocket spreads.'
                             : `${binders.length} ${binders.length === 1 ? 'binder' : 'binders'}`}
@@ -179,7 +176,7 @@ export function BindersHubView() {
                 onClose={() => setCreateOpen(false)}
                 onCreated={(created) => {
                     startNavigation(() => {
-                        router.push(`/dashboard/binders/${encodeURIComponent(created.id)}`);
+                        router.push(`/binders/${encodeURIComponent(created.id)}`);
                     });
                 }}
             />

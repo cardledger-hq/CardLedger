@@ -8,7 +8,7 @@ import {
     CardVariant,
     TradeStatus
 } from '@/prisma/generated/enums';
-import { BindersHubView } from '@/src/app/dashboard/binders/_components/BindersHubView';
+import { BindersHubView } from '@/src/app/(workspace)/binders/_components/BindersHubView';
 import { BinderResizeModal } from '../BinderResizeModal';
 import { BinderFormModal } from '../BinderFormModal';
 import { useProfileStore } from '@/src/lib/store/profileStore';
@@ -217,7 +217,7 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
                     visibility: BinderVisibility.PUBLIC
                 })
             );
-            expect(mockRouterPush).toHaveBeenCalledWith('/dashboard/binders/b_new');
+            expect(mockRouterPush).toHaveBeenCalledWith('/binders/b_new');
         });
     });
 
@@ -325,7 +325,7 @@ describe('BindersHubView & BinderFormModal (BDD)', () => {
         );
 
         const link = screen.getByRole('link', { name: /Grail Binder/i });
-        expect(link.getAttribute('href')).toBe('/dashboard/binders/b_1');
+        expect(link.getAttribute('href')).toBe('/binders/b_1');
         expect(screen.getByText(/Created Dec 27, 2026/i)).toBeTruthy();
         expect(screen.getByText(/4 cards/i)).toBeTruthy();
         expect(screen.getByText(/75%/i)).toBeTruthy();

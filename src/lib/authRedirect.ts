@@ -1,4 +1,4 @@
-export const DEFAULT_AUTH_REDIRECT = '/dashboard';
+export const DEFAULT_AUTH_REDIRECT = '/collection';
 
 const BLOCKED_REDIRECT_PREFIXES = [
     '/sign-in',
@@ -12,7 +12,7 @@ const BLOCKED_REDIRECT_PREFIXES = [
 /**
  * Validates an auth redirect target so it is strictly a safe same-origin
  * relative path (never protocol-relative `//`, absolute URL, backslash trick,
- * control chars, or an auth/API route). Falls back to `/dashboard`.
+ * control chars, or an auth/API route). Falls back to `/collection`.
  */
 export function sanitizeAuthRedirectPath(
     rawNext: string | null | undefined,

@@ -47,7 +47,7 @@ export function PublicBinderPreviewCard({
     const href = targetUsername
         ? `/u/${encodeURIComponent(targetUsername)}/${encodeURIComponent(binder.slug)}`
         : isOwner
-          ? `/dashboard/binders/${encodeURIComponent(binder.id)}`
+          ? `/binders/${encodeURIComponent(binder.id)}`
           : null;
 
     const attributionLine =

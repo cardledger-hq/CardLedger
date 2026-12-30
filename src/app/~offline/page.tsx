@@ -5,11 +5,11 @@ import { OfflineCardView } from './OfflineCardView';
 import CardPageView from '../cards/CardPageView';
 import { OfflineSetDetailView } from './OfflineSetDetailView';
 import { OfflineSetsView } from './OfflineSetsView';
-import { DashboardClient } from '../dashboard/_components/DashboardClient';
-import { PortfolioPageClient } from '../dashboard/portfolio/_components/PortfolioPageClient';
-import { BindersHubView } from '../dashboard/binders/_components/BindersHubView';
-import { BinderEditorRouteClient } from '../dashboard/binders/[binderId]/_components/BinderEditorRouteClient';
-import { WishlistPageView } from '../dashboard/wishlist/_components/WishlistPageView';
+import { DashboardClient } from '../(workspace)/_components/DashboardClient';
+import { PortfolioPageClient } from '../(workspace)/portfolio/_components/PortfolioPageClient';
+import { BindersHubView } from '../(workspace)/binders/_components/BindersHubView';
+import { BinderEditorRouteClient } from '../(workspace)/binders/[binderId]/_components/BinderEditorRouteClient';
+import { WishlistPageView } from '../(workspace)/wishlist/_components/WishlistPageView';
 
 function getRouteInfo() {
     if (typeof window === 'undefined') {
@@ -18,15 +18,15 @@ function getRouteInfo() {
 
     const path = window.location.pathname;
 
-    // /dashboard sub-routes
-    if (path === '/dashboard/portfolio') return { type: 'dashboardPortfolio' as const, id: null };
-    if (path.startsWith('/dashboard/binders/')) {
-        const binderId = path.split('/')[3];
+    // Personal workspace routes
+    if (path === '/portfolio') return { type: 'dashboardPortfolio' as const, id: null };
+    if (path.startsWith('/binders/')) {
+        const binderId = path.split('/')[2];
         if (binderId) return { type: 'dashboardBinderDetail' as const, id: binderId };
     }
-    if (path === '/dashboard/binders') return { type: 'dashboardBinders' as const, id: null };
-    if (path === '/dashboard/wishlist') return { type: 'dashboardWishlist' as const, id: null };
-    if (path === '/dashboard') return { type: 'dashboard' as const, id: null };
+    if (path === '/binders') return { type: 'dashboardBinders' as const, id: null };
+    if (path === '/wishlist') return { type: 'dashboardWishlist' as const, id: null };
+    if (path === '/collection') return { type: 'dashboard' as const, id: null };
 
     // /cards routing
     if (path.startsWith('/cards/') && path.length > 7) {

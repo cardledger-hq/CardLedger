@@ -1,5 +1,5 @@
 import { Metadata } from 'next';
-import { DashboardClient } from './_components/DashboardClient';
+import { DashboardClient } from '../_components/DashboardClient';
 
 export const metadata: Metadata = {
     title: 'Collection',

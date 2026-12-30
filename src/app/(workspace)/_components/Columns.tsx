@@ -14,10 +14,7 @@ import {
     getEbaySoldUrl,
     getGradePillClassName
 } from '@/src/shared-types/grading';
-import {
-    getTradeStatusPillClasses,
-    TRADE_STATUS_BADGE_LABELS
-} from '@/src/shared-types/wishlist';
+import { getTradeStatusPillClasses, TRADE_STATUS_BADGE_LABELS } from '@/src/shared-types/wishlist';
 
 function FormattedPrice({ amount }: { amount: number }) {
     const formatPrice = useFormatPrice();
@@ -165,7 +162,8 @@ export function createPortfolioColumns(
         },
         {
             id: 'availability',
-            accessorFn: (row) => (row.tradeStatus === TradeStatus.NONE ? undefined : row.tradeStatus),
+            accessorFn: (row) =>
+                row.tradeStatus === TradeStatus.NONE ? undefined : row.tradeStatus,
             sortUndefined: 'last',
             header: ({ column }) => (
                 <Button

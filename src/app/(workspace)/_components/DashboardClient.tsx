@@ -7,8 +7,7 @@ import { DashboardSkeleton } from './DashboardSkeleton';
 import { useDashboardCollectionData } from './useDashboardCollectionData';
 
 export function DashboardClient() {
-    const { session, isAuthPending, gridCards, isLoading, hasData } =
-        useDashboardCollectionData();
+    const { session, isAuthPending, gridCards, isLoading, hasData } = useDashboardCollectionData();
 
     if (isLoading && !hasData) {
         return <DashboardSkeleton />;

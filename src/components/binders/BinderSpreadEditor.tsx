@@ -719,7 +719,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                 </div>
                 <Button asChild size='sm' variant='outline'>
                     <Link
-                        href='/dashboard/binders'
+                        href='/binders'
                         onClick={() => setLastOpenedBinderId(null)}
                     >
                         Back to binders
@@ -1161,7 +1161,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                 className='h-8 w-8 shrink-0 bg-background text-muted-foreground hover:text-foreground'
                             >
                                 <Link
-                                    href='/dashboard/binders'
+                                    href='/binders'
                                     aria-label='Back to binders'
                                     onClick={() => setLastOpenedBinderId(null)}
                                 >
@@ -1718,7 +1718,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                 onResizeModalOpenChange={setResizeModalOpen}
                 onDeleted={() => {
                     setLastOpenedBinderId(null);
-                    router.push('/dashboard/binders');
+                    router.push('/binders');
                 }}
             />
         </DndContext>

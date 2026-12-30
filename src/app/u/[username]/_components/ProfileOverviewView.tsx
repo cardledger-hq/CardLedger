@@ -258,7 +258,7 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                     <p>No public binders yet.</p>
                                     {data.isOwner && (
                                         <Button asChild variant='outline' size='sm'>
-                                            <Link href='/dashboard/binders'>Manage binders</Link>
+                                            <Link href='/binders'>Manage binders</Link>
                                         </Button>
                                     )}
                                 </div>
@@ -357,7 +357,7 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                         Hidden from visitors until you set it to Public.
                                     </p>
                                     <Link
-                                        href={`/dashboard/binders/${encodeURIComponent(data.showcase.ownerPrivateFeaturedBinder.id)}`}
+                                        href={`/binders/${encodeURIComponent(data.showcase.ownerPrivateFeaturedBinder.id)}`}
                                         className='text-xs font-medium text-primary hover:underline'
                                     >
                                         Open binder

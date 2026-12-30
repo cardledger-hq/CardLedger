@@ -113,7 +113,7 @@ function BindersNavLinkInner({ onCloseMenu, badge }: { onCloseMenu: () => void; 
         lastOpenedBinderId
     );
     const isActive =
-        pathname === '/dashboard/binders' || pathname.startsWith('/dashboard/binders/');
+        pathname === '/binders' || pathname.startsWith('/binders/');
 
     return (
         <Link
@@ -230,13 +230,13 @@ export function MobileNav() {
                                 Workspace
                             </p>
                             {workspaceNavItems.map((item) => {
-                                if (item.href === '/dashboard/binders') {
+                                if (item.href === '/binders') {
                                     return (
                                         <Suspense
                                             key={item.href}
                                             fallback={
                                                 <Link
-                                                    href='/dashboard/binders'
+                                                    href='/binders'
                                                     className='flex items-center justify-between rounded-md text-xl text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground'
                                                     onClick={() => setIsMenuOpen(false)}
                                                 >
@@ -263,7 +263,7 @@ export function MobileNav() {
                                         label={item.label}
                                         exact={item.exact}
                                         badge={
-                                            item.href === '/dashboard/wishlist'
+                                            item.href === '/wishlist'
                                                 ? wishlistCount
                                                 : undefined
                                         }

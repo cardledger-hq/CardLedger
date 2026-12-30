@@ -3,15 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-    Bookmark,
-    CheckCircle2,
-    Pencil,
-    Search,
-    Tag,
-    Trash2,
-    X
-} from 'lucide-react';
+import { Bookmark, CheckCircle2, Pencil, Search, Tag, Trash2, X } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
 import { Input } from '@/src/components/ui/input';
 import {
@@ -235,8 +227,7 @@ export function WishlistPageView() {
     };
 
     const isLoading =
-        (status === 'loading' && items.length === 0) ||
-        (items.length > 0 && cardMap.size === 0);
+        (status === 'loading' && items.length === 0) || (items.length > 0 && cardMap.size === 0);
     if (isLoading) {
         return <WishlistSkeleton />;
     }
@@ -472,9 +463,7 @@ export function WishlistPageView() {
                                 <article
                                     key={row.id}
                                     className={`flex gap-3.5 rounded-xl border bg-card p-3.5 shadow-sm transition-colors ${
-                                        row.isAtTarget
-                                            ? 'border-emerald-500/40'
-                                            : 'border-border'
+                                        row.isAtTarget ? 'border-emerald-500/40' : 'border-border'
                                     }`}
                                 >
                                     {/* Card Thumbnail */}
