@@ -4,7 +4,7 @@ import { RoadmapSectionView } from './RoadmapSectionView';
 
 async function getCachedPublicRoadmap() {
     'use cache';
-    cacheLife('hours');
+    cacheLife('days');
     cacheTag('landing-roadmap');
     return fetchPublicRoadmap();
 }
