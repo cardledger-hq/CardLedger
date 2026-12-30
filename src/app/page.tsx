@@ -6,10 +6,10 @@ import { HomeAuthButtons } from '../components/layout/HomeAuthButtons';
 import { FadeInView } from '../components/layout/FadeInView';
 import { Search, ArrowRight } from 'lucide-react';
 import { HeroAssetInspector } from '../components/layout/HeroAssetInspector';
-import { BinderSharingShowcase } from '../components/layout/BinderSharingShowcase';
-import { WishlistTradeShowcase } from '../components/layout/WishlistTradeShowcase';
 import { RoadmapSection } from '../components/layout/RoadmapSection';
 import {
+    BinderSharingShowcase,
+    WishlistTradeShowcase,
     PortfolioShowcase,
     DatabaseShowcase,
     SyncShowcase
@@ -20,7 +20,7 @@ export const ensureStatic = 'navigation';
 export const metadata: Metadata = {
     title: 'Your Pokémon TCG Collection Manager',
     description:
-        'Organize unlimited free binders, separate wishlists from portfolio value, and track daily pricing across 22,000+ Pokémon TCG cards—even offline.'
+        'Organize unlimited free binders, separate wishlists from portfolio value, and track daily pricing across 21,000+ Pokémon TCG cards—even offline.'
 };
 
 export default function Home() {
@@ -48,7 +48,7 @@ export default function Home() {
                     </h1>
 
                     <p className='max-w-[540px] text-base leading-relaxed text-muted-foreground md:text-[17px]'>
-                        Build unlimited free binders, track daily pricing across 22,000+ cards, and
+                        Build unlimited free binders, track daily pricing across 21,000+ cards, and
                         keep your trade list ready—even offline on the convention floor.
                     </p>
 
@@ -84,10 +84,11 @@ export default function Home() {
                             Binders that work like the real thing.
                         </h2>
                         <p className='text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
-                            Build master sets, artist pages, or show-ready trade binders in 2×2,
-                            3×3, and 4×3 spreads with zero folder caps. Faded chase slots track
-                            missing cards and fulfill in one tap, and every binder publishes to a
-                            clean link instead of photos of physical pages.
+                            Build unlimited free binders for master sets, thematic pages, or
+                            show-ready trade lists in 2×2, 3×3, and 4×3 spreads—no paywalled folder
+                            caps. Faded chase slots show missing cards at a glance and fulfill in
+                            one tap, and every binder shares via a clean link instead of snapping
+                            photos of physical pages.
                         </p>
                     </div>
 
@@ -103,10 +104,10 @@ export default function Home() {
                             Keep your hunt list separate from your portfolio.
                         </h2>
                         <p className='max-w-[46ch] text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
-                            Track cards you want to buy or trade for with zero impact on your
-                            collection total—then convert them straight into your portfolio in one
-                            tap once you pick them up. Flag owned duplicates For Trade or For Sale
-                            with asking prices attached.
+                            Keep a dedicated WTB / WTT wishlist with $0 impact on your portfolio
+                            value—then move hunted cards straight into your collection with one-tap
+                            &ldquo;Got it!&rdquo; when you pick them up. Tag owned duplicates For
+                            Trade or For Sale with asking prices for card shows and trade threads.
                         </p>
                     </div>
 
@@ -125,10 +126,10 @@ export default function Home() {
                                 Every card indexed. One click to track.
                             </h2>
                             <p className='max-w-[46ch] text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
-                                Search 22,000+ cards with daily variant-level pricing across every
+                                Search 21,000+ cards with daily variant-level pricing across every
                                 English expansion. Filter instantly on-device by set, artist,
-                                rarity, or type and log cards to your collection or wishlist
-                                without touching a spreadsheet.
+                                rarity, or type and add any card to your collection or wishlist in
+                                one tap—without touching a spreadsheet.
                             </p>
                         </div>
                         <div className='overflow-hidden rounded-xl border border-border bg-card shadow-sm lg:col-span-7'>
@@ -147,10 +148,10 @@ export default function Home() {
                                 Watch your collection against cost basis.
                             </h2>
                             <p className='max-w-[46ch] text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
-                                Daily market snapshots plot what your owned cards are worth over
-                                time directly against what you paid. Multi-currency display keeps
-                                your private cost basis to yourself while wishlists and unowned
-                                chase slots stay strictly out of the curve.
+                                Variant-level market prices update every 24 hours to plot your
+                                historical collection value directly against what you paid.
+                                Multi-currency display keeps your cost basis private while wishlists
+                                and unowned chase slots stay strictly out of the curve.
                             </p>
                         </div>
 
@@ -170,10 +171,11 @@ export default function Home() {
                                 Local-first offline mode for card shows.
                             </h2>
                             <p className='max-w-[46ch] text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
-                                No cell service on the convention floor? Browse the full 22,000+
-                                card catalog, rearrange binders, and log pickups instantly in
-                                airplane mode—every optimistic edit queues locally and syncs across
-                                your devices the moment you reconnect.
+                                No cell service on the convention floor? Browse the full 21,000+
+                                card catalog with zero-latency search and filtering in airplane
+                                mode—rearrange binders and log pickups while optimistic edits queue
+                                locally, flush automatically on reconnect, and sync in real time
+                                across phone and desktop.
                             </p>
                         </div>
                         <div className='overflow-hidden rounded-xl border border-border bg-card shadow-sm lg:col-span-7'>
@@ -183,7 +185,7 @@ export default function Home() {
                 </section>
             </FadeInView>
 
-            {/* Section 6: Live Kanban-Driven Open Roadmap */}
+            {/* Section 6: Live Public Roadmap (#188) */}
             <RoadmapSection />
 
             {/* Bottom CTA */}

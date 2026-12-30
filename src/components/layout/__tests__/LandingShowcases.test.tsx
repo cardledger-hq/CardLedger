@@ -154,6 +154,17 @@ describe('RoadmapSectionView', () => {
         expect(screen.getByText('Dec 29, 2026')).toBeTruthy();
         expect(screen.getByText('In review')).toBeTruthy();
 
+        // Latest updates titles are plain text (only #issue numbers are clickable)
+        const latestTitleEl = screen.getByText('Shareable binder links & social previews');
+        expect(latestTitleEl.closest('a')).toBeNull();
+        expect(
+            screen
+                .getByRole('link', {
+                    name: /View GitHub issue #152 for Shareable binder links/i
+                })
+                .getAttribute('href')
+        ).toBe('https://github.com/cardledger-hq/CardLedger/issues/152');
+
         const trackLink = screen.getByRole('link', { name: /Track on GitHub/i });
         expect(trackLink.getAttribute('href')).toBe(PUBLIC_ROADMAP_URL);
 

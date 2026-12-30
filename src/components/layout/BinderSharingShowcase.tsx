@@ -659,7 +659,7 @@ export function BinderSharingShowcase() {
                     )}
 
                     <div
-                        className='flex items-center gap-1.5'
+                        className='flex items-center gap-1'
                         role='group'
                         aria-label='Binder cover color'
                     >
@@ -670,14 +670,19 @@ export function BinderSharingShowcase() {
                                 aria-label={`${BINDER_COLOR_STYLES[color].label} binder cover`}
                                 aria-pressed={spineColor === color}
                                 onClick={() => setSpineColor(color)}
-                                className={cn(
-                                    'h-3.5 w-3.5 rounded-full transition-transform',
-                                    BINDER_COLOR_STYLES[color].swatchBg,
-                                    spineColor === color
-                                        ? 'scale-110 ring-2 ring-foreground ring-offset-2 ring-offset-background'
-                                        : 'opacity-70 hover:opacity-100'
-                                )}
-                            />
+                                className='inline-flex h-6 w-6 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                            >
+                                <span
+                                    aria-hidden='true'
+                                    className={cn(
+                                        'h-3.5 w-3.5 rounded-full transition-transform',
+                                        BINDER_COLOR_STYLES[color].swatchBg,
+                                        spineColor === color
+                                            ? 'ring-2 ring-foreground ring-offset-2 ring-offset-background'
+                                            : 'opacity-70 hover:opacity-100'
+                                    )}
+                                />
+                            </button>
                         ))}
                     </div>
                 </div>

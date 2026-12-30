@@ -3,7 +3,7 @@ import { useRef, useEffect, useState } from 'react';
 import { PokemonCard } from '../cards/PokemonCard';
 
 const STATS = [
-    { value: '22,000+', label: 'Cards' },
+    { value: '21,000+', label: 'Cards' },
     { value: '24hrs', label: 'Price updates' },
     { value: '1998', label: 'Earliest set' }
 ];

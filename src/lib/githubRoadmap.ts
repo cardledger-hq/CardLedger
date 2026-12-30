@@ -3,7 +3,6 @@ import {
     FALLBACK_UPCOMING_ROADMAP,
     GITHUB_ORG,
     GITHUB_REPO,
-    LANDING_SECTION_ANCHORS,
     PUBLIC_ROADMAP_ISSUE_NUMBER,
     PUBLIC_ROADMAP_URL,
     ROADMAP_STAGE_ORDER,
@@ -143,8 +142,7 @@ export function parsePublicRoadmapMarkdown(
                 title,
                 shippedAt,
                 issueNumber,
-                url,
-                href: issueNumber !== null ? LANDING_SECTION_ANCHORS[issueNumber] : undefined
+                url
             });
             continue;
         }

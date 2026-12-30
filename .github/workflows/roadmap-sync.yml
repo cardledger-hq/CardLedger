@@ -1,0 +1,46 @@
+name: Sync Public Roadmap (#188)
+
+on:
+    pull_request:
+        types: [opened, reopened, edited, ready_for_review, converted_to_draft, closed]
+    issues:
+        types: [closed, reopened]
+    push:
+        branches: ['main']
+    schedule:
+        # Catch manual Project #2 Kanban column drags every 6 hours
+        - cron: '0 */6 * * *'
+    workflow_dispatch:
+
+permissions:
+    contents: read
+    issues: write
+    pull-requests: read
+
+concurrency:
+    group: sync-public-roadmap
+    cancel-in-progress: false
+
+jobs:
+    sync-roadmap:
+        if: github.event_name != 'issues' || github.event.issue.number != 188
+        name: 🗺️ Sync Public Roadmap Issue
+        runs-on: sengi-basic-2-ubuntu-2404
+        timeout-minutes: 5
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+
+            - name: Setup Node.js 24
+              uses: actions/setup-node@v4
+              with:
+                  node-version: '24'
+
+            - name: Reconcile pinned roadmap issue #188
+              run: node scripts/syncPublicRoadmap.ts
+              env:
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  PROJECT_SYNC_TOKEN: ${{ secrets.PROJECT_SYNC_TOKEN }}
+                  ROADMAP_ISSUE_NUMBER: '188'
+                  ROADMAP_PROJECT_NUMBER: '2'

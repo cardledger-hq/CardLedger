@@ -55,16 +55,14 @@ describe('parsePublicRoadmapMarkdown', () => {
                 title: 'Shareable binder links & social previews',
                 shippedAt: 'Dec 29, 2026',
                 issueNumber: 152,
-                url: 'https://github.com/cardledger-hq/CardLedger/issues/152',
-                href: '#binders-sharing'
+                url: 'https://github.com/cardledger-hq/CardLedger/issues/152'
             },
             {
                 id: 'update-149',
                 title: 'Wishlists & FT/FS availability tags',
                 shippedAt: 'Dec 27, 2026',
                 issueNumber: 149,
-                url: 'https://github.com/cardledger-hq/CardLedger/issues/149',
-                href: '#wishlist-trade'
+                url: 'https://github.com/cardledger-hq/CardLedger/issues/149'
             }
         ]);
     });

@@ -21,8 +21,6 @@ export interface LatestUpdateItem {
     shippedAt: string;
     issueNumber: number | null;
     url: string;
-    /** Optional landing page section anchor for highlighted features. */
-    href?: string;
 }
 
 export interface RoadmapBoardItem {
@@ -45,16 +43,6 @@ export function getIssueUrl(issueNumber: number): string {
 }
 
 /**
- * Optional in-page jump anchors for shipped issues referenced in Latest updates.
- */
-export const LANDING_SECTION_ANCHORS: Readonly<Record<number, string>> = {
-    149: '#wishlist-trade',
-    150: '#binders-sharing',
-    151: '#binders-sharing',
-    152: '#binders-sharing'
-};
-
-/**
  * Fallback releases used whenever the public roadmap issue (#188) cannot be
  * reached (offline builds, CI without network, or transient GitHub errors).
  */
@@ -64,32 +52,28 @@ export const FALLBACK_LATEST_UPDATES: readonly LatestUpdateItem[] = [
         title: 'Shareable binder links & social previews',
         shippedAt: 'Dec 29, 2026',
         issueNumber: 152,
-        url: getIssueUrl(152),
-        href: '#binders-sharing'
+        url: getIssueUrl(152)
     },
     {
         id: 'update-150',
         title: 'Unlimited custom 2×2, 3×3 & 4×3 binders',
         shippedAt: 'Dec 28, 2026',
         issueNumber: 150,
-        url: getIssueUrl(150),
-        href: '#binders-sharing'
+        url: getIssueUrl(150)
     },
     {
         id: 'update-151',
         title: 'Collector profiles & @username handles',
         shippedAt: 'Dec 28, 2026',
         issueNumber: 151,
-        url: getIssueUrl(151),
-        href: '#binders-sharing'
+        url: getIssueUrl(151)
     },
     {
         id: 'update-149',
         title: 'Wishlists & FT/FS availability tags',
         shippedAt: 'Dec 27, 2026',
         issueNumber: 149,
-        url: getIssueUrl(149),
-        href: '#wishlist-trade'
+        url: getIssueUrl(149)
     }
 ];
 

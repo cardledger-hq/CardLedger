@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import {
     PUBLIC_ROADMAP_URL,
@@ -58,30 +57,17 @@ export function RoadmapSectionView({
                                     className='my-0 flex items-baseline justify-between gap-3 py-2.5 text-sm first:pt-0 last:pb-0'
                                 >
                                     <div className='min-w-0'>
-                                        {item.href ? (
-                                            <Link
-                                                href={item.href}
-                                                className='font-medium text-foreground hover:underline underline-offset-4'
-                                            >
-                                                {item.title}
-                                            </Link>
-                                        ) : (
-                                            <a
-                                                href={item.url}
-                                                target='_blank'
-                                                rel='noopener noreferrer'
-                                                className='font-medium text-foreground hover:underline underline-offset-4'
-                                            >
-                                                {item.title}
-                                            </a>
-                                        )}
+                                        <span className='font-medium text-foreground'>
+                                            {item.title}
+                                        </span>
                                         {item.issueNumber !== null && (
                                             <span className='ml-2 font-mono text-xs text-muted-foreground'>
                                                 <a
                                                     href={item.url}
                                                     target='_blank'
                                                     rel='noopener noreferrer'
-                                                    className='hover:text-foreground'
+                                                    aria-label={`View GitHub issue #${item.issueNumber} for ${item.title}`}
+                                                    className='hover:text-foreground hover:underline underline-offset-4'
                                                 >
                                                     #{item.issueNumber}
                                                 </a>
