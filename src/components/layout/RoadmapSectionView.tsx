@@ -85,8 +85,8 @@ export function RoadmapSectionView({
                     </div>
                 </div>
 
-                {/* Right column: Public Master Roadmap (#188) in right-to-left stage order */}
-                <div className='lg:col-span-7'>
+                {/* Left column on desktop (alternates with Offline Sync above): Public Master Roadmap (#188) */}
+                <div className='lg:order-first lg:col-span-7'>
                     <div className='overflow-hidden rounded-xl border border-border bg-card'>
                         <div className='flex items-center justify-between border-b border-border px-4 py-3 sm:px-5'>
                             <h3 className='text-sm font-semibold text-foreground'>
