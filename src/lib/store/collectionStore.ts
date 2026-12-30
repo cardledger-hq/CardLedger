@@ -1,6 +1,11 @@
 import { create } from 'zustand/react';
 import { persist } from 'zustand/middleware';
-import { createIndexedDbStorage, isClientNetworkError } from './storeUtils';
+import {
+    collectionCreateBarrier,
+    createIndexedDbStorage,
+    isClientNetworkError,
+    type PendingCreateOutcome
+} from './storeUtils';
 import { CollectionEntry } from '@/prisma/generated/browser';
 import { CardCondition, CardVariant, GradingCompany, TradeStatus } from '@/prisma/generated/enums';
 import { trpcClient } from '@/src/utils/trpc';
@@ -151,6 +156,14 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     }
                 }
 
+                // Preserve in-flight optimistic adds or unsynced outbox items instead of clobbering with a stale fetch
+                if (
+                    cachedUserId === userId &&
+                    (collectionCreateBarrier.hasPending() || get().offline_mutations.length > 0)
+                ) {
+                    return;
+                }
+
                 try {
                     const result = await trpcClient.collection.getCollection.query();
                     const { entries: serverEntries, lastModified: serverTimestamp } = result;
@@ -207,7 +220,6 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     askingPrice = null,
                     tradeNote = null
                 } = entryInput;
-                const previousEntries = get().entries;
 
                 const isGraded = condition === CardCondition.graded;
                 const cleanCert = isGraded ? normalizeCertNumber(certNumber) : null;
@@ -270,45 +282,54 @@ export const useCollectionStore = create<CollectionStoreState>()(
                 };
 
                 // Check strict offline state
-                if (!navigator.onLine) {
+                if (typeof navigator !== 'undefined' && !navigator.onLine) {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutationRecord]
                     }));
                     return optimisticEntry;
                 }
 
-                try {
-                    // Fire the actual network request in the background
-                    await trpcClient.collection.addToCollection.mutate({
-                        id: permanentId,
-                        cardId: normalizedPayload.cardId,
-                        purchasePrice: normalizedPayload.purchasePrice,
-                        variant: normalizedPayload.variant || CardVariant.Normal,
-                        condition: normalizedPayload.condition,
-                        gradingCompany: normalizedPayload.gradingCompany,
-                        grade: normalizedPayload.grade,
-                        certNumber: normalizedPayload.certNumber,
-                        customMarketValue: normalizedPayload.customMarketValue,
-                        tradeStatus: normalizedPayload.tradeStatus,
-                        askingPrice: normalizedPayload.askingPrice,
-                        tradeNote: normalizedPayload.tradeNote
-                    });
-                    return optimisticEntry;
-                } catch (error: any) {
-                    if (isClientNetworkError(error)) {
-                        // The server couldn't be reached. Save to outbox
-                        console.log('[Store] Network error detected. Pushing ADD to Outbox.', mutationRecord);
+                // Fire the network mutation in the background so UI reacts at 0ms while
+                // dependent mutations (update/delete/binder fulfillment) serialize via collectionCreateBarrier.
+                const syncPromise: Promise<PendingCreateOutcome> = (async () => {
+                    try {
+                        await trpcClient.collection.addToCollection.mutate({
+                            id: permanentId,
+                            cardId: normalizedPayload.cardId,
+                            purchasePrice: normalizedPayload.purchasePrice,
+                            variant: normalizedPayload.variant || CardVariant.Normal,
+                            condition: normalizedPayload.condition,
+                            gradingCompany: normalizedPayload.gradingCompany,
+                            grade: normalizedPayload.grade,
+                            certNumber: normalizedPayload.certNumber,
+                            customMarketValue: normalizedPayload.customMarketValue,
+                            tradeStatus: normalizedPayload.tradeStatus,
+                            askingPrice: normalizedPayload.askingPrice,
+                            tradeNote: normalizedPayload.tradeNote
+                        });
+                        return 'synced';
+                    } catch (error: any) {
+                        if (isClientNetworkError(error)) {
+                            console.log(
+                                '[Store] Network error detected. Pushing ADD to Outbox.',
+                                mutationRecord
+                            );
+                            set((state) => ({
+                                offline_mutations: [...state.offline_mutations, mutationRecord]
+                            }));
+                            return 'queued';
+                        }
+                        // The server was reached, but rejected the data (e.g. 400 Bad Request)
+                        toast.error(error?.message || 'Server rejected the update.');
                         set((state) => ({
-                            offline_mutations: [...state.offline_mutations, mutationRecord]
+                            entries: state.entries.filter((e) => e.id !== permanentId)
                         }));
-                        return optimisticEntry;
-                    } else {
-                        // The server was reached, but rejected the data (eg 400 Bad Request)
-                        toast.error(error.message || 'Server rejected the update.');
-                        set({ entries: previousEntries });
-                        return null;
+                        return 'failed';
                     }
-                }
+                })();
+
+                collectionCreateBarrier.register(permanentId, syncPromise);
+                return optimisticEntry;
             },
 
             updateEntry: async (entryId, updates) => {
@@ -382,7 +403,18 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     })
                 }));
 
-                if (!navigator.onLine) {
+                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                    set((state) => ({
+                        offline_mutations: [...state.offline_mutations, mutationRecord]
+                    }));
+                    return;
+                }
+
+                const createReady = await collectionCreateBarrier.waitFor(entryId, () =>
+                    get().offline_mutations.some((m) => m.type === 'ADD' && m.tempId === entryId)
+                );
+                if (createReady === 'aborted') return;
+                if (createReady === 'queue') {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutationRecord]
                     }));
@@ -452,7 +484,18 @@ export const useCollectionStore = create<CollectionStoreState>()(
                 useBinderStore.getState().removeEntriesForCollectionEntry(entryId);
                 useProfileStore.getState().removeShowcaseEntryLocally(entryId);
 
-                if (!navigator.onLine) {
+                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                    set((state) => ({
+                        offline_mutations: [...state.offline_mutations, mutationRecord]
+                    }));
+                    return;
+                }
+
+                const createReady = await collectionCreateBarrier.waitFor(entryId, () =>
+                    get().offline_mutations.some((m) => m.type === 'ADD' && m.tempId === entryId)
+                );
+                if (createReady === 'aborted') return;
+                if (createReady === 'queue') {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutationRecord]
                     }));

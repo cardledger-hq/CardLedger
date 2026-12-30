@@ -16,19 +16,19 @@ export function RoadmapSection() {
             aria-labelledby='roadmap-heading'
             className='border-t border-border bg-background'
         >
-            <div className='container mx-auto grid gap-10 px-4 py-16 lg:grid-cols-12 lg:gap-12'>
+            <div className='mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-12 lg:gap-12'>
                 {/* Left column: context + recently shipped links */}
-                <div className='flex flex-col gap-6 lg:col-span-5'>
-                    <div className='space-y-3'>
+                <div className='flex flex-col gap-5 lg:col-span-5'>
+                    <div className='space-y-2.5'>
                         <h2
                             id='roadmap-heading'
-                            className='text-2xl font-bold tracking-tight md:text-3xl'
+                            className='text-2xl font-semibold tracking-tight md:text-[28px]'
                         >
                             Built in the open.
                         </h2>
-                        <p className='max-w-[46ch] text-base text-muted-foreground'>
-                            We ship iteratively and track every milestone publicly. Here is what
-                            landed in the current release and what is queued up next.
+                        <p className='max-w-[44ch] text-[15px] leading-relaxed text-muted-foreground'>
+                            We ship iteratively and track every milestone publicly. Jump to what is
+                            live today or follow what is queued next on GitHub.
                         </p>
                     </div>
 

@@ -91,7 +91,7 @@ export function HeroAssetInspector() {
             </div>
 
             {/* THE CARDS */}
-            <div className='relative z-10 flex h-full w-full snap-x snap-mandatory items-start gap-4 overflow-x-auto px-8 pb-56 pt-8 [scrollbar-width:none] md:items-center md:justify-center md:gap-16 md:overflow-visible md:p-0'>
+            <div className='relative z-10 flex h-full w-full snap-x snap-mandatory items-start gap-4 overflow-x-auto px-8 pb-44 pt-6 [scrollbar-width:none] md:items-center md:justify-center md:gap-12 md:overflow-visible md:py-2'>
                 <SchematicCard
                     side='left'
                     priority={true}
@@ -298,13 +298,13 @@ function SchematicCard({
     return (
         <div
             className={cn(
-                'group relative flex w-[300px] cursor-default flex-col items-center md:block md:h-[420px]',
+                'group relative flex w-[256px] cursor-default flex-col items-center md:block md:h-[360px]',
                 className
             )}
         >
             <Link
                 href={`/cards/${encodeURIComponent(id)}`}
-                className='group relative block h-[420px] w-full shrink-0 transition-transform duration-300'
+                className='group relative block h-[360px] w-full shrink-0 transition-transform duration-300'
                 prefetch={true}
                 onClick={(e) => {
                     if (window.innerWidth < 768) {
@@ -315,13 +315,13 @@ function SchematicCard({
                     }
                 }}
             >
-                <div className='relative h-[420px] w-full shrink-0 rounded-2xl border border-border bg-background shadow-2xl transition-colors duration-300 hover:border-emerald-500/30'>
+                <div className='relative h-[360px] w-full shrink-0 rounded-2xl border border-border bg-background shadow-2xl transition-colors duration-300 hover:border-emerald-500/30'>
                     <div className='relative h-full w-full overflow-hidden rounded-2xl'>
                         <Image
                             src={image}
                             alt={name}
                             fill
-                            sizes='300px'
+                            sizes='260px'
                             className='object-cover'
                             fetchPriority='low'
                             loading='lazy'
@@ -362,7 +362,7 @@ function SchematicCard({
                 <div
                     data-clickable='true'
                     className={cn(
-                        'z-0 mt-2 w-full md:absolute md:top-8 md:mt-0 md:w-[160px]',
+                        'z-0 mt-2 w-full md:absolute md:top-6 md:mt-0 md:w-[152px]',
                         side === 'left' ? 'md:right-[105%] md:pr-2' : 'md:left-[105%] md:pl-2'
                     )}
                 >
@@ -373,9 +373,9 @@ function SchematicCard({
                         )}
                     />
 
-                    <div className='flex flex-col gap-2 rounded-xl border border-border bg-card p-3 text-left shadow-xl backdrop-blur-sm'>
+                    <div className='flex flex-col gap-1.5 rounded-xl border border-border bg-card p-2.5 text-left shadow-xl backdrop-blur-sm'>
                         <div className='group/link flex items-center justify-between'>
-                            <p className='text-lg font-medium leading-tight text-card-foreground decoration-dotted underline-offset-4 group-hover:underline'>
+                            <p className='text-base font-semibold leading-tight text-card-foreground decoration-dotted underline-offset-4 group-hover:underline'>
                                 {name}
                             </p>
                             <ArrowUpRight className='h-3.5 w-3.5 -translate-x-0.5 text-muted-foreground transition-all group-hover:translate-x-0' />
@@ -392,11 +392,11 @@ function SchematicCard({
                                 </p>
                             </div>
                         ))}
-                        <div className='mt-1'>
+                        <div className='mt-0.5'>
                             <p className='text-[10px] font-medium uppercase text-muted-foreground'>
                                 Market Value
                             </p>
-                            <p className='font-mono text-lg font-bold leading-none tracking-tighter text-card-foreground'>
+                            <p className='font-mono text-base font-bold leading-none tracking-tight text-card-foreground'>
                                 {price}
                             </p>
                         </div>

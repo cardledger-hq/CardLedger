@@ -936,6 +936,9 @@ describe('BinderSpreadEditor (BDD)', () => {
                 </TooltipProvider>
             );
 
+            const viewLink = screen.getByRole('link', { name: /View public binder/i });
+            expect(viewLink.getAttribute('href')).toBe('/u/misty/trade-spread');
+
             const shareBtn = screen.getByRole('button', { name: /^Share$/i });
             expect(shareBtn.textContent?.trim()).toBe('Share');
 
@@ -946,7 +949,7 @@ describe('BinderSpreadEditor (BDD)', () => {
                 );
             });
 
-            // Switching binder to PRIVATE hides the Share button, and description renders in editor header
+            // Switching binder to PRIVATE hides Share & View links, and description renders in editor header
             mockBinders = [
                 {
                     ...makeBaseBinder(),
@@ -960,6 +963,7 @@ describe('BinderSpreadEditor (BDD)', () => {
                 </TooltipProvider>
             );
             expect(screen.queryByRole('button', { name: /^Share$/i })).toBeNull();
+            expect(screen.queryByRole('link', { name: /View public binder/i })).toBeNull();
             expect(screen.getByText('Vintage holos & SIR trades')).toBeTruthy();
         } finally {
             useProfileStore.setState({ profile: null });

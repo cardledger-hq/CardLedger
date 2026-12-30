@@ -9,7 +9,7 @@ export interface LandingRoadmapItem {
     issueNumber: number;
     relatedIssueNumbers?: readonly number[];
     /** Landing page refresh wave tracking this item under parent issue #168. */
-    wave: 1 | 2 | 3;
+    wave: 1 | 2 | 3 | 4;
     /** Optional landing page section anchor for shipped items. */
     href?: string;
 }
@@ -22,15 +22,15 @@ export function getIssueUrl(issueNumber: number): string {
 
 /**
  * Single source of truth for what is marked Shipped vs. Upcoming on the landing page.
- * When a milestone ships (see parent issue #168 and wave sub-issues #183/#184/#185),
+ * When a milestone ships (see parent issue #168 and wave sub-issues),
  * flip its status here so the landing page stays aligned with production.
  */
 export const LANDING_ROADMAP_ITEMS: readonly LandingRoadmapItem[] = [
-    // Wave 1 — Shipped & live today
+    // Wave 1 — Shipped & live today (#183)
     {
         id: 'unlimited-binders',
         title: 'Unlimited free binders',
-        summary: 'Fixed-pocket 2×2, 3×3, and 4×3 spreads, custom covers, and chase slots with zero folder caps.',
+        summary: 'Fixed-pocket 2×2, 3×3, and 4×3 pages with faded chase slots and zero folder caps.',
         status: 'shipped',
         issueNumber: 150,
         relatedIssueNumbers: [148],
@@ -39,8 +39,8 @@ export const LANDING_ROADMAP_ITEMS: readonly LandingRoadmapItem[] = [
     },
     {
         id: 'public-profiles-sharing',
-        title: 'Public profiles & shareable binders',
-        summary: 'Personal /u/username profiles, social link previews, 1-click Copy/Fork, and Trade Match.',
+        title: 'Shareable binder links & profiles',
+        summary: 'Personal /u/username links with automatic social previews for Discord, Reddit, and group chats.',
         status: 'shipped',
         issueNumber: 152,
         relatedIssueNumbers: [151],
@@ -49,21 +49,12 @@ export const LANDING_ROADMAP_ITEMS: readonly LandingRoadmapItem[] = [
     },
     {
         id: 'wishlists-trade-status',
-        title: 'Wishlists & FT/FS badges',
-        summary: 'Separate WTB/WTT wishlists with "Got It!" conversion and asking prices on tradeable copies.',
+        title: 'Wishlists & FT/FS availability',
+        summary: 'Separate WTB/WTT wishlists with one-tap "Got it!" conversion and asking prices on duplicates.',
         status: 'shipped',
         issueNumber: 149,
         wave: 1,
-        href: '#slabs-wishlist'
-    },
-    {
-        id: 'graded-slabs',
-        title: 'Graded slab tracking',
-        summary: 'Raw Near Mint plus PSA, BGS, CGC, SGC, and TAG slabs with cert # and custom market comps.',
-        status: 'shipped',
-        issueNumber: 131,
-        wave: 1,
-        href: '#slabs-wishlist'
+        href: '#wishlist-trade'
     },
 
     // Wave 2 — Upcoming social, alert & migration milestones (#184)
@@ -108,6 +99,17 @@ export const LANDING_ROADMAP_ITEMS: readonly LandingRoadmapItem[] = [
         status: 'planned',
         issueNumber: 132,
         wave: 3
+    },
+
+    // Wave 4 — Automated graded slab pricing showcase (blocked on #140)
+    {
+        id: 'graded-slab-pricing',
+        title: 'Automated graded slab pricing & pop data',
+        summary: 'Live PSA, BGS, and CGC market pricing and population tracking alongside raw near-mint comps.',
+        status: 'planned',
+        issueNumber: 140,
+        relatedIssueNumbers: [131],
+        wave: 4
     }
 ];
 

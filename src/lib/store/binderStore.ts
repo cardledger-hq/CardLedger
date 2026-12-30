@@ -1,6 +1,7 @@
 import { create } from 'zustand/react';
 import { persist } from 'zustand/middleware';
 import {
+    collectionCreateBarrier,
     createIndexedDbStorage,
     isClientNetworkError,
     nextMonotonicTimestamp
@@ -781,6 +782,24 @@ export const useBinderStore = create<BinderStoreState>()(
                     return optimistic;
                 }
 
+                if (input.collectionEntryId) {
+                    const collectionReady = await collectionCreateBarrier.waitFor(
+                        input.collectionEntryId
+                    );
+                    if (collectionReady === 'aborted') {
+                        set((state) => ({
+                            entries: state.entries.filter((e) => e.id !== id)
+                        }));
+                        return null;
+                    }
+                    if (collectionReady === 'queue') {
+                        set((state) => ({
+                            offline_mutations: [...state.offline_mutations, mutation]
+                        }));
+                        return optimistic;
+                    }
+                }
+
                 try {
                     const result = await trpcClient.binder.addEntry.mutate({
                         id,
@@ -1070,6 +1089,24 @@ export const useBinderStore = create<BinderStoreState>()(
                         offline_mutations: [...state.offline_mutations, mutation]
                     }));
                     return;
+                }
+
+                if (updates.fulfillWithCollectionEntryId) {
+                    const collectionReady = await collectionCreateBarrier.waitFor(
+                        updates.fulfillWithCollectionEntryId
+                    );
+                    if (collectionReady === 'aborted') {
+                        set((state) => ({
+                            entries: state.entries.map((e) => (e.id === entryId ? entry : e))
+                        }));
+                        return;
+                    }
+                    if (collectionReady === 'queue') {
+                        set((state) => ({
+                            offline_mutations: [...state.offline_mutations, mutation]
+                        }));
+                        return;
+                    }
                 }
 
                 try {

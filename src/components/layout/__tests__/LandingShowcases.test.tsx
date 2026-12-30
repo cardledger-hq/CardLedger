@@ -15,8 +15,12 @@ import {
     getUpcomingRoadmapItems,
     LANDING_ROADMAP_ITEMS
 } from '@/src/lib/landingRoadmap';
-import { BinderSharingShowcase } from '../BinderSharingShowcase';
-import { SlabsWishlistShowcase } from '../SlabsWishlistShowcase';
+import {
+    BinderSharingShowcase,
+    LIVE_DEMO_BINDER_HREF,
+    LIVE_DEMO_BINDER_URL
+} from '../BinderSharingShowcase';
+import { WishlistTradeShowcase } from '../WishlistTradeShowcase';
 import { RoadmapSection } from '../RoadmapSection';
 
 afterEach(() => {
@@ -33,14 +37,12 @@ describe('landingRoadmap config', () => {
             LANDING_ROADMAP_ITEMS.length
         );
 
-        // Wave 1 shipped highlights (#131, #149, #150, #152)
-        expect(shipped.map((i) => i.issueNumber).sort((a, b) => a - b)).toEqual([
-            131, 149, 150, 152
-        ]);
+        // Wave 1 shipped highlights (#149, #150, #152)
+        expect(shipped.map((i) => i.issueNumber).sort((a, b) => a - b)).toEqual([149, 150, 152]);
 
-        // Upcoming roadmap highlights (#130, #132, #146, #153, #154)
+        // Upcoming roadmap highlights including Wave 4 graded pricing (#140)
         expect(upcoming.map((i) => i.issueNumber).sort((a, b) => a - b)).toEqual([
-            130, 132, 146, 153, 154
+            130, 132, 140, 146, 153, 154
         ]);
 
         expect(getIssueUrl(168)).toBe('https://github.com/cardledger-hq/CardLedger/issues/168');
@@ -48,74 +50,91 @@ describe('landingRoadmap config', () => {
 });
 
 describe('BinderSharingShowcase', () => {
-    it('lets visitors fulfill chase slots, toggle grid presets, and inspect the shared link & Trade Match view', () => {
+    it('mirrors live /u/misty/grail-master-set (4x3, 3x3, 2x2), fulfills chase slots, switches to List & Share, and links to the live binder', () => {
         render(<BinderSharingShowcase />);
 
-        // Default 3x3 preview shows 6 slots: 4 owned, 2 chase (67%)
-        expect(screen.getByText(/4 owned · 2 chase · 67% complete/)).toBeTruthy();
+        // Default 4x3 matches live Misty binder: 12 slots -> 3 owned, 9 chase (25%)
+        expect(screen.getByTestId('demo-binder-grid-4x3').children).toHaveLength(12);
+        expect(screen.getByText(/chase \(25%\)/)).toBeTruthy();
 
-        // Clicking a chase slot fulfills it and updates completion
-        fireEvent.click(screen.getByRole('button', { name: /Fulfill Umbreon VMAX chase slot/i }));
-        expect(screen.getByText(/5 owned · 1 chase · 83% complete/)).toBeTruthy();
+        // Clicking Rayquaza VMAX chase slot fulfills it -> 4 owned, 8 chase (33%)
+        fireEvent.click(screen.getByRole('button', { name: /Fulfill Rayquaza VMAX chase slot/i }));
+        expect(screen.getByText(/chase \(33%\)/)).toBeTruthy();
 
-        // Switching to 2x2 shows 4 slots (all 4 owned now -> 100%)
+        // Toggle to 3x3 (9 pockets) and 2x2 (4 pockets)
+        fireEvent.click(screen.getByRole('button', { name: '3×3' }));
+        expect(screen.getByTestId('demo-binder-grid-3x3').children).toHaveLength(9);
+
         fireEvent.click(screen.getByRole('button', { name: '2×2' }));
-        expect(screen.getByText(/4 owned · 0 chase · 100% complete/)).toBeTruthy();
+        expect(screen.getByTestId('demo-binder-grid-2x2').children).toHaveLength(4);
+        expect(screen.getByText(/chase \(100%\)/)).toBeTruthy();
 
-        // Switching to Shared link & Trade Match tab displays public URL, Trade Match & Share feedback
-        fireEvent.click(screen.getByRole('tab', { name: /Shared link & Trade Match/i }));
-        expect(screen.getByText('cardledger.io/u/misty/grails')).toBeTruthy();
-        expect(screen.getByText(/2 trade matches with your collection/i)).toBeTruthy();
+        // Muted Spread control links directly to the live full binder
+        const spreadLink = screen.getByRole('link', {
+            name: /Open full binder to view 2-page spread/i
+        });
+        expect(spreadLink.getAttribute('href')).toBe(LIVE_DEMO_BINDER_HREF);
 
-        fireEvent.click(screen.getByRole('button', { name: /Share/i }));
+        // List view shows all 12 cards with interactive Fulfill button
+        fireEvent.click(screen.getByRole('tab', { name: /List/i }));
+        expect(screen.getByText('Darkrai-EX')).toBeTruthy();
+        const fulfillButtons = screen.getAllByRole('button', { name: 'Fulfill' });
+        expect(fulfillButtons.length).toBe(8);
+        fireEvent.click(fulfillButtons[0]);
+        expect(screen.getAllByRole('button', { name: 'Fulfill' }).length).toBe(7);
+
+        // Share tab displays clickable URL and clickable OG preview linking to /u/misty/grail-master-set
+        fireEvent.click(screen.getByRole('tab', { name: /Share/i }));
+        const urlLink = screen.getByRole('link', { name: LIVE_DEMO_BINDER_URL });
+        expect(urlLink.getAttribute('href')).toBe(LIVE_DEMO_BINDER_HREF);
+
+        const ogLink = screen.getByRole('link', {
+            name: /Open live Grail Master Set binder by @misty/i
+        });
+        expect(ogLink.getAttribute('href')).toBe(LIVE_DEMO_BINDER_HREF);
+
+        fireEvent.click(screen.getByRole('button', { name: /Copy/i }));
         expect(screen.getByText('Copied')).toBeTruthy();
     });
 });
 
-describe('SlabsWishlistShowcase', () => {
-    it('switches grader presets and supports interactive Got It! wishlist conversion', () => {
-        render(<SlabsWishlistShowcase />);
+describe('WishlistTradeShowcase', () => {
+    it('supports interactive Got it! wishlist conversion and FT/FS status cycling', () => {
+        render(<WishlistTradeShowcase />);
 
-        // Default PSA 10 preset
-        expect(screen.getByText('#84920144')).toBeTruthy();
-        expect(screen.getByText('$1,650.00')).toBeTruthy();
-
-        // Switch to BGS 9.5 and then Raw NM
-        fireEvent.click(screen.getByRole('button', { name: 'BGS 9.5' }));
-        expect(screen.getByText('#0015938271')).toBeTruthy();
-        expect(screen.getByText('TV $1,150')).toBeTruthy();
-
-        fireEvent.click(screen.getByRole('button', { name: 'Raw NM' }));
-        expect(screen.getByText('Live raw market')).toBeTruthy();
-        expect(screen.queryByText('#0015938271')).toBeNull();
-
-        // Switch to Wishlist & Got It! tab
-        fireEvent.click(screen.getByRole('tab', { name: /Wishlist & Got It!/i }));
-        expect(screen.getByText('Wishlist (3)')).toBeTruthy();
+        // Default Wishlist tab keeps $0 added until acquired
+        expect(screen.getByText('Wishlist (4)')).toBeTruthy();
         expect(screen.getByText('+$0.00')).toBeTruthy();
 
-        // Convert first wishlist card to owned collection copy
         const gotItButtons = screen.getAllByRole('button', { name: 'Got it!' });
         fireEvent.click(gotItButtons[0]);
-        expect(screen.getByText('Wishlist (2)')).toBeTruthy();
-        expect(screen.getByText('+$1,771.37')).toBeTruthy();
+        expect(screen.getByText('Wishlist (3)')).toBeTruthy();
+        expect(screen.getByText('+$642.50')).toBeTruthy();
+
+        // Switch to For Trade / Sale tab and cycle a copy's trade status
+        fireEvent.click(screen.getByRole('tab', { name: /For Trade \/ Sale/i }));
+        expect(screen.getByText('Owned duplicates')).toBeTruthy();
+        const lugiaBtn = screen.getByRole('button', { name: /Change trade status for Lugia/i });
+        expect(lugiaBtn.textContent).toBe('For Trade');
+        fireEvent.click(lugiaBtn);
+        expect(lugiaBtn.textContent).toBe('For Sale');
     });
 });
 
 describe('RoadmapSection', () => {
-    it('renders live shipped highlights alongside planned roadmap milestones with GitHub links', () => {
+    it('renders live shipped highlights alongside planned roadmap milestones including #140 graded pricing', () => {
         render(<RoadmapSection />);
 
         expect(screen.getByRole('heading', { name: 'Built in the open.' })).toBeTruthy();
         expect(screen.getByText('Unlimited free binders')).toBeTruthy();
         expect(screen.getByText('Follows & Followers-Only privacy')).toBeTruthy();
-        expect(screen.getByText('iOS app with on-device card scanner')).toBeTruthy();
+        expect(screen.getByText('Automated graded slab pricing & pop data')).toBeTruthy();
 
-        const followsLink = screen.getByRole('link', {
-            name: /View GitHub issue #153/i
+        const gradedLink = screen.getByRole('link', {
+            name: /View GitHub issue #140/i
         });
-        expect(followsLink.getAttribute('href')).toBe(
-            'https://github.com/cardledger-hq/CardLedger/issues/153'
+        expect(gradedLink.getAttribute('href')).toBe(
+            'https://github.com/cardledger-hq/CardLedger/issues/140'
         );
     });
 });

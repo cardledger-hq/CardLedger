@@ -82,3 +82,48 @@ export function toNullableDate(value: Date | string | null | undefined): Date | 
     const d = value instanceof Date ? value : new Date(value);
     return Number.isNaN(d.getTime()) ? null : d;
 }
+
+export type PendingCreateOutcome = 'synced' | 'queued' | 'failed';
+export type BarrierResult = 'ready' | 'queue' | 'aborted';
+
+export interface PendingCreateBarrier {
+    register: (id: string, promise: Promise<PendingCreateOutcome>) => void;
+    hasPending: () => boolean;
+    waitFor: (id: string, isQueuedLocally?: () => boolean) => Promise<BarrierResult>;
+}
+
+/**
+ * Coordinates optimistic creates with rapid follow-up mutations so UI returns in
+ * 0ms while dependent network requests wait for the parent row to land in Postgres.
+ */
+export function createPendingCreateBarrier(): PendingCreateBarrier {
+    const inflight = new Map<string, Promise<PendingCreateOutcome>>();
+    return {
+        register(id, promise) {
+            inflight.set(id, promise);
+            void promise.finally(() => {
+                if (inflight.get(id) === promise) {
+                    inflight.delete(id);
+                }
+            });
+        },
+        hasPending() {
+            return inflight.size > 0;
+        },
+        async waitFor(id, isQueuedLocally) {
+            const pending = inflight.get(id);
+            if (pending) {
+                const outcome = await pending;
+                if (outcome === 'failed') return 'aborted';
+                if (outcome === 'queued') return 'queue';
+            }
+            if (isQueuedLocally?.()) {
+                return 'queue';
+            }
+            return 'ready';
+        }
+    };
+}
+
+/** Cross-store barrier so binder slot syncs wait on in-flight collection creates without circular imports. */
+export const collectionCreateBarrier = createPendingCreateBarrier();

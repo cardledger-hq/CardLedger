@@ -216,7 +216,7 @@ function AddToCollectionModalContent({
             }
 
             if (sourceWishlistItemId && removeFromWishlist) {
-                await removeWishlistItem(sourceWishlistItemId);
+                void removeWishlistItem(sourceWishlistItemId);
             }
 
             void trpcUtils.collection.getPortfolioHistory.invalidate();

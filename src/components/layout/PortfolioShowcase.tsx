@@ -53,54 +53,43 @@ export default function PortfolioShowcase() {
     const gainPercent = ((totalGain / currentCost) * 100).toFixed(1);
 
     return (
-        <div className='relative flex h-full min-h-[450px] w-full flex-col overflow-hidden rounded-xl bg-gradient-to-br from-purple-500/5 via-blue-500/5 to-transparent'>
-            {/* Animated background grid */}
-            <div className='pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:40px_40px] opacity-20' />
-
-            <div className='relative z-10 flex h-full flex-1 flex-col gap-6 py-6'>
-                {/* Header Stats */}
-                <div className='grid grid-cols-3 gap-3 px-4 md:px-6'>
-                    <div className='rounded-lg border border-border p-3 backdrop-blur-sm'>
-                        <div className='mb-1 flex items-center gap-1.5 text-xs text-muted-foreground'>
-                            <Wallet className='h-3.5 w-3.5' />
-                            <span>Portfolio Value</span>
-                        </div>
-                        <div className='font-mono text-xl font-bold'>
-                            ${currentValue.toLocaleString(undefined, { maximumFractionDigits: 0 })}
-                        </div>
+        <div className='flex h-[380px] w-full flex-col overflow-hidden bg-card'>
+            {/* Header Stats */}
+            <div className='grid grid-cols-3 divide-x divide-border border-b border-border bg-muted/20'>
+                <div className='px-3.5 py-2.5'>
+                    <div className='flex items-center gap-1 text-[11px] text-muted-foreground'>
+                        <Wallet className='h-3 w-3' aria-hidden='true' />
+                        <span>Value</span>
                     </div>
-
-                    <div className='rounded-lg border border-border p-3 backdrop-blur-sm'>
-                        <div className='mb-1 flex items-center gap-1.5 text-xs text-muted-foreground'>
-                            <Target className='h-3.5 w-3.5' />
-                            <span>Cost Basis</span>
-                        </div>
-                        <div className='font-mono text-xl font-bold'>
-                            ${currentCost.toLocaleString(undefined, { maximumFractionDigits: 0 })}
-                        </div>
-                    </div>
-
-                    <div className='rounded-lg border border-border p-3 backdrop-blur-sm'>
-                        <div className='mb-1 flex items-center gap-1.5 text-xs'>
-                            <TrendingUp className='h-3.5 w-3.5' />
-                            <span>Total Gain</span>
-                        </div>
-                        <div className='text-trend-up font-mono text-xl font-bold'>
-                            +{gainPercent}%
-                        </div>
+                    <div className='mt-0.5 font-mono text-base font-bold text-foreground sm:text-lg'>
+                        ${currentValue.toLocaleString(undefined, { maximumFractionDigits: 0 })}
                     </div>
                 </div>
 
-                {/* Chart Container */}
-                <div className='flex min-h-0 flex-1 flex-col px-4 md:px-6'>
-                    <PortfolioChart initialData={MOCK_PORTFOLIO_DATA} />
+                <div className='px-3.5 py-2.5'>
+                    <div className='flex items-center gap-1 text-[11px] text-muted-foreground'>
+                        <Target className='h-3 w-3' aria-hidden='true' />
+                        <span>Cost basis</span>
+                    </div>
+                    <div className='mt-0.5 font-mono text-base font-bold text-foreground sm:text-lg'>
+                        ${currentCost.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                    </div>
                 </div>
 
-                {/* Bottom indicator */}
-                <div className='mt-auto flex items-center justify-center gap-2 border-t border-border pt-2 text-xs text-muted-foreground'>
-                    <div className='h-1.5 w-1.5 animate-pulse rounded-full bg-purple-500' />
-                    <span>Live portfolio tracking • Daily price updates</span>
+                <div className='px-3.5 py-2.5'>
+                    <div className='flex items-center gap-1 text-[11px] text-muted-foreground'>
+                        <TrendingUp className='h-3 w-3' aria-hidden='true' />
+                        <span>Gain</span>
+                    </div>
+                    <div className='text-trend-up mt-0.5 font-mono text-base font-bold sm:text-lg'>
+                        +{gainPercent}%
+                    </div>
                 </div>
+            </div>
+
+            {/* Chart Container */}
+            <div className='flex min-h-0 flex-1 flex-col p-4'>
+                <PortfolioChart initialData={MOCK_PORTFOLIO_DATA} />
             </div>
         </div>
     );

@@ -29,6 +29,7 @@ import {
     ChevronRight,
     ChevronsLeft,
     ChevronsRight,
+    ExternalLink,
     Globe,
     List,
     Lock,
@@ -991,6 +992,22 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
         });
     };
 
+    const viewPublicButton = publicBinderPath ? (
+        <EditorTooltip suppressed={hasModalOpen} label='Open public binder view'>
+            <Button
+                asChild
+                variant='outline'
+                size='sm'
+                className='h-8 shrink-0 gap-1.5 px-2.5 text-xs'
+            >
+                <Link href={publicBinderPath} aria-label='View public binder'>
+                    <ExternalLink className='h-3.5 w-3.5' aria-hidden='true' />
+                    <span className='hidden sm:inline'>View</span>
+                </Link>
+            </Button>
+        </EditorTooltip>
+    ) : null;
+
     const shareButton = publicBinderPath ? (
         <EditorTooltip suppressed={hasModalOpen} label='Share public binder'>
             <Button
@@ -1182,6 +1199,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
 
                         {!isDesktop && (
                             <div className='ml-auto flex shrink-0 items-center gap-1.5'>
+                                {viewPublicButton}
                                 {shareButton}
                                 {settingsButton}
                             </div>
@@ -1204,6 +1222,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                     {isDesktop ? (
                         <div className='flex flex-wrap items-center gap-2'>
                             {viewModeToggle}
+                            {viewPublicButton}
                             {shareButton}
                             {settingsButton}
                             {addCardsButton}
