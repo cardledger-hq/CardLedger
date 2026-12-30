@@ -35,7 +35,7 @@ Welcome to the CardLedger public roadmap!
 
 describe('parsePublicRoadmapMarkdown', () => {
     it('parses right-to-left stages, skips checked items & comments, and extracts dated Latest updates', () => {
-        const parsed = parsePublicRoadmapMarkdown(SAMPLE_ISSUE_BODY);
+        const parsed = parsePublicRoadmapMarkdown(SAMPLE_ISSUE_BODY, { maxUpcomingItems: 6 });
 
         expect(parsed.totalUpcomingCount).toBe(6);
         expect(parsed.upcomingItems.map((i) => [i.title, i.stage, i.issueNumber])).toEqual([
@@ -48,6 +48,11 @@ describe('parsePublicRoadmapMarkdown', () => {
         ]);
         expect(parsed.upcomingItems[0].summary).toBe('Public or approval-gated accounts');
         expect(parsed.upcomingItems[5].url).toBe(PUBLIC_ROADMAP_URL);
+
+        // Default cap is 4 items so the landing page roadmap card stays compact
+        const defaultCapped = parsePublicRoadmapMarkdown(SAMPLE_ISSUE_BODY);
+        expect(defaultCapped.upcomingItems).toHaveLength(4);
+        expect(defaultCapped.totalUpcomingCount).toBe(6);
 
         expect(parsed.latestUpdates).toEqual([
             {
@@ -117,7 +122,7 @@ describe('fetchPublicRoadmap', () => {
 
         expect(offlineResult.source).toBe('fallback');
         expect(offlineResult.latestUpdates).toEqual(FALLBACK_LATEST_UPDATES);
-        expect(offlineResult.upcomingItems).toEqual(FALLBACK_UPCOMING_ROADMAP.slice(0, 6));
+        expect(offlineResult.upcomingItems).toEqual(FALLBACK_UPCOMING_ROADMAP.slice(0, 4));
         expect(offlineResult.totalUpcomingCount).toBe(FALLBACK_UPCOMING_ROADMAP.length);
     });
 });

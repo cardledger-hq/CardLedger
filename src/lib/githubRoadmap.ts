@@ -13,8 +13,8 @@ import {
 } from './landingRoadmap';
 
 const PUBLIC_ROADMAP_API_URL = `https://api.github.com/repos/${GITHUB_ORG}/${GITHUB_REPO}/issues/${PUBLIC_ROADMAP_ISSUE_NUMBER}`;
-const DEFAULT_MAX_UPCOMING_ITEMS = 6;
-const DEFAULT_MAX_LATEST_UPDATES = 5;
+const DEFAULT_MAX_UPCOMING_ITEMS = 4;
+const DEFAULT_MAX_LATEST_UPDATES = 4;
 const DEFAULT_FETCH_TIMEOUT_MS = 3000;
 
 type MarkdownSection = RoadmapStage | 'latest_updates';
