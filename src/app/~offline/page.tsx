@@ -5,12 +5,11 @@ import { OfflineCardView } from './OfflineCardView';
 import CardPageView from '../cards/CardPageView';
 import { OfflineSetDetailView } from './OfflineSetDetailView';
 import { OfflineSetsView } from './OfflineSetsView';
-import { DashboardSubNav } from '../dashboard/_components/DashboardSubNav';
-import { DashboardClient } from '../dashboard/_components/DashboardClient';
-import { PortfolioPageClient } from '../dashboard/portfolio/_components/PortfolioPageClient';
-import { BindersHubView } from '../dashboard/binders/_components/BindersHubView';
-import { BinderEditorRouteClient } from '../dashboard/binders/[binderId]/_components/BinderEditorRouteClient';
-import { WishlistPageView } from '../dashboard/wishlist/_components/WishlistPageView';
+import { DashboardClient } from '../(workspace)/_components/DashboardClient';
+import { PortfolioPageClient } from '../(workspace)/portfolio/_components/PortfolioPageClient';
+import { BindersHubView } from '../(workspace)/binders/_components/BindersHubView';
+import { BinderEditorRouteClient } from '../(workspace)/binders/[binderId]/_components/BinderEditorRouteClient';
+import { WishlistPageView } from '../(workspace)/wishlist/_components/WishlistPageView';
 
 function getRouteInfo() {
     if (typeof window === 'undefined') {
@@ -19,15 +18,15 @@ function getRouteInfo() {
 
     const path = window.location.pathname;
 
-    // /dashboard sub-routes
-    if (path === '/dashboard/portfolio') return { type: 'dashboardPortfolio' as const, id: null };
-    if (path.startsWith('/dashboard/binders/')) {
-        const binderId = path.split('/')[3];
+    // Personal workspace routes
+    if (path === '/portfolio') return { type: 'dashboardPortfolio' as const, id: null };
+    if (path.startsWith('/binders/')) {
+        const binderId = path.split('/')[2];
         if (binderId) return { type: 'dashboardBinderDetail' as const, id: binderId };
     }
-    if (path === '/dashboard/binders') return { type: 'dashboardBinders' as const, id: null };
-    if (path === '/dashboard/wishlist') return { type: 'dashboardWishlist' as const, id: null };
-    if (path === '/dashboard') return { type: 'dashboard' as const, id: null };
+    if (path === '/binders') return { type: 'dashboardBinders' as const, id: null };
+    if (path === '/wishlist') return { type: 'dashboardWishlist' as const, id: null };
+    if (path === '/collection') return { type: 'dashboard' as const, id: null };
 
     // /cards routing
     if (path.startsWith('/cards/') && path.length > 7) {
@@ -47,10 +46,10 @@ function getRouteInfo() {
 }
 
 function OfflineDashboardShell({ children }: { children: React.ReactNode }) {
+    // Matches flattened dashboard layout (issue #163) — no stacked sub-nav.
     return (
-        <div className='mx-auto mb-16 flex min-h-screen w-full flex-col p-4 text-foreground lg:p-8'>
-            <DashboardSubNav />
-            <div className='mt-6 flex-grow'>{children}</div>
+        <div className='mx-auto flex min-h-screen w-full flex-col px-4 pb-8 pt-4 text-foreground md:px-6 lg:px-8'>
+            <div className='flex-grow'>{children}</div>
         </div>
     );
 }

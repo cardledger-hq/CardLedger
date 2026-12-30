@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Award, CircleDollarSign, EyeOff, Info, Layers, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import type { PublicPortfolioData } from '@/src/services/profileService';
 import { PortfolioChart } from '@/src/components/portfolio/PortfolioChart';
-import { DataTable } from '@/src/app/dashboard/_components/DataTable';
+import { DataTable } from '@/src/app/(workspace)/_components/DataTable';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { CardCondition } from '@/prisma/generated/enums';
 import { formatGradeBadge } from '@/src/shared-types/grading';

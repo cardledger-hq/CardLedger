@@ -375,7 +375,7 @@ describe('PublicBinderViewer', () => {
                 visibility: BinderVisibility.PUBLIC
             });
         });
-        expect(mockPush).toHaveBeenCalledWith('/dashboard/binders/new_b1');
+        expect(mockPush).toHaveBeenCalledWith('/binders/new_b1');
     });
 
     it('opens confirmation dialog for Add unowned cards to Wishlist, skips owned by default, and allows including owned', async () => {

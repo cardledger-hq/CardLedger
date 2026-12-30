@@ -16,7 +16,7 @@ export function ProfileBindersRoute() {
                         Set a binder to Public to display it on your profile.
                     </p>
                     <Button asChild variant='outline' size='sm'>
-                        <Link href='/dashboard/binders'>Manage binders</Link>
+                        <Link href='/binders'>Manage binders</Link>
                     </Button>
                 </div>
             )}
@@ -25,7 +25,7 @@ export function ProfileBindersRoute() {
                     <p className='text-sm text-muted-foreground'>No public binders yet.</p>
                     {profile.isOwner && (
                         <Button asChild size='sm'>
-                            <Link href='/dashboard/binders'>Go to Binders</Link>
+                            <Link href='/binders'>Go to Binders</Link>
                         </Button>
                     )}
                 </div>

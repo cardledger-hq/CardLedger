@@ -206,7 +206,12 @@ export function PortfolioView({ history, entries }: PortfolioViewProps) {
                     aria-label='Portfolio summary'
                     className='grid grid-cols-1 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0'
                 >
-                    <SummaryMetric label='Total Value' value={totalValue} isCurrency icon={Wallet} />
+                    <SummaryMetric
+                        label='Total Value'
+                        value={totalValue}
+                        isCurrency
+                        icon={Wallet}
+                    />
                     <SummaryMetric
                         label='Total Profit'
                         value={totalProfit}

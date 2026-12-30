@@ -29,10 +29,10 @@ export function Footer() {
                             Search Database
                         </Link>
                         <Link
-                            href='/dashboard'
+                            href='/collection'
                             className='text-sm hover:text-foreground hover:underline'
                         >
-                            Dashboard
+                            Collection
                         </Link>
                         <Link
                             href='/sets'

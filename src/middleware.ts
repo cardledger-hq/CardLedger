@@ -3,7 +3,7 @@ import { getSessionCookie } from 'better-auth/cookies';
 import { buildSignInHref, sanitizeAuthRedirectPath } from '@/src/lib/authRedirect';
 
 const GUEST_ONLY_ROUTES = ['/sign-in', '/sign-up'];
-const PROTECTED_ROUTES = ['/dashboard', '/settings'];
+const PROTECTED_ROUTES = ['/collection', '/binders', '/wishlist', '/portfolio', '/settings'];
 
 export async function middleware(request: NextRequest) {
     const sessionCookie = getSessionCookie(request);
@@ -24,5 +24,12 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-    matcher: ['/dashboard/:path*', '/settings/:path*', '/sign-in']
+    matcher: [
+        '/collection/:path*',
+        '/binders/:path*',
+        '/wishlist/:path*',
+        '/portfolio/:path*',
+        '/settings/:path*',
+        '/sign-in'
+    ]
 };

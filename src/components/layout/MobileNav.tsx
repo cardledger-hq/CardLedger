@@ -17,7 +17,7 @@ import {
     SheetClose,
     SheetFooter
 } from '@/src/components/ui/sheet';
-import { navItems } from './Header';
+import { catalogNavItems, workspaceNavItems } from './Header';
 import { ThemeToggle } from './ThemeToggle';
 import { CurrencyToggle } from './CurrencyToggle';
 import { useAuthSession } from '@/src/providers/SessionProvider';
@@ -101,13 +101,7 @@ const NavLink = (props: {
     </Suspense>
 );
 
-function BindersNavLinkInner({
-    onCloseMenu,
-    badge
-}: {
-    onCloseMenu: () => void;
-    badge?: number;
-}) {
+function BindersNavLinkInner({ onCloseMenu, badge }: { onCloseMenu: () => void; badge?: number }) {
     const pathname = usePathname();
     const binders = useBinderStore((s) => s.binders);
     const lastOpenedBinderId = useBinderStore((s) => s.lastOpenedBinderId);
@@ -119,12 +113,12 @@ function BindersNavLinkInner({
         lastOpenedBinderId
     );
     const isActive =
-        pathname === '/dashboard/binders' || pathname.startsWith('/dashboard/binders/');
+        pathname === '/binders' || pathname.startsWith('/binders/');
 
     return (
         <Link
             href={href}
-            className={`flex items-center justify-between rounded-md pl-4 text-base transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground ${
+            className={`flex items-center justify-between rounded-md text-xl transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground ${
                 isActive ? 'font-semibold text-accent-foreground' : 'text-muted-foreground'
             }`}
             onClick={() => {
@@ -166,7 +160,6 @@ export function MobileNav() {
     const profile = useProfileStore((s) => s.profile);
     const cardMap = useCardStore((s) => s.cardMap);
     const isAdmin = useIsAdmin();
-    const isSignedIn = !isPending && Boolean(session?.user);
 
     const activeUsername =
         profile?.username ??
@@ -215,28 +208,36 @@ export function MobileNav() {
                         />
                     </div>
 
-                    <div className='mt-2 flex flex-grow flex-col gap-5 overflow-y-auto px-8 py-4'>
-                        {navItems.map((item) => (
-                            <div key={item.href} className='flex flex-col gap-3'>
+                    <div className='mt-2 flex flex-grow flex-col gap-5 overflow-y-auto px-6 py-4'>
+                        {/* Catalog */}
+                        <div className='flex flex-col gap-3'>
+                            <p className='text-xs font-semibold uppercase tracking-wide text-muted-foreground/70'>
+                                Catalog
+                            </p>
+                            {catalogNavItems.map((item) => (
                                 <NavLink
+                                    key={item.href}
                                     href={item.href}
                                     label={item.label}
-                                    exact={item.href === '/dashboard'}
                                     onClick={() => setIsMenuOpen(false)}
                                 />
-                                {item.href === '/dashboard' && isSignedIn && (
-                                    <div className='flex flex-col gap-2.5 border-l border-border pl-2'>
-                                        <NavLink
-                                            href='/dashboard/portfolio'
-                                            label='Portfolio'
-                                            indented
-                                            onClick={() => setIsMenuOpen(false)}
-                                        />
+                            ))}
+                        </div>
+
+                        {/* Personal Workspace — same for signed-in & Guest Mode (#146) */}
+                        <div className='mt-3 flex flex-col gap-3'>
+                            <p className='text-xs font-semibold uppercase tracking-wide text-muted-foreground/70'>
+                                Workspace
+                            </p>
+                            {workspaceNavItems.map((item) => {
+                                if (item.href === '/binders') {
+                                    return (
                                         <Suspense
+                                            key={item.href}
                                             fallback={
                                                 <Link
-                                                    href='/dashboard/binders'
-                                                    className='flex items-center justify-between rounded-md pl-4 text-base text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground'
+                                                    href='/binders'
+                                                    className='flex items-center justify-between rounded-md text-xl text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground'
                                                     onClick={() => setIsMenuOpen(false)}
                                                 >
                                                     <span>Binders</span>
@@ -253,17 +254,25 @@ export function MobileNav() {
                                                 onCloseMenu={() => setIsMenuOpen(false)}
                                             />
                                         </Suspense>
-                                        <NavLink
-                                            href='/dashboard/wishlist'
-                                            label='Wishlist'
-                                            indented
-                                            badge={wishlistCount}
-                                            onClick={() => setIsMenuOpen(false)}
-                                        />
-                                    </div>
-                                )}
-                            </div>
-                        ))}
+                                    );
+                                }
+                                return (
+                                    <NavLink
+                                        key={item.href}
+                                        href={item.href}
+                                        label={item.label}
+                                        exact={item.exact}
+                                        badge={
+                                            item.href === '/wishlist'
+                                                ? wishlistCount
+                                                : undefined
+                                        }
+                                        onClick={() => setIsMenuOpen(false)}
+                                    />
+                                );
+                            })}
+                        </div>
+
                         {isAdmin && (
                             <NavLink
                                 href='/admin/analytics'

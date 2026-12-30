@@ -14,7 +14,7 @@ describe('authRedirect', () => {
         expect(sanitizeAuthRedirectPath('/settings')).toBe('/settings');
     });
 
-    it('falls back to /dashboard for root, empty, auth routes, and unsafe URLs', () => {
+    it('falls back to /collection for root, empty, auth routes, and unsafe URLs', () => {
         expect(sanitizeAuthRedirectPath(null)).toBe(DEFAULT_AUTH_REDIRECT);
         expect(sanitizeAuthRedirectPath('')).toBe(DEFAULT_AUTH_REDIRECT);
         expect(sanitizeAuthRedirectPath('/')).toBe(DEFAULT_AUTH_REDIRECT);

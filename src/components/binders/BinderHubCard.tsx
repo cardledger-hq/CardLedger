@@ -40,7 +40,7 @@ export function BinderHubCard({
     const isPublic = binder.visibility === BinderVisibility.PUBLIC;
     const createdLabel = formatBinderDate(binder.createdAt);
 
-    const binderHref = `/dashboard/binders/${encodeURIComponent(binder.id)}`;
+    const binderHref = `/binders/${encodeURIComponent(binder.id)}`;
 
     return (
         <article className='group relative flex overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-colors hover:border-foreground/30'>

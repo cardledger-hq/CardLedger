@@ -2,7 +2,6 @@ import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { auth } from '@/src/lib/auth';
-import { DashboardSubNav } from './_components/DashboardSubNav';
 import { DashboardShellFallback } from './_components/DashboardSkeleton';
 import { UsernameOnboardingBanner } from '@/src/components/profile/UsernameOnboardingBanner';
 
@@ -15,11 +14,12 @@ async function AuthenticatedDashboardShell({ children }: { children: React.React
         redirect('/sign-in');
     }
 
+    // Flattened workspace shell — Collection/Binders/Wishlist/Portfolio live on
+    // the main headerbar (issue #163), so no stacked DashboardSubNav here.
     return (
-        <div className='mx-auto mb-16 flex min-h-screen w-full flex-col p-4 text-foreground lg:p-8'>
+        <div className='mx-auto flex min-h-screen w-full flex-col px-4 pb-8 pt-4 text-foreground md:px-6 lg:px-8'>
             <UsernameOnboardingBanner />
-            <DashboardSubNav />
-            <div className='mt-6 flex-grow'>{children}</div>
+            <div className='flex-grow'>{children}</div>
         </div>
     );
 }

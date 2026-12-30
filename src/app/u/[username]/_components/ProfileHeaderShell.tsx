@@ -282,19 +282,19 @@ export function ProfileHeaderShell({ data: propData }: { data: PublicProfileFull
                             <div className='flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground'>
                                 <span>Manage:</span>
                                 <Link
-                                    href='/dashboard/binders'
+                                    href='/binders'
                                     className='font-medium text-primary hover:underline'
                                 >
                                     Binders
                                 </Link>
                                 <Link
-                                    href='/dashboard/wishlist'
+                                    href='/wishlist'
                                     className='font-medium text-primary hover:underline'
                                 >
                                     Wishlist
                                 </Link>
                                 <Link
-                                    href='/dashboard/portfolio'
+                                    href='/portfolio'
                                     className='font-medium text-primary hover:underline'
                                 >
                                     Portfolio

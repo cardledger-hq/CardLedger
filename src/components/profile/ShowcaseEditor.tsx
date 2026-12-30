@@ -593,7 +593,7 @@ export function ShowcaseEditor({
 
                     {selectedBinder && (
                         <Link
-                            href={`/dashboard/binders/${encodeURIComponent(selectedBinder.id)}`}
+                            href={`/binders/${encodeURIComponent(selectedBinder.id)}`}
                             className='text-xs font-medium text-primary hover:underline'
                         >
                             Open binder
@@ -614,7 +614,7 @@ export function ShowcaseEditor({
                 {binders.length === 0 && (
                     <p className='text-xs text-muted-foreground'>
                         Create a binder in{' '}
-                        <Link href='/dashboard/binders' className='text-primary hover:underline'>
+                        <Link href='/binders' className='text-primary hover:underline'>
                             Binders
                         </Link>{' '}
                         to feature it at the top of your profile.

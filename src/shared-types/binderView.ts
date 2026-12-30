@@ -429,13 +429,13 @@ export function resolveBindersNavState(
     lastOpenedBinderId: string | null
 ): { href: string; isInsideSpecificBinder: boolean } {
     const isInsideSpecificBinder =
-        pathname.startsWith('/dashboard/binders/') && pathname !== '/dashboard/binders';
+        pathname.startsWith('/binders/') && pathname !== '/binders';
     const activeBinderExists =
         lastOpenedBinderId !== null && binders.some((b) => b.id === lastOpenedBinderId);
     const href =
         !isInsideSpecificBinder && activeBinderExists
-            ? `/dashboard/binders/${lastOpenedBinderId}`
-            : '/dashboard/binders';
+            ? `/binders/${lastOpenedBinderId}`
+            : '/binders';
 
     return { href, isInsideSpecificBinder };
 }

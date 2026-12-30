@@ -5,10 +5,7 @@ const nextConfig: NextConfig = {
     cacheComponents: true,
     partialPrefetching: false,
     outputFileTracingIncludes: {
-        '/api/og/[kind]/[id]': [
-            './src/lib/og/fonts/*.ttf',
-            './public/images/card-placeholder.avif'
-        ]
+        '/api/og/[kind]/[id]': ['./src/lib/og/fonts/*.ttf', './public/images/card-placeholder.avif']
     },
     cacheLife: {
         // Catalog pages (cards/sets) are essentially immutable on the server.
@@ -44,13 +41,25 @@ const nextConfig: NextConfig = {
         ];
     },
     async redirects() {
-        // Dedupe + set-consolidation pipelines: 301s for merged card URLs and
-        // absorbed set shells (see src/lib/cardRedirects.ts)
-        return [...cardRedirects, ...setRedirects].map(({ source, destination }) => ({
-            source,
-            destination,
-            permanent: true
-        }));
+        return [
+            // Issue #163 URL promotion: /dashboard/* -> top-level workspace paths
+            { source: '/dashboard', destination: '/collection', permanent: true },
+            { source: '/dashboard/portfolio', destination: '/portfolio', permanent: true },
+            { source: '/dashboard/wishlist', destination: '/wishlist', permanent: true },
+            { source: '/dashboard/binders', destination: '/binders', permanent: true },
+            {
+                source: '/dashboard/binders/:path*',
+                destination: '/binders/:path*',
+                permanent: true
+            },
+            // Dedupe + set-consolidation pipelines: 301s for merged card URLs and
+            // absorbed set shells (see src/lib/cardRedirects.ts)
+            ...[...cardRedirects, ...setRedirects].map(({ source, destination }) => ({
+                source,
+                destination,
+                permanent: true
+            }))
+        ];
     },
     images: {
         loader: 'custom',

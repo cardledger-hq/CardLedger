@@ -582,7 +582,7 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                     result.entryCount === 1 ? 'slot' : 'slots'
                 }`
             );
-            router.push(`/dashboard/binders/${encodeURIComponent(result.binder.id)}`);
+            router.push(`/binders/${encodeURIComponent(result.binder.id)}`);
         } catch (error: unknown) {
             const message =
                 (error as { message?: string })?.message || 'Could not fork binder.';
@@ -629,7 +629,7 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                     {
                         action: {
                             label: 'View Wishlist',
-                            onClick: () => router.push('/dashboard/wishlist')
+                            onClick: () => router.push('/wishlist')
                         }
                     }
                 );
@@ -825,7 +825,7 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                         href={
                             !data.isProfilePublic
                                 ? '/settings'
-                                : `/dashboard/binders/${encodeURIComponent(binder.id)}`
+                                : `/binders/${encodeURIComponent(binder.id)}`
                         }
                         className='font-semibold hover:underline'
                     >
@@ -976,7 +976,7 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
 
                         {data.isOwner && (
                             <Button asChild size='sm' className='h-8 gap-1.5 text-xs'>
-                                <Link href={`/dashboard/binders/${encodeURIComponent(binder.id)}`}>
+                                <Link href={`/binders/${encodeURIComponent(binder.id)}`}>
                                     <Pencil className='h-3.5 w-3.5' aria-hidden='true' />
                                     <span>Edit binder</span>
                                 </Link>
@@ -1493,7 +1493,7 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                 ownerAction={
                     data.isOwner ? (
                         <Button asChild variant='outline' size='sm'>
-                            <Link href={`/dashboard/binders/${encodeURIComponent(binder.id)}`}>
+                            <Link href={`/binders/${encodeURIComponent(binder.id)}`}>
                                 Edit in binder
                             </Link>
                         </Button>
