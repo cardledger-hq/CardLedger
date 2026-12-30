@@ -13,30 +13,103 @@ import { UserNav } from './UserNav';
 import { useAuthSession } from '@/src/providers/SessionProvider';
 import { useIsOffline } from '@/src/providers/OfflineProvider';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
+import { useBinderStore } from '@/src/lib/store/binderStore';
+import { resolveBindersNavState } from '@/src/shared-types/binderView';
 import { WifiOff } from 'lucide-react';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/src/components/ui/tooltip';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger
+} from '@/src/components/ui/tooltip';
 
-export const navItems = [
-    { href: '/', label: 'Home' },
-    { href: '/dashboard', label: 'Dashboard' },
+export interface HeaderNavItem {
+    href: string;
+    label: string;
+    /** Match pathname exactly (used for `/dashboard` so Portfolio/Binders don't highlight Collection). */
+    exact?: boolean;
+    /** Extra prefix used for active-state matching (e.g. `/dashboard/binders`). */
+    matchPrefix?: string;
+    /** Only render at `lg` and up (Portfolio lives in UserNav below that breakpoint). */
+    lgOnly?: boolean;
+}
+
+/** Catalog: public card database. */
+export const catalogNavItems: HeaderNavItem[] = [
     { href: '/cards', label: 'Cards' },
     { href: '/sets', label: 'Sets' }
 ];
 
-function ActiveNavLink({ href, label }: { href: string; label: string }) {
+/** Personal workspace: collection tools (also Guest Mode-ready for #146). */
+export const workspaceNavItems: HeaderNavItem[] = [
+    { href: '/dashboard', label: 'Collection', exact: true },
+    { href: '/dashboard/binders', label: 'Binders', matchPrefix: '/dashboard/binders' },
+    { href: '/dashboard/wishlist', label: 'Wishlist', matchPrefix: '/dashboard/wishlist' },
+    {
+        href: '/dashboard/portfolio',
+        label: 'Portfolio',
+        matchPrefix: '/dashboard/portfolio',
+        lgOnly: true
+    }
+];
+
+function ActiveNavLink({
+    href,
+    label,
+    exact,
+    matchPrefix,
+    className
+}: {
+    href: string;
+    label: string;
+    exact?: boolean;
+    matchPrefix?: string;
+    className?: string;
+}) {
     const pathname = usePathname();
-    const basePath = href.split('?')[0];
-    const isActive =
-        basePath === '/' ? pathname === '/' : pathname.startsWith(basePath);
+    const basePath = (matchPrefix ?? href).split('?')[0];
+    const isActive = exact
+        ? pathname === basePath
+        : pathname === basePath || pathname.startsWith(`${basePath}/`);
 
     return (
         <Link
             href={href}
-            className={`text-base font-medium transition-colors hover:text-primary ${
+            aria-current={isActive ? 'page' : undefined}
+            className={`whitespace-nowrap text-[13px] font-medium transition-colors hover:text-primary lg:text-sm ${
                 isActive ? 'text-foreground' : 'text-muted-foreground'
-            }`}
+            } ${className ?? ''}`}
         >
             {label}
+        </Link>
+    );
+}
+
+/** Binders link re-targets to the last opened binder when appropriate. */
+function BindersNavLink({ lgOnly }: { lgOnly?: boolean }) {
+    const pathname = usePathname();
+    const binders = useBinderStore((s) => s.binders);
+    const lastOpenedBinderId = useBinderStore((s) => s.lastOpenedBinderId);
+
+    const { href, isInsideSpecificBinder } = resolveBindersNavState(
+        pathname,
+        binders,
+        lastOpenedBinderId
+    );
+
+    return (
+        <Link
+            href={href}
+            aria-current={
+                isInsideSpecificBinder || pathname === '/dashboard/binders' ? 'page' : undefined
+            }
+            className={`whitespace-nowrap text-[13px] font-medium transition-colors hover:text-primary lg:text-sm ${
+                isInsideSpecificBinder || pathname === '/dashboard/binders'
+                    ? 'text-foreground'
+                    : 'text-muted-foreground'
+            } ${lgOnly ? 'hidden lg:inline' : ''}`}
+        >
+            Binders
         </Link>
     );
 }
@@ -65,6 +138,27 @@ function HeaderSignInLink() {
     );
 }
 
+function WorkspaceNavLinks() {
+    return (
+        <>
+            {workspaceNavItems.map((item) =>
+                item.href === '/dashboard/binders' ? (
+                    <BindersNavLink key={item.href} lgOnly={item.lgOnly} />
+                ) : (
+                    <ActiveNavLink
+                        key={item.href}
+                        href={item.href}
+                        label={item.label}
+                        exact={item.exact}
+                        matchPrefix={item.matchPrefix}
+                        className={item.lgOnly ? 'hidden lg:inline' : undefined}
+                    />
+                )
+            )}
+        </>
+    );
+}
+
 export function Header() {
     const { data: session } = useAuthSession();
     const user = session?.user;
@@ -73,25 +167,25 @@ export function Header() {
 
     return (
         <header className='sticky top-0 z-50 w-full border-b border-border bg-card'>
-            <div className='container flex h-14 max-w-screen-2xl items-center justify-between px-4 md:px-8'>
-                {/* Logo + Desktop nav grouped */}
-                <div className='flex items-center gap-8'>
-                    <Link
-                        href='/'
-                        className='mr-4 flex items-center gap-2 space-x-2 text-xl font-bold md:mr-2'
-                    >
+            <div className='container flex h-14 max-w-screen-2xl items-center justify-between gap-3 px-4 md:px-8'>
+                {/* Logo + hybrid nav (Catalog | Workspace) */}
+                <div className='flex min-w-0 items-center gap-4 md:gap-6'>
+                    <Link href='/' className='flex shrink-0 items-center gap-2 text-xl font-bold'>
                         CardLedger
                     </Link>
 
-                    {/* Desktop navigation */}
-                    <nav className='hidden items-center gap-6 text-sm font-medium md:flex'>
-                        {navItems.map((item) => (
+                    {/* Desktop navigation: Catalog + Personal Workspace on the main bar */}
+                    <nav
+                        aria-label='Primary'
+                        className='hidden items-center gap-3 text-sm font-medium md:flex lg:gap-5'
+                    >
+                        {catalogNavItems.map((item) => (
                             <Suspense
                                 key={item.href}
                                 fallback={
                                     <Link
                                         href={item.href}
-                                        className='text-base font-medium text-muted-foreground transition-colors hover:text-primary'
+                                        className='whitespace-nowrap text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary lg:text-sm'
                                     >
                                         {item.label}
                                     </Link>
@@ -100,12 +194,36 @@ export function Header() {
                                 <ActiveNavLink href={item.href} label={item.label} />
                             </Suspense>
                         ))}
+
+                        {/* Divider between Catalog and Personal Workspace */}
+                        <span aria-hidden='true' className='mx-0.5 h-4 w-px shrink-0 bg-border' />
+
+                        <Suspense
+                            fallback={
+                                <>
+                                    {workspaceNavItems.map((item) => (
+                                        <Link
+                                            key={item.href}
+                                            href={item.href}
+                                            className={`whitespace-nowrap text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary lg:text-sm ${
+                                                item.lgOnly ? 'hidden lg:inline' : ''
+                                            }`}
+                                        >
+                                            {item.label}
+                                        </Link>
+                                    ))}
+                                </>
+                            }
+                        >
+                            <WorkspaceNavLinks />
+                        </Suspense>
+
                         {isAdmin && (
                             <Suspense
                                 fallback={
                                     <Link
                                         href='/admin/analytics'
-                                        className='text-base font-medium text-muted-foreground transition-colors hover:text-primary'
+                                        className='whitespace-nowrap text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary lg:text-sm'
                                     >
                                         Analytics
                                     </Link>
@@ -118,8 +236,10 @@ export function Header() {
                 </div>
 
                 {/* Desktop actions group */}
-                <div className='flex items-center gap-4'>
-                    <div className='hidden w-full max-w-sm items-center space-x-2 md:flex'>
+                <div className='flex items-center gap-3 md:gap-4'>
+                    {/* Global search is xl+ so 768–1279 keeps the workspace links uncrowded;
+                        /cards still exposes in-page search at every breakpoint. */}
+                    <div className='hidden w-full max-w-xs items-center space-x-2 xl:flex 2xl:max-w-sm'>
                         <Suspense fallback={<HeaderSearchBar />}>
                             <HeaderSearchSlot />
                         </Suspense>
@@ -148,7 +268,9 @@ export function Header() {
                                         </span>
                                     </TooltipTrigger>
                                     <TooltipContent>
-                                        <p className='text-xs'>You&apos;re offline — browsing cached data</p>
+                                        <p className='text-xs'>
+                                            You&apos;re offline — browsing cached data
+                                        </p>
                                     </TooltipContent>
                                 </Tooltip>
                             </TooltipProvider>

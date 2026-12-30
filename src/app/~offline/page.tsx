@@ -5,7 +5,6 @@ import { OfflineCardView } from './OfflineCardView';
 import CardPageView from '../cards/CardPageView';
 import { OfflineSetDetailView } from './OfflineSetDetailView';
 import { OfflineSetsView } from './OfflineSetsView';
-import { DashboardSubNav } from '../dashboard/_components/DashboardSubNav';
 import { DashboardClient } from '../dashboard/_components/DashboardClient';
 import { PortfolioPageClient } from '../dashboard/portfolio/_components/PortfolioPageClient';
 import { BindersHubView } from '../dashboard/binders/_components/BindersHubView';
@@ -47,10 +46,10 @@ function getRouteInfo() {
 }
 
 function OfflineDashboardShell({ children }: { children: React.ReactNode }) {
+    // Matches flattened dashboard layout (issue #163) — no stacked sub-nav.
     return (
-        <div className='mx-auto mb-16 flex min-h-screen w-full flex-col p-4 text-foreground lg:p-8'>
-            <DashboardSubNav />
-            <div className='mt-6 flex-grow'>{children}</div>
+        <div className='mx-auto flex min-h-screen w-full flex-col px-4 pb-8 pt-4 text-foreground md:px-6 lg:px-8'>
+            <div className='flex-grow'>{children}</div>
         </div>
     );
 }

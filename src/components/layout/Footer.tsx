@@ -32,7 +32,7 @@ export function Footer() {
                             href='/dashboard'
                             className='text-sm hover:text-foreground hover:underline'
                         >
-                            Dashboard
+                            Collection
                         </Link>
                         <Link
                             href='/sets'

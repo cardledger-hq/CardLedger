@@ -56,7 +56,10 @@ function useCollectionFilters(initialCards: DashboardCard[]) {
             if (filters.setId && card.set.id !== filters.setId) {
                 return false;
             }
-            if (filters.condition && !matchesConditionFilter(card.collectionStats ?? {}, filters.condition)) {
+            if (
+                filters.condition &&
+                !matchesConditionFilter(card.collectionStats ?? {}, filters.condition)
+            ) {
                 return false;
             }
             if (
@@ -194,21 +197,23 @@ export function CollectionPageView({ cards }: CollectionPageViewProps) {
     ];
 
     return (
-        <div className='mb-12 flex flex-col gap-6'>
-            <div className='rounded-xl border border-border bg-background text-card-foreground shadow-sm'>
-                <div className='border-b border-border p-6'>
-                    <CardFilterControls filterOptions={filterOptions} sortOptions={sortOptions} />
-                </div>
+        // Full-bleed, low-chrome layout matching /cards (CardPageView) — no nested
+        // rounded-xl shell so owned cards sit above the fold (issue #163).
+        <div className='flex flex-col gap-2 pb-12'>
+            <CardFilterControls filterOptions={filterOptions} sortOptions={sortOptions} />
 
-                <div className='min-h-[500px] bg-muted/10 p-6'>
-                    <div className='mb-4 flex items-center justify-between'>
-                        <p className='text-sm font-medium text-muted-foreground'>
-                            Showing {filteredAndSortedCards.length} cards
-                        </p>
-                    </div>
+            <div className='flex min-h-[28px] items-center justify-between px-4'>
+                <p className='text-sm text-muted-foreground'>
+                    Showing{' '}
+                    <span className='font-medium text-foreground'>
+                        {filteredAndSortedCards.length.toLocaleString()}
+                    </span>{' '}
+                    cards
+                </p>
+            </div>
 
-                    <SimpleCardGrid cards={filteredAndSortedCards} />
-                </div>
+            <div className='flex-grow'>
+                <SimpleCardGrid cards={filteredAndSortedCards} />
             </div>
         </div>
     );
