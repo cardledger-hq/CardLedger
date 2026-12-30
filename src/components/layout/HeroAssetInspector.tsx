@@ -45,7 +45,7 @@ interface AssetCardProps {
 
 export function HeroAssetInspector() {
     return (
-        <div className='relative overflow-clip md:py-4'>
+        <div className='relative overflow-clip md:pb-12 md:pt-4'>
             {/* 3D BACKGROUND LAYER */}
             <div className='pointer-events-none absolute -top-[12%] left-0 -z-10 w-screen max-w-none select-none bg-zinc-900 opacity-100'>
                 {' '}
@@ -91,7 +91,7 @@ export function HeroAssetInspector() {
             </div>
 
             {/* THE CARDS */}
-            <div className='relative z-10 flex h-full w-full snap-x snap-mandatory items-start gap-4 overflow-x-auto px-8 pb-44 pt-6 [scrollbar-width:none] md:items-center md:justify-center md:gap-12 md:overflow-visible md:py-2'>
+            <div className='relative z-10 flex w-full snap-x snap-mandatory items-start gap-4 overflow-x-auto overflow-y-hidden px-8 pb-4 pt-6 [scrollbar-width:none] md:items-center md:justify-center md:gap-12 md:overflow-visible md:py-2'>
                 <SchematicCard
                     side='left'
                     priority={true}
@@ -304,7 +304,7 @@ function SchematicCard({
         >
             <Link
                 href={`/cards/${encodeURIComponent(id)}`}
-                className='group relative block h-[360px] w-full shrink-0 transition-transform duration-300'
+                className='group relative block w-full shrink-0 transition-transform duration-300 md:h-[360px]'
                 prefetch={true}
                 onClick={(e) => {
                     if (window.innerWidth < 768) {

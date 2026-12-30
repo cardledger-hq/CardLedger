@@ -1,122 +1,149 @@
-export type RoadmapStatus = 'shipped' | 'in_progress' | 'planned';
+export type KanbanColumn = 'in_review' | 'in_progress' | 'ready' | 'backlog';
 
-export interface LandingRoadmapItem {
+export const ROADMAP_COLUMN_ORDER: readonly KanbanColumn[] = [
+    'in_review',
+    'in_progress',
+    'ready',
+    'backlog'
+];
+
+export const KANBAN_COLUMN_LABELS: Record<KanbanColumn, string> = {
+    in_review: 'In review',
+    in_progress: 'In progress',
+    ready: 'Ready',
+    backlog: 'Backlog'
+};
+
+export interface LatestUpdateItem {
     id: string;
     title: string;
-    summary: string;
-    status: RoadmapStatus;
-    /** Primary GitHub issue number in cardledger-hq/CardLedger. */
+    /** Human-readable merge/release date shown in the Latest updates list. */
+    shippedAt: string;
     issueNumber: number;
-    relatedIssueNumbers?: readonly number[];
-    /** Landing page refresh wave tracking this item under parent issue #168. */
-    wave: 1 | 2 | 3 | 4;
-    /** Optional landing page section anchor for shipped items. */
+    /** Optional landing page section anchor. */
     href?: string;
 }
 
-export const GITHUB_REPO_ISSUES_URL = 'https://github.com/cardledger-hq/CardLedger/issues';
+export interface RoadmapBoardItem {
+    id: string;
+    title: string;
+    summary?: string;
+    column: KanbanColumn;
+    issueNumber: number;
+    url: string;
+}
+
+export const GITHUB_ORG = 'cardledger-hq';
+export const GITHUB_PROJECT_NUMBER = 2;
+export const GITHUB_PROJECT_URL = `https://github.com/orgs/${GITHUB_ORG}/projects/${GITHUB_PROJECT_NUMBER}`;
+export const GITHUB_REPO_ISSUES_URL = `https://github.com/${GITHUB_ORG}/CardLedger/issues`;
 
 export function getIssueUrl(issueNumber: number): string {
     return `${GITHUB_REPO_ISSUES_URL}/${issueNumber}`;
 }
 
 /**
- * Single source of truth for what is marked Shipped vs. Upcoming on the landing page.
- * When a milestone ships (see parent issue #168 and wave sub-issues),
- * flip its status here so the landing page stays aligned with production.
+ * Curated collector-facing releases shown under "Latest updates" with dates.
+ * Kept separate from raw closed GitHub issues so internal chores/bugfixes do
+ * not clutter the changelog, while still linking directly to each feature issue.
  */
-export const LANDING_ROADMAP_ITEMS: readonly LandingRoadmapItem[] = [
-    // Wave 1 — Shipped & live today (#183)
+export const LATEST_UPDATES: readonly LatestUpdateItem[] = [
     {
-        id: 'unlimited-binders',
-        title: 'Unlimited free binders',
-        summary: 'Fixed-pocket 2×2, 3×3, and 4×3 pages with faded chase slots and zero folder caps.',
-        status: 'shipped',
-        issueNumber: 150,
-        relatedIssueNumbers: [148],
-        wave: 1,
+        id: 'public-binder-sharing',
+        title: 'Shareable binder links & social previews',
+        shippedAt: 'Dec 29, 2026',
+        issueNumber: 152,
         href: '#binders-sharing'
     },
     {
-        id: 'public-profiles-sharing',
-        title: 'Shareable binder links & profiles',
-        summary: 'Personal /u/username links with automatic social previews for Discord, Reddit, and group chats.',
-        status: 'shipped',
-        issueNumber: 152,
-        relatedIssueNumbers: [151],
-        wave: 1,
+        id: 'unlimited-binders',
+        title: 'Unlimited custom 2×2, 3×3 & 4×3 binders',
+        shippedAt: 'Dec 28, 2026',
+        issueNumber: 150,
+        href: '#binders-sharing'
+    },
+    {
+        id: 'public-profiles',
+        title: 'Collector profiles & @username handles',
+        shippedAt: 'Dec 28, 2026',
+        issueNumber: 151,
         href: '#binders-sharing'
     },
     {
         id: 'wishlists-trade-status',
-        title: 'Wishlists & FT/FS availability',
-        summary: 'Separate WTB/WTT wishlists with one-tap "Got it!" conversion and asking prices on duplicates.',
-        status: 'shipped',
+        title: 'Wishlists & FT/FS availability tags',
+        shippedAt: 'Dec 27, 2026',
         issueNumber: 149,
-        wave: 1,
         href: '#wishlist-trade'
-    },
-
-    // Wave 2 — Upcoming social, alert & migration milestones (#184)
-    {
-        id: 'follows-privacy',
-        title: 'Follows & Followers-Only privacy',
-        summary: 'Public or approval-gated private accounts, plus Followers Only binder and wishlist visibility.',
-        status: 'planned',
-        issueNumber: 153,
-        wave: 2
-    },
-    {
-        id: 'watchlist-alerts',
-        title: 'Watchlist price-target email alerts',
-        summary: 'Daily email digests whenever a wishlisted card drops to or below your target price.',
-        status: 'planned',
-        issueNumber: 154,
-        wave: 2
-    },
-    {
-        id: 'csv-import-export',
-        title: 'CSV import & collection export',
-        summary: 'Migrate collections from Collectr, TCGplayer, or PriceCharting and export your full ledger anytime.',
-        status: 'planned',
-        issueNumber: 130,
-        wave: 2
-    },
-    {
-        id: 'guest-mode',
-        title: 'Guest Mode local onboarding',
-        summary: 'Start building binders and tracking cards locally in your browser before creating an account.',
-        status: 'planned',
-        issueNumber: 146,
-        wave: 2
-    },
-
-    // Wave 3 — Mobile & power collector wave (#185)
-    {
-        id: 'ios-camera-scanner',
-        title: 'iOS app with on-device card scanner',
-        summary: 'Free local camera scanning synced straight into your CardLedger binders and portfolio.',
-        status: 'planned',
-        issueNumber: 132,
-        wave: 3
-    },
-
-    // Wave 4 — Automated graded slab pricing showcase (blocked on #140)
-    {
-        id: 'graded-slab-pricing',
-        title: 'Automated graded slab pricing & pop data',
-        summary: 'Live PSA, BGS, and CGC market pricing and population tracking alongside raw near-mint comps.',
-        status: 'planned',
-        issueNumber: 140,
-        relatedIssueNumbers: [131],
-        wave: 4
     }
 ];
 
-export function getShippedLandingItems(): readonly LandingRoadmapItem[] {
-    return LANDING_ROADMAP_ITEMS.filter((item) => item.status === 'shipped');
-}
+/**
+ * Optional concise collector-friendly summaries keyed by GitHub issue number.
+ * Any new issue pulled live from Project #2 renders cleanly even without an entry here.
+ */
+export const ROADMAP_ISSUE_SUMMARIES: Readonly<Record<number, string>> = {
+    153: 'Public or approval-gated private accounts, plus Followers Only binder and wishlist visibility.',
+    154: 'Daily email digests whenever a wishlisted card drops to or below your target price.',
+    155: 'Export For Trade and For Sale binder pages as formatted r/pkmntcgtrades Reddit tables.',
+    163: 'Streamlined top navigation, flattened collection gallery, and cleaner public profile layout.',
+    164: 'Instant client-side portfolio history charting with background caching and server fallback.',
+    172: 'Richer public card detail modals with owner quick actions and FT/FS sorting.',
+    173: 'Instant offline-first navigation for your own public /u/username profile from IndexedDB.'
+};
 
-export function getUpcomingRoadmapItems(): readonly LandingRoadmapItem[] {
-    return LANDING_ROADMAP_ITEMS.filter((item) => item.status !== 'shipped');
-}
+/**
+ * Static fallback list used whenever GITHUB_ROADMAP_TOKEN is unset (local dev,
+ * CI, offline builds) or the GitHub GraphQL API is unreachable.
+ * Mirrors the active collector-facing open issues in Project #2 Backlog.
+ */
+export const FALLBACK_UPCOMING_ROADMAP: readonly RoadmapBoardItem[] = [
+    {
+        id: 'gh-153',
+        title: 'Follows & Followers-Only privacy',
+        summary: ROADMAP_ISSUE_SUMMARIES[153],
+        column: 'backlog',
+        issueNumber: 153,
+        url: getIssueUrl(153)
+    },
+    {
+        id: 'gh-154',
+        title: 'Watchlist price-target email digest alerts',
+        summary: ROADMAP_ISSUE_SUMMARIES[154],
+        column: 'backlog',
+        issueNumber: 154,
+        url: getIssueUrl(154)
+    },
+    {
+        id: 'gh-172',
+        title: 'Public card detail modal & FT/FS prioritization',
+        summary: ROADMAP_ISSUE_SUMMARIES[172],
+        column: 'backlog',
+        issueNumber: 172,
+        url: getIssueUrl(172)
+    },
+    {
+        id: 'gh-173',
+        title: 'Offline-first own profile (/u/username) & PWA nav',
+        summary: ROADMAP_ISSUE_SUMMARIES[173],
+        column: 'backlog',
+        issueNumber: 173,
+        url: getIssueUrl(173)
+    },
+    {
+        id: 'gh-163',
+        title: 'Streamlined navigation & flattened collection gallery',
+        summary: ROADMAP_ISSUE_SUMMARIES[163],
+        column: 'backlog',
+        issueNumber: 163,
+        url: getIssueUrl(163)
+    },
+    {
+        id: 'gh-155',
+        title: 'Trade binder Reddit (r/pkmntcgtrades) Markdown exporter',
+        summary: ROADMAP_ISSUE_SUMMARIES[155],
+        column: 'backlog',
+        issueNumber: 155,
+        url: getIssueUrl(155)
+    }
+];

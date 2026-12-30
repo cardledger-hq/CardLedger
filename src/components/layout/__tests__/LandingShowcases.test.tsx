@@ -10,10 +10,10 @@ vi.mock('next/image', () => ({
 }));
 
 import {
-    getIssueUrl,
-    getShippedLandingItems,
-    getUpcomingRoadmapItems,
-    LANDING_ROADMAP_ITEMS
+    FALLBACK_UPCOMING_ROADMAP,
+    GITHUB_PROJECT_URL,
+    LATEST_UPDATES,
+    getIssueUrl
 } from '@/src/lib/landingRoadmap';
 import {
     BinderSharingShowcase,
@@ -21,67 +21,74 @@ import {
     LIVE_DEMO_BINDER_URL
 } from '../BinderSharingShowcase';
 import { WishlistTradeShowcase } from '../WishlistTradeShowcase';
-import { RoadmapSection } from '../RoadmapSection';
+import { RoadmapSectionView } from '../RoadmapSectionView';
 
 afterEach(() => {
     cleanup();
 });
 
 describe('landingRoadmap config', () => {
-    it('keeps shipped and upcoming items cleanly partitioned with unique IDs and issue links', () => {
-        const shipped = getShippedLandingItems();
-        const upcoming = getUpcomingRoadmapItems();
+    it('maintains unique dated Latest updates and valid GitHub Project #2 URLs', () => {
+        expect(new Set(LATEST_UPDATES.map((i) => i.id)).size).toBe(LATEST_UPDATES.length);
+        for (const item of LATEST_UPDATES) {
+            expect(item.shippedAt.length).toBeGreaterThan(0);
+        }
 
-        expect(shipped.length + upcoming.length).toBe(LANDING_ROADMAP_ITEMS.length);
-        expect(new Set(LANDING_ROADMAP_ITEMS.map((i) => i.id)).size).toBe(
-            LANDING_ROADMAP_ITEMS.length
+        expect(new Set(FALLBACK_UPCOMING_ROADMAP.map((i) => i.id)).size).toBe(
+            FALLBACK_UPCOMING_ROADMAP.length
         );
-
-        // Wave 1 shipped highlights (#149, #150, #152)
-        expect(shipped.map((i) => i.issueNumber).sort((a, b) => a - b)).toEqual([149, 150, 152]);
-
-        // Upcoming roadmap highlights including Wave 4 graded pricing (#140)
-        expect(upcoming.map((i) => i.issueNumber).sort((a, b) => a - b)).toEqual([
-            130, 132, 140, 146, 153, 154
-        ]);
-
-        expect(getIssueUrl(168)).toBe('https://github.com/cardledger-hq/CardLedger/issues/168');
+        expect(GITHUB_PROJECT_URL).toBe('https://github.com/orgs/cardledger-hq/projects/2');
+        expect(getIssueUrl(153)).toBe('https://github.com/cardledger-hq/CardLedger/issues/153');
     });
 });
 
 describe('BinderSharingShowcase', () => {
-    it('mirrors live /u/misty/grail-master-set (4x3, 3x3, 2x2), fulfills chase slots, switches to List & Share, and links to the live binder', () => {
+    it('renders open 2-page binder shell with Water default, empty Page 2 pockets, chase fulfillment, List & Share tabs, and no dead Spread tab', () => {
         render(<BinderSharingShowcase />);
 
-        // Default 4x3 matches live Misty binder: 12 slots -> 3 owned, 9 chase (25%)
-        expect(screen.getByTestId('demo-binder-grid-4x3').children).toHaveLength(12);
-        expect(screen.getByText(/chase \(25%\)/)).toBeTruthy();
+        // No dead Spread link/tab — strictly 3 clean tabs: Binder, List, Share
+        expect(screen.queryByRole('link', { name: /Open full binder to view 2-page spread/i })).toBeNull();
+        expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+            'Binder',
+            'List',
+            'Share'
+        ]);
 
-        // Clicking Rayquaza VMAX chase slot fulfills it -> 4 owned, 8 chase (33%)
+        // Default cover color is Water (not Slate gray)
+        const waterBtn = screen.getByRole('button', { name: /Water binder cover/i });
+        expect(waterBtn.getAttribute('aria-pressed')).toBe('true');
+
+        // Default 4x3 renders Page 1 (12 cards) + Page 2 (5 cards + 7 empty dashed pockets) = 17 cards (5 owned, 12 chase -> 29%)
+        expect(screen.getByTestId('demo-binder-grid-4x3-p1').children).toHaveLength(12);
+        expect(screen.getByTestId('demo-binder-grid-4x3-p2').children).toHaveLength(12);
+        expect(screen.getAllByTestId('demo-binder-empty-pocket')).toHaveLength(7);
+        expect(screen.getByText(/chase \(29%\)/)).toBeTruthy();
+
+        // Clicking Rayquaza VMAX chase slot fulfills it -> 6 owned, 11 chase (35%)
         fireEvent.click(screen.getByRole('button', { name: /Fulfill Rayquaza VMAX chase slot/i }));
-        expect(screen.getByText(/chase \(33%\)/)).toBeTruthy();
+        expect(screen.getByText(/chase \(35%\)/)).toBeTruthy();
 
-        // Toggle to 3x3 (9 pockets) and 2x2 (4 pockets)
+        // Toggle to 3x3 (9 pockets/page) and 2x2 (4 pockets/page)
         fireEvent.click(screen.getByRole('button', { name: '3×3' }));
-        expect(screen.getByTestId('demo-binder-grid-3x3').children).toHaveLength(9);
+        expect(screen.getByTestId('demo-binder-grid-3x3-p1').children).toHaveLength(9);
+        expect(screen.getByTestId('demo-binder-grid-3x3-p2').children).toHaveLength(9);
 
         fireEvent.click(screen.getByRole('button', { name: '2×2' }));
-        expect(screen.getByTestId('demo-binder-grid-2x2').children).toHaveLength(4);
-        expect(screen.getByText(/chase \(100%\)/)).toBeTruthy();
+        expect(screen.getByTestId('demo-binder-grid-2x2-p1').children).toHaveLength(4);
+        expect(screen.getByTestId('demo-binder-grid-2x2-p2').children).toHaveLength(4);
 
-        // Muted Spread control links directly to the live full binder
-        const spreadLink = screen.getByRole('link', {
-            name: /Open full binder to view 2-page spread/i
-        });
-        expect(spreadLink.getAttribute('href')).toBe(LIVE_DEMO_BINDER_HREF);
+        // Mobile page flipper toggles between 1/2 and 2/2
+        const nextPageBtns = screen.getAllByRole('button', { name: /Next binder page/i });
+        fireEvent.click(nextPageBtns[0]);
+        expect(screen.getAllByText('2/2').length).toBeGreaterThan(0);
 
-        // List view shows all 12 cards with interactive Fulfill button
+        // List view shows all 17 cards with interactive Fulfill button
         fireEvent.click(screen.getByRole('tab', { name: /List/i }));
         expect(screen.getByText('Darkrai-EX')).toBeTruthy();
         const fulfillButtons = screen.getAllByRole('button', { name: 'Fulfill' });
-        expect(fulfillButtons.length).toBe(8);
+        expect(fulfillButtons.length).toBe(11);
         fireEvent.click(fulfillButtons[0]);
-        expect(screen.getAllByRole('button', { name: 'Fulfill' }).length).toBe(7);
+        expect(screen.getAllByRole('button', { name: 'Fulfill' }).length).toBe(10);
 
         // Share tab displays clickable URL and clickable OG preview linking to /u/misty/grail-master-set
         fireEvent.click(screen.getByRole('tab', { name: /Share/i }));
@@ -121,20 +128,33 @@ describe('WishlistTradeShowcase', () => {
     });
 });
 
-describe('RoadmapSection', () => {
-    it('renders live shipped highlights alongside planned roadmap milestones including #140 graded pricing', () => {
-        render(<RoadmapSection />);
+describe('RoadmapSectionView', () => {
+    it('renders dated Latest updates, links Track on GitHub to Project #2, and displays Kanban stage pills', () => {
+        render(
+            <RoadmapSectionView
+                latestUpdates={LATEST_UPDATES}
+                upcomingItems={[
+                    {
+                        id: 'gh-172',
+                        title: 'Public card detail modal',
+                        column: 'in_review',
+                        issueNumber: 172,
+                        url: getIssueUrl(172)
+                    },
+                    ...FALLBACK_UPCOMING_ROADMAP.slice(0, 2)
+                ]}
+                totalUpcomingCount={8}
+            />
+        );
 
         expect(screen.getByRole('heading', { name: 'Built in the open.' })).toBeTruthy();
-        expect(screen.getByText('Unlimited free binders')).toBeTruthy();
-        expect(screen.getByText('Follows & Followers-Only privacy')).toBeTruthy();
-        expect(screen.getByText('Automated graded slab pricing & pop data')).toBeTruthy();
+        expect(screen.getByText('Latest updates')).toBeTruthy();
+        expect(screen.getByText('Dec 29, 2026')).toBeTruthy();
+        expect(screen.getByText('In review')).toBeTruthy();
 
-        const gradedLink = screen.getByRole('link', {
-            name: /View GitHub issue #140/i
-        });
-        expect(gradedLink.getAttribute('href')).toBe(
-            'https://github.com/cardledger-hq/CardLedger/issues/140'
-        );
+        const trackLink = screen.getByRole('link', { name: /Track on GitHub/i });
+        expect(trackLink.getAttribute('href')).toBe(GITHUB_PROJECT_URL);
+
+        expect(screen.getByText(/Showing 3 of 8 open board items/i)).toBeTruthy();
     });
 });

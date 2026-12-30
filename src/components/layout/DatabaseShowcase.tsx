@@ -78,7 +78,7 @@ const DATA_POINTS = [
     },
     {
         label: 'Complete pricing history',
-        items: ['Daily market snapshots', 'Raw NM & graded slabs', 'Historical trends']
+        items: ['Daily market snapshots', 'Variant-level market prices', 'Historical price curves']
     },
     {
         label: 'Instant search & filter',

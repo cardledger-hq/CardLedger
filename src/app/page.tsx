@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { Metadata } from 'next';
 import { HomeAuthButtons } from '../components/layout/HomeAuthButtons';
 import { FadeInView } from '../components/layout/FadeInView';
-import { CheckCircle2, Search, ArrowRight } from 'lucide-react';
+import { Search, ArrowRight } from 'lucide-react';
 import { HeroAssetInspector } from '../components/layout/HeroAssetInspector';
 import { BinderSharingShowcase } from '../components/layout/BinderSharingShowcase';
 import { WishlistTradeShowcase } from '../components/layout/WishlistTradeShowcase';
@@ -47,7 +47,7 @@ export default function Home() {
                         </span>
                     </h1>
 
-                    <p className='max-w-[520px] text-[15px] leading-relaxed text-muted-foreground md:text-base'>
+                    <p className='max-w-[540px] text-base leading-relaxed text-muted-foreground md:text-[17px]'>
                         Build unlimited free binders, track daily pricing across 22,000+ cards, and
                         keep your trade list ready—even offline on the convention floor.
                     </p>
@@ -76,38 +76,22 @@ export default function Home() {
                 <HeroAssetInspector />
             </section>
 
-            {/* Section 1: Unlimited Custom Binders & Sharing */}
+            {/* Section 1: Unlimited Custom Binders & Sharing (Signature Full-Width Spread) */}
             <section id='binders-sharing' className='border-y border-border bg-muted/25'>
-                <div className='mx-auto grid max-w-6xl gap-8 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-12 lg:items-center lg:gap-12'>
-                    <div className='flex flex-col gap-4 lg:col-span-5'>
-                        <h2 className='text-2xl font-semibold tracking-tight md:text-[28px] md:leading-snug'>
+                <div className='mx-auto flex max-w-6xl flex-col gap-8 px-4 py-14 sm:px-6 md:gap-10 md:py-20'>
+                    <div className='flex max-w-2xl flex-col gap-3.5'>
+                        <h2 className='text-3xl font-semibold tracking-tight md:text-[34px] md:leading-[1.15]'>
                             Binders that work like the real thing.
                         </h2>
-                        <p className='max-w-[44ch] text-[15px] leading-relaxed text-muted-foreground'>
-                            Whether you&apos;re chasing a master set, building a page of every
-                            Pikachu or favorite artist, or packing a trade binder for a show—create
-                            as many binders as you want with zero folder limits.
+                        <p className='text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
+                            Build master sets, artist pages, or show-ready trade binders in 2×2,
+                            3×3, and 4×3 spreads with zero folder caps. Faded chase slots track
+                            missing cards and fulfill in one tap, and every binder publishes to a
+                            clean link instead of photos of physical pages.
                         </p>
-                        <ul className='grid list-none gap-2.5 pl-0 pt-1'>
-                            {[
-                                'Unlimited 2×2, 3×3, and 4×3 binders—no paywalled folder caps',
-                                'Faded chase slots show missing cards at a glance and fulfill in one tap',
-                                'Share a clean binder link instead of snapping photos of physical pages'
-                            ].map((item) => (
-                                <li
-                                    key={item}
-                                    className='my-0 flex items-start gap-2.5 text-sm text-foreground/90'
-                                >
-                                    <CheckCircle2 className='mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400' />
-                                    <span>{item}</span>
-                                </li>
-                            ))}
-                        </ul>
                     </div>
 
-                    <div className='lg:col-span-7'>
-                        <BinderSharingShowcase />
-                    </div>
+                    <BinderSharingShowcase />
                 </div>
             </section>
 
@@ -115,29 +99,15 @@ export default function Home() {
             <section id='wishlist-trade' className='bg-background'>
                 <div className='mx-auto grid max-w-6xl gap-8 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-12 lg:items-center lg:gap-12'>
                     <div className='flex flex-col gap-4 lg:col-span-5'>
-                        <h2 className='text-2xl font-semibold tracking-tight md:text-[28px] md:leading-snug'>
+                        <h2 className='text-3xl font-semibold tracking-tight md:text-[34px] md:leading-[1.15]'>
                             Keep your hunt list separate from your portfolio.
                         </h2>
-                        <p className='max-w-[44ch] text-[15px] leading-relaxed text-muted-foreground'>
-                            Track cards you want to buy or trade for without distorting your
-                            collection total—and flag duplicates you&apos;re ready to move with
-                            asking prices attached.
+                        <p className='max-w-[46ch] text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
+                            Track cards you want to buy or trade for with zero impact on your
+                            collection total—then convert them straight into your portfolio in one
+                            tap once you pick them up. Flag owned duplicates For Trade or For Sale
+                            with asking prices attached.
                         </p>
-                        <ul className='grid list-none gap-2.5 pl-0 pt-1'>
-                            {[
-                                'Dedicated WTB / WTT wishlist with $0 impact on portfolio value',
-                                'One-tap "Got it!" moves a hunted card straight into your collection',
-                                'Tag owned duplicates For Trade or For Sale for shows and trade threads'
-                            ].map((item) => (
-                                <li
-                                    key={item}
-                                    className='my-0 flex items-start gap-2.5 text-sm text-foreground/90'
-                                >
-                                    <CheckCircle2 className='mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400' />
-                                    <span>{item}</span>
-                                </li>
-                            ))}
-                        </ul>
                     </div>
 
                     <div className='lg:order-first lg:col-span-7'>
@@ -151,29 +121,15 @@ export default function Home() {
                 <section className='border-y border-border bg-muted/25'>
                     <div className='mx-auto grid max-w-6xl gap-8 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-12 lg:items-center lg:gap-12'>
                         <div className='flex flex-col gap-4 lg:col-span-5'>
-                            <h2 className='text-2xl font-semibold tracking-tight md:text-[28px] md:leading-snug'>
+                            <h2 className='text-3xl font-semibold tracking-tight md:text-[34px] md:leading-[1.15]'>
                                 Every card indexed. One click to track.
                             </h2>
-                            <p className='max-w-[44ch] text-[15px] leading-relaxed text-muted-foreground'>
-                                Search 22,000+ cards with daily market pricing. Filter instantly by
-                                set, artist, rarity, or type and add to your collection or wishlist
+                            <p className='max-w-[46ch] text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
+                                Search 22,000+ cards with daily variant-level pricing across every
+                                English expansion. Filter instantly on-device by set, artist,
+                                rarity, or type and log cards to your collection or wishlist
                                 without touching a spreadsheet.
                             </p>
-                            <ul className='grid list-none gap-2.5 pl-0 pt-1'>
-                                {[
-                                    '22,000+ cards with daily variant-level pricing',
-                                    'One-tap add to collection or wishlist from any card',
-                                    'Instant client-side filtering across every expansion'
-                                ].map((item) => (
-                                    <li
-                                        key={item}
-                                        className='my-0 flex items-start gap-2.5 text-sm text-foreground/90'
-                                    >
-                                        <CheckCircle2 className='mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400' />
-                                        <span>{item}</span>
-                                    </li>
-                                ))}
-                            </ul>
                         </div>
                         <div className='overflow-hidden rounded-xl border border-border bg-card shadow-sm lg:col-span-7'>
                             <DatabaseShowcase />
@@ -187,29 +143,15 @@ export default function Home() {
                 <section className='bg-background'>
                     <div className='mx-auto grid max-w-6xl gap-8 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-12 lg:items-center lg:gap-12'>
                         <div className='flex flex-col gap-4 lg:col-span-5'>
-                            <h2 className='text-2xl font-semibold tracking-tight md:text-[28px] md:leading-snug'>
+                            <h2 className='text-3xl font-semibold tracking-tight md:text-[34px] md:leading-[1.15]'>
                                 Watch your collection against cost basis.
                             </h2>
-                            <p className='max-w-[44ch] text-[15px] leading-relaxed text-muted-foreground'>
-                                Daily market snapshots track what your owned cards are worth over
-                                time—while wishlists and unowned chase slots stay strictly out of
-                                the curve.
+                            <p className='max-w-[46ch] text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
+                                Daily market snapshots plot what your owned cards are worth over
+                                time directly against what you paid. Multi-currency display keeps
+                                your private cost basis to yourself while wishlists and unowned
+                                chase slots stay strictly out of the curve.
                             </p>
-                            <ul className='grid list-none gap-2.5 pl-0 pt-1'>
-                                {[
-                                    'Variant-level market prices updated every 24 hours',
-                                    'Historical value plotted directly against what you paid',
-                                    'Multi-currency display with private cost basis'
-                                ].map((item) => (
-                                    <li
-                                        key={item}
-                                        className='my-0 flex items-start gap-2.5 text-sm text-foreground/90'
-                                    >
-                                        <CheckCircle2 className='mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400' />
-                                        <span>{item}</span>
-                                    </li>
-                                ))}
-                            </ul>
                         </div>
 
                         <div className='overflow-hidden rounded-xl border border-border bg-card shadow-sm lg:order-first lg:col-span-7'>
@@ -224,29 +166,15 @@ export default function Home() {
                 <section className='border-y border-border bg-muted/25'>
                     <div className='mx-auto grid max-w-6xl gap-8 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-12 lg:items-center lg:gap-12'>
                         <div className='flex flex-col gap-4 lg:col-span-5'>
-                            <h2 className='text-2xl font-semibold tracking-tight md:text-[28px] md:leading-snug'>
+                            <h2 className='text-3xl font-semibold tracking-tight md:text-[34px] md:leading-[1.15]'>
                                 Local-first offline mode for card shows.
                             </h2>
-                            <p className='max-w-[44ch] text-[15px] leading-relaxed text-muted-foreground'>
+                            <p className='max-w-[46ch] text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
                                 No cell service on the convention floor? Browse the full 22,000+
-                                card catalog, rearrange binders, and log pickups offline—everything
-                                syncs automatically once you reconnect.
+                                card catalog, rearrange binders, and log pickups instantly in
+                                airplane mode—every optimistic edit queues locally and syncs across
+                                your devices the moment you reconnect.
                             </p>
-                            <ul className='grid list-none gap-2.5 pl-0 pt-1'>
-                                {[
-                                    'Zero-latency local search and filtering in airplane mode',
-                                    'Edits queue locally and flush automatically on reconnect',
-                                    'Real-time cross-device sync across phone and desktop'
-                                ].map((item) => (
-                                    <li
-                                        key={item}
-                                        className='my-0 flex items-start gap-2.5 text-sm text-foreground/90'
-                                    >
-                                        <CheckCircle2 className='mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400' />
-                                        <span>{item}</span>
-                                    </li>
-                                ))}
-                            </ul>
                         </div>
                         <div className='overflow-hidden rounded-xl border border-border bg-card shadow-sm lg:col-span-7'>
                             <SyncShowcase />
@@ -255,16 +183,16 @@ export default function Home() {
                 </section>
             </FadeInView>
 
-            {/* Section 6: Honest Open Roadmap (#168 typed config) */}
+            {/* Section 6: Live Kanban-Driven Open Roadmap */}
             <RoadmapSection />
 
             {/* Bottom CTA */}
             <section className='border-t border-border bg-muted/25'>
                 <div className='mx-auto flex max-w-3xl flex-col items-center gap-5 px-4 py-14 text-center sm:px-6 md:py-20'>
-                    <h2 className='text-2xl font-semibold tracking-tight md:text-3xl'>
+                    <h2 className='text-3xl font-semibold tracking-tight md:text-[34px]'>
                         Ready to organize your collection?
                     </h2>
-                    <p className='max-w-[44ch] text-[15px] leading-relaxed text-muted-foreground'>
+                    <p className='max-w-[46ch] text-base leading-relaxed text-muted-foreground md:text-[17px]'>
                         Build unlimited free binders, keep your hunt list straight, and share clean
                         links in minutes.
                     </p>

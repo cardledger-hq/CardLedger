@@ -53,7 +53,7 @@ export default function PortfolioShowcase() {
     const gainPercent = ((totalGain / currentCost) * 100).toFixed(1);
 
     return (
-        <div className='flex h-[380px] w-full flex-col overflow-hidden bg-card'>
+        <div className='flex w-full flex-col bg-card'>
             {/* Header Stats */}
             <div className='grid grid-cols-3 divide-x divide-border border-b border-border bg-muted/20'>
                 <div className='px-3.5 py-2.5'>
@@ -88,7 +88,7 @@ export default function PortfolioShowcase() {
             </div>
 
             {/* Chart Container */}
-            <div className='flex min-h-0 flex-1 flex-col p-4'>
+            <div className='flex flex-col p-4 pb-5'>
                 <PortfolioChart initialData={MOCK_PORTFOLIO_DATA} />
             </div>
         </div>
