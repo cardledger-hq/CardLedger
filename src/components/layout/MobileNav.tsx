@@ -225,7 +225,7 @@ export function MobileNav() {
                         </div>
 
                         {/* Personal Workspace — same for signed-in & Guest Mode (#146) */}
-                        <div className='flex flex-col gap-3'>
+                        <div className='mt-3 flex flex-col gap-3'>
                             <p className='text-xs font-semibold uppercase tracking-wide text-muted-foreground/70'>
                                 Workspace
                             </p>

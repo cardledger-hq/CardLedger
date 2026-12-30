@@ -201,8 +201,12 @@ export function Header() {
                             </Suspense>
                         ))}
 
-                        {/* Divider between Catalog and Personal Workspace */}
-                        <span aria-hidden='true' className='mx-1 h-4 w-px shrink-0 bg-border' />
+                        {/* Divider between Catalog and Personal Workspace.
+                            dark:bg-muted-foreground/40 — dark --border (zinc-800) is too dim here. */}
+                        <span
+                            aria-hidden='true'
+                            className='mx-1 h-4 w-px shrink-0 bg-border dark:bg-muted-foreground/40'
+                        />
 
                         <Suspense
                             fallback={
