@@ -1,20 +1,19 @@
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import {
-    GITHUB_PROJECT_URL,
-    KANBAN_COLUMN_LABELS,
-    getIssueUrl,
-    type KanbanColumn,
+    PUBLIC_ROADMAP_URL,
+    ROADMAP_STAGE_LABELS,
     type LatestUpdateItem,
-    type RoadmapBoardItem
+    type RoadmapBoardItem,
+    type RoadmapStage
 } from '@/src/lib/landingRoadmap';
 
-const COLUMN_PILL_CLASSES: Record<KanbanColumn, string> = {
+const STAGE_PILL_CLASSES: Record<RoadmapStage, string> = {
     in_review:
         'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
     in_progress: 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-400',
     ready: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400',
-    backlog: 'border-border bg-muted/50 text-muted-foreground'
+    up_next: 'border-border bg-muted/50 text-muted-foreground'
 };
 
 export interface RoadmapSectionViewProps {
@@ -45,8 +44,8 @@ export function RoadmapSectionView({
                             Built in the open.
                         </h2>
                         <p className='max-w-[44ch] text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
-                            We ship iteratively and track every milestone on a public board. See
-                            what landed recently or follow what is queued next on GitHub.
+                            We ship iteratively and keep our roadmap public on GitHub. See what
+                            landed recently or upvote what you want built next.
                         </p>
                     </div>
 
@@ -56,7 +55,7 @@ export function RoadmapSectionView({
                             {latestUpdates.map((item) => (
                                 <li
                                     key={item.id}
-                                    className='my-0 flex items-baseline justify-between gap-3 py-2.5 first:pt-0 last:pb-0 text-sm'
+                                    className='my-0 flex items-baseline justify-between gap-3 py-2.5 text-sm first:pt-0 last:pb-0'
                                 >
                                     <div className='min-w-0'>
                                         {item.href ? (
@@ -67,31 +66,40 @@ export function RoadmapSectionView({
                                                 {item.title}
                                             </Link>
                                         ) : (
-                                            <span className='font-medium text-foreground'>
-                                                {item.title}
-                                            </span>
-                                        )}
-                                        <span className='ml-2 font-mono text-xs text-muted-foreground'>
                                             <a
-                                                href={getIssueUrl(item.issueNumber)}
+                                                href={item.url}
                                                 target='_blank'
                                                 rel='noopener noreferrer'
-                                                className='hover:text-foreground'
+                                                className='font-medium text-foreground hover:underline underline-offset-4'
                                             >
-                                                #{item.issueNumber}
+                                                {item.title}
                                             </a>
-                                        </span>
+                                        )}
+                                        {item.issueNumber !== null && (
+                                            <span className='ml-2 font-mono text-xs text-muted-foreground'>
+                                                <a
+                                                    href={item.url}
+                                                    target='_blank'
+                                                    rel='noopener noreferrer'
+                                                    className='hover:text-foreground'
+                                                >
+                                                    #{item.issueNumber}
+                                                </a>
+                                            </span>
+                                        )}
                                     </div>
-                                    <time className='shrink-0 text-xs tabular-nums text-muted-foreground'>
-                                        {item.shippedAt}
-                                    </time>
+                                    {item.shippedAt && (
+                                        <time className='shrink-0 text-xs tabular-nums text-muted-foreground'>
+                                            {item.shippedAt}
+                                        </time>
+                                    )}
                                 </li>
                             ))}
                         </ul>
                     </div>
                 </div>
 
-                {/* Right column: Kanban-ordered roadmap (In review → In progress → Ready → Backlog) */}
+                {/* Right column: Public Master Roadmap (#188) in right-to-left stage order */}
                 <div className='lg:col-span-7'>
                     <div className='overflow-hidden rounded-xl border border-border bg-card'>
                         <div className='flex items-center justify-between border-b border-border px-4 py-3 sm:px-5'>
@@ -99,7 +107,7 @@ export function RoadmapSectionView({
                                 Up next on the roadmap
                             </h3>
                             <a
-                                href={GITHUB_PROJECT_URL}
+                                href={PUBLIC_ROADMAP_URL}
                                 target='_blank'
                                 rel='noopener noreferrer'
                                 className='inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground'
@@ -133,20 +141,25 @@ export function RoadmapSectionView({
 
                                     <div className='flex shrink-0 items-center gap-2 pt-0.5'>
                                         <span
-                                            className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${COLUMN_PILL_CLASSES[item.column]}`}
+                                            className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${STAGE_PILL_CLASSES[item.stage]}`}
                                         >
-                                            {KANBAN_COLUMN_LABELS[item.column]}
+                                            {ROADMAP_STAGE_LABELS[item.stage]}
                                         </span>
-                                        <a
-                                            href={item.url}
-                                            target='_blank'
-                                            rel='noopener noreferrer'
-                                            aria-label={`View GitHub issue #${item.issueNumber} for ${item.title}`}
-                                            className='inline-flex items-center gap-0.5 font-mono text-xs text-muted-foreground hover:text-foreground'
-                                        >
-                                            #{item.issueNumber}
-                                            <ArrowUpRight className='h-3 w-3' aria-hidden='true' />
-                                        </a>
+                                        {item.issueNumber !== null && (
+                                            <a
+                                                href={item.url}
+                                                target='_blank'
+                                                rel='noopener noreferrer'
+                                                aria-label={`View GitHub issue #${item.issueNumber} for ${item.title}`}
+                                                className='inline-flex items-center gap-0.5 font-mono text-xs text-muted-foreground hover:text-foreground'
+                                            >
+                                                #{item.issueNumber}
+                                                <ArrowUpRight
+                                                    className='h-3 w-3'
+                                                    aria-hidden='true'
+                                                />
+                                            </a>
+                                        )}
                                     </div>
                                 </div>
                             ))}
@@ -155,16 +168,16 @@ export function RoadmapSectionView({
                         {totalUpcomingCount > upcomingItems.length && (
                             <div className='flex items-center justify-between border-t border-border bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground sm:px-5'>
                                 <span>
-                                    Showing {upcomingItems.length} of {totalUpcomingCount} open
-                                    board items
+                                    Showing {upcomingItems.length} of {totalUpcomingCount} roadmap
+                                    items
                                 </span>
                                 <a
-                                    href={GITHUB_PROJECT_URL}
+                                    href={PUBLIC_ROADMAP_URL}
                                     target='_blank'
                                     rel='noopener noreferrer'
                                     className='inline-flex items-center gap-1 font-medium text-foreground hover:underline underline-offset-4'
                                 >
-                                    View full board
+                                    View full roadmap
                                     <ArrowUpRight className='h-3 w-3' aria-hidden='true' />
                                 </a>
                             </div>

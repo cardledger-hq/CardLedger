@@ -1,280 +1,250 @@
 import {
+    FALLBACK_LATEST_UPDATES,
     FALLBACK_UPCOMING_ROADMAP,
     GITHUB_ORG,
-    GITHUB_PROJECT_NUMBER,
-    ROADMAP_COLUMN_ORDER,
-    ROADMAP_ISSUE_SUMMARIES,
-    type KanbanColumn,
-    type RoadmapBoardItem
+    GITHUB_REPO,
+    LANDING_SECTION_ANCHORS,
+    PUBLIC_ROADMAP_ISSUE_NUMBER,
+    PUBLIC_ROADMAP_URL,
+    ROADMAP_STAGE_ORDER,
+    getIssueUrl,
+    type LatestUpdateItem,
+    type RoadmapBoardItem,
+    type RoadmapStage
 } from './landingRoadmap';
 
-const GITHUB_GRAPHQL_URL = 'https://api.github.com/graphql';
-const DEFAULT_MAX_ROADMAP_ITEMS = 6;
+const PUBLIC_ROADMAP_API_URL = `https://api.github.com/repos/${GITHUB_ORG}/${GITHUB_REPO}/issues/${PUBLIC_ROADMAP_ISSUE_NUMBER}`;
+const DEFAULT_MAX_UPCOMING_ITEMS = 6;
+const DEFAULT_MAX_LATEST_UPDATES = 5;
 const DEFAULT_FETCH_TIMEOUT_MS = 3000;
 
-/**
- * Parent issues whose sub-issues are internal/meta tracking tasks (e.g. #168
- * Landing Page Refresh waves) that should not appear on the public roadmap.
- */
-const EXCLUDED_PARENT_ISSUE_NUMBERS: ReadonlySet<number> = new Set([168]);
+type MarkdownSection = RoadmapStage | 'latest_updates';
 
-const EXCLUDED_LABEL_NAMES: ReadonlySet<string> = new Set(['internal', 'roadmap:hide']);
-
-const META_TITLE_PATTERNS: readonly RegExp[] = [/^Landing Page Wave \d+/i];
-
-const COLUMN_NAME_MAP: Readonly<Record<string, KanbanColumn>> = {
+const HEADING_MAP: Readonly<Record<string, MarkdownSection>> = {
     'in review': 'in_review',
     'in progress': 'in_progress',
     ready: 'ready',
-    backlog: 'backlog'
+    'up next': 'up_next',
+    backlog: 'up_next',
+    planned: 'up_next',
+    'latest updates': 'latest_updates',
+    'recently shipped': 'latest_updates',
+    shipped: 'latest_updates'
 };
 
-export interface ProjectV2IssueNode {
-    status?: { name?: string | null } | null;
-    priority?: { name?: string | null } | null;
-    content?: {
-        __typename?: string;
-        number?: number;
-        title?: string;
-        state?: string;
-        url?: string;
-        parent?: { number?: number | null } | null;
-        labels?: { nodes?: readonly ({ name?: string | null } | null)[] | null } | null;
-        subIssuesSummary?: { total?: number | null } | null;
-    } | null;
+export interface ParsedPublicRoadmap {
+    latestUpdates: readonly LatestUpdateItem[];
+    upcomingItems: readonly RoadmapBoardItem[];
+    totalUpcomingCount: number;
 }
 
-export interface RoadmapSelectionResult {
-    items: readonly RoadmapBoardItem[];
-    totalCount: number;
-}
-
-export interface KanbanRoadmapPayload extends RoadmapSelectionResult {
+export interface PublicRoadmapPayload extends ParsedPublicRoadmap {
     source: 'github' | 'fallback';
 }
 
-function normalizeKanbanColumn(rawStatus: string | null | undefined): KanbanColumn | null {
-    if (!rawStatus) return null;
-    return COLUMN_NAME_MAP[rawStatus.trim().toLowerCase()] ?? null;
+function stripHtmlComments(markdown: string): string {
+    return markdown.replace(/<!--[\s\S]*?-->/g, '');
 }
 
-function resolvePriorityRank(
-    projectPriority: string | null | undefined,
-    labelNames: readonly string[]
-): number {
-    const candidates = [projectPriority ?? '', ...labelNames].map((s) => s.toLowerCase());
-    if (candidates.some((c) => c.includes('p0') || c.includes('priority: high'))) return 0;
-    if (candidates.some((c) => c.includes('p1') || c.includes('priority: medium'))) return 1;
-    if (candidates.some((c) => c.includes('p2') || c.includes('priority: low'))) return 2;
-    return 3;
+function normalizeSectionHeading(rawHeading: string): MarkdownSection | null {
+    const cleaned = rawHeading.trim().replace(/:$/, '').toLowerCase();
+    return HEADING_MAP[cleaned] ?? null;
+}
+
+function extractTrailingIssueNumber(text: string): {
+    cleaned: string;
+    issueNumber: number | null;
+} {
+    const match = text.match(/\s*\(#(\d+)\)\s*$/);
+    if (!match) {
+        return { cleaned: text.trim(), issueNumber: null };
+    }
+    const issueNumber = Number.parseInt(match[1], 10);
+    return {
+        cleaned: text.slice(0, match.index).trim(),
+        issueNumber: Number.isFinite(issueNumber) ? issueNumber : null
+    };
+}
+
+function splitFirstSeparator(text: string): [string, string | undefined] {
+    // Supports em dash, en dash, pipe, or spaced hyphen separators
+    const match = text.match(/\s+(?:—|–|\||-)\s+/);
+    if (!match || match.index === undefined) {
+        return [text.trim(), undefined];
+    }
+    const left = text.slice(0, match.index).trim();
+    const right = text.slice(match.index + match[0].length).trim();
+    return [left, right.length > 0 ? right : undefined];
 }
 
 /**
- * Pure selector that filters and orders raw GitHub Project v2 items for the
- * public landing page roadmap:
- * - Keeps only OPEN repository Issues in In review / In progress / Ready / Backlog
- * - Excludes parent issues (`subIssuesSummary.total > 0`)
- * - Excludes meta/internal issues (sub-issues of #168, `internal` / `roadmap:hide` labels)
- * - Sweeps right-to-left: In review → In progress → Ready → Backlog
- * - Breaks ties within a column by priority (High → Medium → Low) while keeping board order
+ * Parses the pinned Master Roadmap GitHub issue (#188) markdown body into:
+ * - `upcomingItems`: ordered right-to-left (`In review` -> `In progress` -> `Ready` -> `Up next`),
+ *   skipping checked-off (`- [x]`) checkboxes, capped to `maxUpcomingItems`
+ * - `latestUpdates`: dated recent releases under `## Latest updates`
  */
-export function selectRoadmapIssuesFromProject(
-    nodes: readonly (ProjectV2IssueNode | null | undefined)[],
-    options: { maxItems?: number } = {}
-): RoadmapSelectionResult {
-    const maxItems = options.maxItems ?? DEFAULT_MAX_ROADMAP_ITEMS;
+export function parsePublicRoadmapMarkdown(
+    body: string,
+    options: { maxUpcomingItems?: number; maxLatestUpdates?: number } = {}
+): ParsedPublicRoadmap {
+    const maxUpcomingItems = options.maxUpcomingItems ?? DEFAULT_MAX_UPCOMING_ITEMS;
+    const maxLatestUpdates = options.maxLatestUpdates ?? DEFAULT_MAX_LATEST_UPDATES;
 
-    interface RankedCandidate {
-        item: RoadmapBoardItem;
-        columnRank: number;
-        priorityRank: number;
-        boardIndex: number;
-    }
+    const cleanedBody = stripHtmlComments(body);
+    const lines = cleanedBody.split(/\r?\n/);
 
-    const candidates: RankedCandidate[] = [];
-    const seenIssueNumbers = new Set<number>();
+    let currentSection: MarkdownSection | null = null;
+    const rawUpcoming: { item: RoadmapBoardItem; stageRank: number; order: number }[] = [];
+    const latestUpdates: LatestUpdateItem[] = [];
+    let itemCounter = 0;
 
-    nodes.forEach((node, boardIndex) => {
-        if (!node?.content) return;
-        const content = node.content;
+    for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) continue;
 
-        if (content.__typename && content.__typename !== 'Issue') return;
-        if (content.state !== 'OPEN') return;
-        if (typeof content.number !== 'number' || !content.title || !content.url) return;
-        if (seenIssueNumbers.has(content.number)) return;
-
-        const column = normalizeKanbanColumn(node.status?.name);
-        if (!column) return;
-
-        // Exclude parent epic/tracking issues (e.g. #129, #168)
-        if ((content.subIssuesSummary?.total ?? 0) > 0) return;
-
-        // Exclude meta sub-issues (e.g. Landing Page Refresh waves under #168)
-        const parentNumber = content.parent?.number ?? null;
-        if (parentNumber !== null && EXCLUDED_PARENT_ISSUE_NUMBERS.has(parentNumber)) return;
-        if (META_TITLE_PATTERNS.some((pattern) => pattern.test(content.title!))) return;
-
-        const labelNames = (content.labels?.nodes ?? [])
-            .map((l) => l?.name ?? '')
-            .filter((name): name is string => name.length > 0);
-        if (labelNames.some((label) => EXCLUDED_LABEL_NAMES.has(label.toLowerCase()))) return;
-
-        seenIssueNumbers.add(content.number);
-
-        candidates.push({
-            item: {
-                id: `gh-${content.number}`,
-                title: content.title,
-                summary: ROADMAP_ISSUE_SUMMARIES[content.number],
-                column,
-                issueNumber: content.number,
-                url: content.url
-            },
-            columnRank: ROADMAP_COLUMN_ORDER.indexOf(column),
-            priorityRank: resolvePriorityRank(node.priority?.name, labelNames),
-            boardIndex
-        });
-    });
-
-    candidates.sort(
-        (a, b) =>
-            a.columnRank - b.columnRank ||
-            a.priorityRank - b.priorityRank ||
-            a.boardIndex - b.boardIndex
-    );
-
-    return {
-        items: candidates.slice(0, maxItems).map((c) => c.item),
-        totalCount: candidates.length
-    };
-}
-
-const ROADMAP_GRAPHQL_QUERY = `
-query CardLedgerPublicRoadmap($org: String!, $projectNumber: Int!) {
-  organization(login: $org) {
-    projectV2(number: $projectNumber) {
-      items(first: 100) {
-        nodes {
-          status: fieldValueByName(name: "Status") {
-            ... on ProjectV2ItemFieldSingleSelectValue {
-              name
-            }
-          }
-          priority: fieldValueByName(name: "Priority") {
-            ... on ProjectV2ItemFieldSingleSelectValue {
-              name
-            }
-          }
-          content {
-            __typename
-            ... on Issue {
-              number
-              title
-              state
-              url
-              parent {
-                number
-              }
-              labels(first: 15) {
-                nodes {
-                  name
-                }
-              }
-              subIssuesSummary {
-                total
-              }
-            }
-          }
+        const headingMatch = line.match(/^#{2,3}\s+(.+)$/);
+        if (headingMatch) {
+            currentSection = normalizeSectionHeading(headingMatch[1]);
+            continue;
         }
-      }
+
+        if (!currentSection) continue;
+
+        const bulletMatch = line.match(/^[-*]\s+(?:\[([ xX])\]\s+)?(.+)$/);
+        if (!bulletMatch) continue;
+
+        const checkboxState = bulletMatch[1];
+        const rawText = bulletMatch[2].trim();
+        if (!rawText) continue;
+
+        // Checked-off items under upcoming headings are skipped automatically
+        if (
+            currentSection !== 'latest_updates' &&
+            checkboxState &&
+            checkboxState.toLowerCase() === 'x'
+        ) {
+            continue;
+        }
+
+        const { cleaned, issueNumber } = extractTrailingIssueNumber(rawText);
+        if (!cleaned) continue;
+
+        const url = issueNumber !== null ? getIssueUrl(issueNumber) : PUBLIC_ROADMAP_URL;
+        itemCounter += 1;
+
+        if (currentSection === 'latest_updates') {
+            const [firstPart, secondPart] = splitFirstSeparator(cleaned);
+            const shippedAt = secondPart ? firstPart : '';
+            const title = secondPart ?? firstPart;
+            if (!title) continue;
+
+            latestUpdates.push({
+                id: issueNumber !== null ? `update-${issueNumber}` : `update-line-${itemCounter}`,
+                title,
+                shippedAt,
+                issueNumber,
+                url,
+                href: issueNumber !== null ? LANDING_SECTION_ANCHORS[issueNumber] : undefined
+            });
+            continue;
+        }
+
+        const [title, summary] = splitFirstSeparator(cleaned);
+        if (!title) continue;
+
+        rawUpcoming.push({
+            item: {
+                id: issueNumber !== null ? `roadmap-${issueNumber}` : `roadmap-line-${itemCounter}`,
+                title,
+                summary,
+                stage: currentSection,
+                issueNumber,
+                url
+            },
+            stageRank: ROADMAP_STAGE_ORDER.indexOf(currentSection),
+            order: itemCounter
+        });
     }
-  }
-}
-`;
 
-interface GraphQLRoadmapResponse {
-    data?: {
-        organization?: {
-            projectV2?: {
-                items?: {
-                    nodes?: readonly (ProjectV2IssueNode | null)[];
-                } | null;
-            } | null;
-        } | null;
-    };
-    errors?: readonly { message?: string }[];
-}
+    rawUpcoming.sort((a, b) => a.stageRank - b.stageRank || a.order - b.order);
 
-export function buildFallbackRoadmapPayload(
-    maxItems = DEFAULT_MAX_ROADMAP_ITEMS
-): KanbanRoadmapPayload {
     return {
-        items: FALLBACK_UPCOMING_ROADMAP.slice(0, maxItems),
-        totalCount: FALLBACK_UPCOMING_ROADMAP.length,
+        latestUpdates: latestUpdates.slice(0, maxLatestUpdates),
+        upcomingItems: rawUpcoming.slice(0, maxUpcomingItems).map((entry) => entry.item),
+        totalUpcomingCount: rawUpcoming.length
+    };
+}
+
+export function buildFallbackPublicRoadmap(
+    maxUpcomingItems = DEFAULT_MAX_UPCOMING_ITEMS
+): PublicRoadmapPayload {
+    return {
+        latestUpdates: FALLBACK_LATEST_UPDATES,
+        upcomingItems: FALLBACK_UPCOMING_ROADMAP.slice(0, maxUpcomingItems),
+        totalUpcomingCount: FALLBACK_UPCOMING_ROADMAP.length,
         source: 'fallback'
     };
 }
 
+interface GitHubIssueRestResponse {
+    body?: string | null;
+    state?: string;
+}
+
 /**
- * Fetches live open non-parent issues from GitHub Project #2 in right-to-left
- * Kanban column order, falling back gracefully to `FALLBACK_UPCOMING_ROADMAP`
- * whenever `GITHUB_ROADMAP_TOKEN` is absent or the API is unavailable.
+ * Fetches the pinned public Master Roadmap issue (#188) from GitHub's public
+ * REST API (zero token required; optionally uses GITHUB_ROADMAP_TOKEN / GITHUB_TOKEN
+ * when configured for higher rate limits). Falls back seamlessly when offline.
  */
-export async function fetchKanbanRoadmapItems(options?: {
+export async function fetchPublicRoadmap(options?: {
     token?: string;
     fetchImpl?: typeof fetch;
-    maxItems?: number;
+    maxUpcomingItems?: number;
     timeoutMs?: number;
-}): Promise<KanbanRoadmapPayload> {
-    const token = options?.token ?? process.env.GITHUB_ROADMAP_TOKEN;
-    const maxItems = options?.maxItems ?? DEFAULT_MAX_ROADMAP_ITEMS;
-
-    if (!token) {
-        return buildFallbackRoadmapPayload(maxItems);
-    }
-
+}): Promise<PublicRoadmapPayload> {
+    const maxUpcomingItems = options?.maxUpcomingItems ?? DEFAULT_MAX_UPCOMING_ITEMS;
+    const token =
+        options?.token ?? process.env.GITHUB_ROADMAP_TOKEN ?? process.env.GITHUB_TOKEN ?? '';
     const fetchFn = options?.fetchImpl ?? fetch;
     const timeoutMs = options?.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
 
+    const headers: Record<string, string> = {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'CardLedger-Landing-Roadmap'
+    };
+    if (token) {
+        headers.Authorization = `Bearer ${token}`;
+    }
+
     try {
-        const response = await fetchFn(GITHUB_GRAPHQL_URL, {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${token}`,
-                'Content-Type': 'application/json',
-                'User-Agent': 'CardLedger-Landing-Roadmap'
-            },
-            body: JSON.stringify({
-                query: ROADMAP_GRAPHQL_QUERY,
-                variables: {
-                    org: GITHUB_ORG,
-                    projectNumber: GITHUB_PROJECT_NUMBER
-                }
-            }),
+        const response = await fetchFn(PUBLIC_ROADMAP_API_URL, {
+            method: 'GET',
+            headers,
             signal: AbortSignal.timeout(timeoutMs)
         });
 
         if (!response.ok) {
-            return buildFallbackRoadmapPayload(maxItems);
+            return buildFallbackPublicRoadmap(maxUpcomingItems);
         }
 
-        const payload = (await response.json()) as GraphQLRoadmapResponse;
-        const nodes = payload.data?.organization?.projectV2?.items?.nodes;
-        if (!Array.isArray(nodes) || payload.errors?.length) {
-            return buildFallbackRoadmapPayload(maxItems);
+        const issue = (await response.json()) as GitHubIssueRestResponse;
+        if (!issue?.body || typeof issue.body !== 'string') {
+            return buildFallbackPublicRoadmap(maxUpcomingItems);
         }
 
-        const selected = selectRoadmapIssuesFromProject(nodes, { maxItems });
-        if (selected.items.length === 0) {
-            return buildFallbackRoadmapPayload(maxItems);
+        const parsed = parsePublicRoadmapMarkdown(issue.body, { maxUpcomingItems });
+        if (parsed.upcomingItems.length === 0) {
+            return buildFallbackPublicRoadmap(maxUpcomingItems);
         }
 
         return {
-            items: selected.items,
-            totalCount: selected.totalCount,
+            latestUpdates:
+                parsed.latestUpdates.length > 0 ? parsed.latestUpdates : FALLBACK_LATEST_UPDATES,
+            upcomingItems: parsed.upcomingItems,
+            totalUpcomingCount: parsed.totalUpcomingCount,
             source: 'github'
         };
     } catch {
-        return buildFallbackRoadmapPayload(maxItems);
+        return buildFallbackPublicRoadmap(maxUpcomingItems);
     }
 }

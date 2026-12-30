@@ -1,23 +1,22 @@
 import { cacheLife, cacheTag } from 'next/cache';
-import { LATEST_UPDATES } from '@/src/lib/landingRoadmap';
-import { fetchKanbanRoadmapItems } from '@/src/lib/githubRoadmap';
+import { fetchPublicRoadmap } from '@/src/lib/githubRoadmap';
 import { RoadmapSectionView } from './RoadmapSectionView';
 
-async function getCachedKanbanRoadmap() {
+async function getCachedPublicRoadmap() {
     'use cache';
     cacheLife('hours');
     cacheTag('landing-roadmap');
-    return fetchKanbanRoadmapItems();
+    return fetchPublicRoadmap();
 }
 
 export async function RoadmapSection() {
-    const roadmap = await getCachedKanbanRoadmap();
+    const roadmap = await getCachedPublicRoadmap();
 
     return (
         <RoadmapSectionView
-            latestUpdates={LATEST_UPDATES}
-            upcomingItems={roadmap.items}
-            totalUpcomingCount={roadmap.totalCount}
+            latestUpdates={roadmap.latestUpdates}
+            upcomingItems={roadmap.upcomingItems}
+            totalUpcomingCount={roadmap.totalUpcomingCount}
         />
     );
 }

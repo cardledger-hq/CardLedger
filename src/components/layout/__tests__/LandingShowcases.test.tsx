@@ -10,9 +10,9 @@ vi.mock('next/image', () => ({
 }));
 
 import {
+    FALLBACK_LATEST_UPDATES,
     FALLBACK_UPCOMING_ROADMAP,
-    GITHUB_PROJECT_URL,
-    LATEST_UPDATES,
+    PUBLIC_ROADMAP_URL,
     getIssueUrl
 } from '@/src/lib/landingRoadmap';
 import {
@@ -28,16 +28,18 @@ afterEach(() => {
 });
 
 describe('landingRoadmap config', () => {
-    it('maintains unique dated Latest updates and valid GitHub Project #2 URLs', () => {
-        expect(new Set(LATEST_UPDATES.map((i) => i.id)).size).toBe(LATEST_UPDATES.length);
-        for (const item of LATEST_UPDATES) {
+    it('maintains unique dated Latest updates and valid public roadmap issue #188 URL', () => {
+        expect(new Set(FALLBACK_LATEST_UPDATES.map((i) => i.id)).size).toBe(
+            FALLBACK_LATEST_UPDATES.length
+        );
+        for (const item of FALLBACK_LATEST_UPDATES) {
             expect(item.shippedAt.length).toBeGreaterThan(0);
         }
 
         expect(new Set(FALLBACK_UPCOMING_ROADMAP.map((i) => i.id)).size).toBe(
             FALLBACK_UPCOMING_ROADMAP.length
         );
-        expect(GITHUB_PROJECT_URL).toBe('https://github.com/orgs/cardledger-hq/projects/2');
+        expect(PUBLIC_ROADMAP_URL).toBe('https://github.com/cardledger-hq/CardLedger/issues/188');
         expect(getIssueUrl(153)).toBe('https://github.com/cardledger-hq/CardLedger/issues/153');
     });
 });
@@ -129,21 +131,21 @@ describe('WishlistTradeShowcase', () => {
 });
 
 describe('RoadmapSectionView', () => {
-    it('renders dated Latest updates, links Track on GitHub to Project #2, and displays Kanban stage pills', () => {
+    it('renders dated Latest updates, links Track on GitHub to pinned issue #188, and displays stage pills', () => {
         render(
             <RoadmapSectionView
-                latestUpdates={LATEST_UPDATES}
+                latestUpdates={FALLBACK_LATEST_UPDATES}
                 upcomingItems={[
                     {
-                        id: 'gh-172',
+                        id: 'roadmap-172',
                         title: 'Public card detail modal',
-                        column: 'in_review',
+                        stage: 'in_review',
                         issueNumber: 172,
                         url: getIssueUrl(172)
                     },
                     ...FALLBACK_UPCOMING_ROADMAP.slice(0, 2)
                 ]}
-                totalUpcomingCount={8}
+                totalUpcomingCount={10}
             />
         );
 
@@ -153,8 +155,8 @@ describe('RoadmapSectionView', () => {
         expect(screen.getByText('In review')).toBeTruthy();
 
         const trackLink = screen.getByRole('link', { name: /Track on GitHub/i });
-        expect(trackLink.getAttribute('href')).toBe(GITHUB_PROJECT_URL);
+        expect(trackLink.getAttribute('href')).toBe(PUBLIC_ROADMAP_URL);
 
-        expect(screen.getByText(/Showing 3 of 8 open board items/i)).toBeTruthy();
+        expect(screen.getByText(/Showing 3 of 10 roadmap items/i)).toBeTruthy();
     });
 });

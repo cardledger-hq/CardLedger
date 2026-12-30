@@ -18,6 +18,8 @@ export interface BinderColorStyle {
     spineBg: string;
     swatchBg: string;
     dotBg: string;
+    coverBorder: string;
+    coverBg: string;
 }
 
 export const BINDER_COLOR_STYLES: Record<BinderColor, BinderColorStyle> = {
@@ -25,67 +27,89 @@ export const BINDER_COLOR_STYLES: Record<BinderColor, BinderColorStyle> = {
         label: 'Slate',
         spineBg: 'bg-zinc-500 dark:bg-zinc-400',
         swatchBg: 'bg-zinc-500',
-        dotBg: 'bg-zinc-500'
+        dotBg: 'bg-zinc-500',
+        coverBorder: 'border-zinc-500/40 dark:border-zinc-400/30',
+        coverBg: 'bg-zinc-500/[0.04] dark:bg-zinc-900/35'
     },
     fire: {
         label: 'Fire',
         spineBg: 'bg-orange-500',
         swatchBg: 'bg-orange-500',
-        dotBg: 'bg-orange-500'
+        dotBg: 'bg-orange-500',
+        coverBorder: 'border-orange-500/45 dark:border-orange-400/35',
+        coverBg: 'bg-orange-500/[0.04] dark:bg-orange-950/20'
     },
     water: {
         label: 'Water',
         spineBg: 'bg-sky-500',
         swatchBg: 'bg-sky-500',
-        dotBg: 'bg-sky-500'
+        dotBg: 'bg-sky-500',
+        coverBorder: 'border-sky-500/45 dark:border-sky-400/35',
+        coverBg: 'bg-sky-500/[0.04] dark:bg-sky-950/20'
     },
     grass: {
         label: 'Grass',
         spineBg: 'bg-emerald-500',
         swatchBg: 'bg-emerald-500',
-        dotBg: 'bg-emerald-500'
+        dotBg: 'bg-emerald-500',
+        coverBorder: 'border-emerald-500/45 dark:border-emerald-400/35',
+        coverBg: 'bg-emerald-500/[0.04] dark:bg-emerald-950/20'
     },
     lightning: {
         label: 'Lightning',
         spineBg: 'bg-amber-400',
         swatchBg: 'bg-amber-400',
-        dotBg: 'bg-amber-400'
+        dotBg: 'bg-amber-400',
+        coverBorder: 'border-amber-400/50 dark:border-amber-400/35',
+        coverBg: 'bg-amber-400/[0.05] dark:bg-amber-950/20'
     },
     psychic: {
         label: 'Psychic',
         spineBg: 'bg-purple-500',
         swatchBg: 'bg-purple-500',
-        dotBg: 'bg-purple-500'
+        dotBg: 'bg-purple-500',
+        coverBorder: 'border-purple-500/45 dark:border-purple-400/35',
+        coverBg: 'bg-purple-500/[0.04] dark:bg-purple-950/20'
     },
     fighting: {
         label: 'Fighting',
         spineBg: 'bg-amber-700',
         swatchBg: 'bg-amber-700',
-        dotBg: 'bg-amber-700'
+        dotBg: 'bg-amber-700',
+        coverBorder: 'border-amber-700/45 dark:border-amber-600/35',
+        coverBg: 'bg-amber-700/[0.05] dark:bg-amber-950/25'
     },
     darkness: {
         label: 'Darkness',
         spineBg: 'bg-zinc-800 dark:bg-zinc-200',
         swatchBg: 'bg-zinc-800',
-        dotBg: 'bg-zinc-700 dark:bg-zinc-300'
+        dotBg: 'bg-zinc-700 dark:bg-zinc-300',
+        coverBorder: 'border-zinc-700/50 dark:border-zinc-400/35',
+        coverBg: 'bg-zinc-900/[0.05] dark:bg-zinc-950/50'
     },
     metal: {
         label: 'Metal',
         spineBg: 'bg-slate-400',
         swatchBg: 'bg-slate-400',
-        dotBg: 'bg-slate-400'
+        dotBg: 'bg-slate-400',
+        coverBorder: 'border-slate-400/50 dark:border-slate-400/35',
+        coverBg: 'bg-slate-400/[0.05] dark:bg-slate-900/30'
     },
     dragon: {
         label: 'Dragon',
         spineBg: 'bg-indigo-500',
         swatchBg: 'bg-indigo-500',
-        dotBg: 'bg-indigo-500'
+        dotBg: 'bg-indigo-500',
+        coverBorder: 'border-indigo-500/45 dark:border-indigo-400/35',
+        coverBg: 'bg-indigo-500/[0.04] dark:bg-indigo-950/20'
     },
     gold: {
         label: 'Gold',
         spineBg: 'bg-yellow-500',
         swatchBg: 'bg-yellow-500',
-        dotBg: 'bg-yellow-500'
+        dotBg: 'bg-yellow-500',
+        coverBorder: 'border-yellow-500/50 dark:border-yellow-400/35',
+        coverBg: 'bg-yellow-500/[0.05] dark:bg-yellow-950/20'
     }
 };
 

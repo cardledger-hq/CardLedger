@@ -28,8 +28,12 @@ import {
     BinderCoverArtwork,
     type BinderCoverPreviewCard
 } from '@/src/components/binders/BinderCoverArtwork';
-import { ResilientImage } from '@/src/components/cards/ResilientImage';
-import r2ImageLoader from '@/src/lib/loader';
+import {
+    BinderPageSheet,
+    BinderSlotListRow,
+    BinderSpineGutter,
+    BinderSpreadShell
+} from '@/src/components/binders/BinderShell';
 import { cn } from '@/src/lib/utils';
 
 type ViewMode = 'binder' | 'list' | 'share';
@@ -40,28 +44,6 @@ export const LIVE_DEMO_BINDER_HREF = '/u/misty/grail-master-set';
 export const LIVE_DEMO_BINDER_URL = 'cardledger.io/u/misty/grail-master-set';
 
 const SPINE_OPTIONS: readonly DemoSpineColor[] = ['water', 'fire', 'grass', 'dragon'];
-
-const BINDER_SHELL_THEMES: Record<
-    DemoSpineColor,
-    { coverBorder: string; coverBg: string }
-> = {
-    water: {
-        coverBorder: 'border-sky-500/45 dark:border-sky-400/35',
-        coverBg: 'bg-sky-500/[0.04] dark:bg-sky-950/20'
-    },
-    fire: {
-        coverBorder: 'border-orange-500/45 dark:border-orange-400/35',
-        coverBg: 'bg-orange-500/[0.04] dark:bg-orange-950/20'
-    },
-    grass: {
-        coverBorder: 'border-emerald-500/45 dark:border-emerald-400/35',
-        coverBg: 'bg-emerald-500/[0.04] dark:bg-emerald-950/20'
-    },
-    dragon: {
-        coverBorder: 'border-indigo-500/45 dark:border-indigo-400/35',
-        coverBg: 'bg-indigo-500/[0.04] dark:bg-indigo-950/20'
-    }
-};
 
 interface DemoSlotSeed {
     id: string;
@@ -342,7 +324,7 @@ interface ResolvedDemoEntry {
     slot: ResolvedBinderSlot;
 }
 
-function BinderPageSheet({
+function BinderPageSheetWrapper({
     pageNumber,
     preset,
     activePreset,
@@ -362,23 +344,14 @@ function BinderPageSheet({
     const filledCount = pockets.filter((entry) => entry !== null).length;
 
     return (
-        <div
-            data-testid={`demo-binder-page-${pageNumber}`}
-            className={cn(
-                'flex min-w-0 flex-1 flex-col rounded-lg border border-border/80 bg-card/95 p-2.5 shadow-sm dark:bg-zinc-900/75 sm:p-3',
-                className
-            )}
+        <BinderPageSheet
+            testId={`demo-binder-page-${pageNumber}`}
+            pageNumber={pageNumber}
+            filledCount={filledCount}
+            capacity={activePreset.perPage}
+            headerExtra={mobilePageControls}
+            className={cn('p-2.5 sm:p-3', className)}
         >
-            <div className='mb-2 flex items-center justify-between gap-2 px-0.5 text-[11px] font-medium tabular-nums text-muted-foreground'>
-                <span>Page {pageNumber}</span>
-                <div className='flex items-center gap-2'>
-                    <span>
-                        {filledCount}/{activePreset.perPage}
-                    </span>
-                    {mobilePageControls}
-                </div>
-            </div>
-
             <div className='flex flex-1 items-center justify-center'>
                 <div
                     data-testid={`demo-binder-grid-${preset}-p${pageNumber}`}
@@ -434,7 +407,7 @@ function BinderPageSheet({
                     })}
                 </div>
             </div>
-        </div>
+        </BinderPageSheet>
     );
 }
 
@@ -500,7 +473,6 @@ export function BinderSharingShowcase() {
 
     const spineStyle = BINDER_COLOR_STYLES[spineColor];
     const spineHex = BINDER_COLOR_HEX[spineColor];
-    const shellTheme = BINDER_SHELL_THEMES[spineColor];
 
     const previewCards: BinderCoverPreviewCard[] = useMemo(
         () =>
@@ -715,117 +687,68 @@ export function BinderSharingShowcase() {
             <div className='flex h-[432px] w-full overflow-hidden sm:h-[468px] lg:h-[516px]'>
                 {viewMode === 'binder' && (
                     <div className='flex min-w-0 flex-1 items-stretch p-2.5 sm:p-3.5 lg:p-4'>
-                        {/* Tactile Virtual Binder Outer Cover Shell */}
-                        <div
-                            data-testid='demo-binder-shell'
-                            className={cn(
-                                'flex min-w-0 flex-1 overflow-hidden rounded-xl border-2 shadow-inner transition-colors',
-                                shellTheme.coverBorder,
-                                shellTheme.coverBg
-                            )}
+                        <BinderSpreadShell
+                            testId='demo-binder-shell'
+                            colorStyle={spineStyle}
+                            showRightCoverEdge={true}
+                            rightCoverEdgeDesktopOnly={true}
                         >
-                            {/* Left binder cover edge */}
-                            <div
-                                aria-hidden='true'
-                                className={cn('w-1.5 shrink-0 transition-colors', spineStyle.spineBg)}
+                            <BinderPageSheetWrapper
+                                pageNumber={1}
+                                preset={preset}
+                                activePreset={activePreset}
+                                pockets={page1Pockets}
+                                onToggleChase={toggleChaseSlot}
+                                mobilePageControls={mobilePageSwitcher}
+                                className={mobilePage === 1 ? 'flex' : 'hidden lg:flex'}
                             />
 
-                            {/* Open 2-Page Spread (desktop) / Framed Single-Page Sleeve (mobile) */}
-                            <div className='flex min-w-0 flex-1 items-stretch gap-2 p-2 sm:p-2.5 lg:gap-0 lg:p-3'>
-                                <BinderPageSheet
-                                    pageNumber={1}
-                                    preset={preset}
-                                    activePreset={activePreset}
-                                    pockets={page1Pockets}
-                                    onToggleChase={toggleChaseSlot}
-                                    mobilePageControls={mobilePageSwitcher}
-                                    className={mobilePage === 1 ? 'flex' : 'hidden lg:flex'}
-                                />
+                            <BinderSpineGutter />
 
-                                {/* Center Binder Spine Crease & Rings (desktop 2-page spread) */}
-                                <div
-                                    aria-hidden='true'
-                                    className='relative mx-2 hidden w-3.5 shrink-0 flex-col items-center justify-evenly rounded-full bg-gradient-to-r from-black/[0.06] via-black/[0.14] to-black/[0.06] dark:from-white/[0.03] dark:via-black/55 dark:to-white/[0.03] lg:flex'
-                                >
-                                    <div className='absolute inset-y-2 left-1/2 w-px -translate-x-1/2 bg-border/80' />
-                                    <span className='relative z-10 h-1.5 w-3 rounded-full border border-border/80 bg-muted shadow-sm' />
-                                    <span className='relative z-10 h-1.5 w-3 rounded-full border border-border/80 bg-muted shadow-sm' />
-                                    <span className='relative z-10 h-1.5 w-3 rounded-full border border-border/80 bg-muted shadow-sm' />
-                                </div>
-
-                                <BinderPageSheet
-                                    pageNumber={2}
-                                    preset={preset}
-                                    activePreset={activePreset}
-                                    pockets={page2Pockets}
-                                    onToggleChase={toggleChaseSlot}
-                                    mobilePageControls={mobilePageSwitcher}
-                                    className={mobilePage === 2 ? 'flex' : 'hidden lg:flex'}
-                                />
-                            </div>
-
-                            {/* Symmetric right binder cover edge (desktop open spread) */}
-                            <div
-                                aria-hidden='true'
-                                className={cn(
-                                    'hidden w-1.5 shrink-0 transition-colors lg:block',
-                                    spineStyle.spineBg
-                                )}
+                            <BinderPageSheetWrapper
+                                pageNumber={2}
+                                preset={preset}
+                                activePreset={activePreset}
+                                pockets={page2Pockets}
+                                onToggleChase={toggleChaseSlot}
+                                mobilePageControls={mobilePageSwitcher}
+                                className={mobilePage === 2 ? 'flex' : 'hidden lg:flex'}
                             />
-                        </div>
+                        </BinderSpreadShell>
                     </div>
                 )}
 
                 {viewMode === 'list' && (
                     <div className='min-w-0 flex-1 overflow-y-auto divide-y divide-border/70'>
                         {allEntries.map(({ seed, slot }, index) => (
-                            <div
+                            <BinderSlotListRow
                                 key={slot.id}
-                                className='flex items-center gap-3 px-4 py-2.5 text-xs sm:px-5'
-                            >
-                                <span className='w-5 shrink-0 font-mono text-[11px] text-muted-foreground'>
-                                    {index + 1}
-                                </span>
-                                <div className='relative aspect-[2.5/3.5] w-8 shrink-0 overflow-hidden rounded border border-border bg-muted'>
-                                    <ResilientImage
-                                        loader={r2ImageLoader}
-                                        src={slot.imageKey}
-                                        alt={slot.cardName}
-                                        fill
-                                        sizes='192px'
-                                        className={cn(
-                                            'object-cover',
-                                            slot.isChase && 'opacity-65 grayscale-[55%]'
-                                        )}
-                                    />
-                                </div>
-                                <div className='min-w-0 flex-1'>
-                                    <p className='truncate text-sm font-medium text-foreground'>
-                                        {slot.cardName}
-                                    </p>
-                                    <p className='truncate text-[11px] text-muted-foreground'>
-                                        {slot.setName} #{slot.cardNumber}
-                                    </p>
-                                </div>
-                                {seed.defaultChase ? (
-                                    <button
-                                        type='button'
-                                        onClick={() => toggleChaseSlot(seed.id)}
-                                        className={cn(
-                                            'shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors',
-                                            slot.isChase
-                                                ? 'border-border bg-background text-foreground hover:bg-accent'
-                                                : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                                        )}
-                                    >
-                                        {slot.isChase ? 'Fulfill' : 'Owned'}
-                                    </button>
-                                ) : (
-                                    <span className='shrink-0 text-[11px] font-medium text-muted-foreground'>
-                                        Owned
-                                    </span>
-                                )}
-                            </div>
+                                leadingIndex={index + 1}
+                                imageKey={slot.imageKey}
+                                cardName={slot.cardName}
+                                subtitle={`${slot.setName} #${slot.cardNumber}`}
+                                isChase={slot.isChase}
+                                trailing={
+                                    seed.defaultChase ? (
+                                        <button
+                                            type='button'
+                                            onClick={() => toggleChaseSlot(seed.id)}
+                                            className={cn(
+                                                'shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                                                slot.isChase
+                                                    ? 'border-border bg-background text-foreground hover:bg-accent'
+                                                    : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                                            )}
+                                        >
+                                            {slot.isChase ? 'Fulfill' : 'Owned'}
+                                        </button>
+                                    ) : (
+                                        <span className='shrink-0 text-[11px] font-medium text-muted-foreground'>
+                                            Owned
+                                        </span>
+                                    )
+                                }
+                            />
                         ))}
                     </div>
                 )}

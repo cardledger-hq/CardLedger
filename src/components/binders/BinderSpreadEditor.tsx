@@ -75,6 +75,12 @@ import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
 import { BinderCard } from './BinderCard';
+import {
+    BinderPageSheet,
+    BinderSlotListRow,
+    BinderSpineGutter,
+    BinderSpreadShell
+} from './BinderShell';
 import { BinderFormModal } from './BinderFormModal';
 import {
     BinderPickerDragData,
@@ -415,14 +421,11 @@ function BinderPageGrid({
     const filledCount = pockets.filter((p) => p.entry !== null).length;
 
     return (
-        <div className='flex min-w-0 flex-1 flex-col rounded-lg border border-border/70 bg-muted/15 p-2 sm:p-2.5'>
-            <div className='mb-1.5 flex items-center justify-between px-0.5 text-[11px] font-medium text-muted-foreground tabular-nums'>
-                <span>Page {pageIndex + 1}</span>
-                <span>
-                    {filledCount}/{cols * rows}
-                </span>
-            </div>
-
+        <BinderPageSheet
+            pageNumber={pageIndex + 1}
+            filledCount={filledCount}
+            capacity={cols * rows}
+        >
             {/* Strict non-collapsing fixed-pocket grid on ALL screen sizes */}
             <div
                 data-testid={`binder-page-grid-${pageIndex}`}
@@ -445,7 +448,7 @@ function BinderPageGrid({
                     />
                 ))}
             </div>
-        </div>
+        </BinderPageSheet>
     );
 }
 
@@ -1272,64 +1275,49 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                         }
                                     />
 
-                                    <div
+                                    <BinderSpreadShell
                                         ref={spreadContainerRef}
-                                        className='flex min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-card shadow-sm'
+                                        colorStyle={colorStyle}
+                                        showRightCoverEdge={isTwoPageSpread}
                                     >
-                                        {/* Spine accent matching binder cover */}
-                                        <div
-                                            aria-hidden='true'
-                                            className={`w-1 shrink-0 ${colorStyle.spineBg}`}
+                                        <BinderPageGrid
+                                            pageIndex={safeStartPage}
+                                            cols={binder.cols}
+                                            rows={binder.rows}
+                                            slots={resolvedSlots}
+                                            targetedSlotIndex={effectiveTargetedSlotIndex}
+                                            isSidebarDragging={isSidebarDragging}
+                                            draggingSlotId={draggingSlotId}
+                                            draggingOriginSlotIndex={draggingOriginSlotIndex}
+                                            swapPreviewSlot={swapPreviewSlot}
+                                            onSelectFilled={handleSelectFilledPocket}
+                                            onSelectEmpty={handleSelectEmptyPocket}
                                         />
 
-                                        <div className='flex min-w-0 flex-1 items-stretch gap-2 p-2 sm:p-2.5 lg:gap-3 lg:p-3'>
-                                            <BinderPageGrid
-                                                pageIndex={safeStartPage}
-                                                cols={binder.cols}
-                                                rows={binder.rows}
-                                                slots={resolvedSlots}
-                                                targetedSlotIndex={effectiveTargetedSlotIndex}
-                                                isSidebarDragging={isSidebarDragging}
-                                                draggingSlotId={draggingSlotId}
-                                                draggingOriginSlotIndex={draggingOriginSlotIndex}
-                                                swapPreviewSlot={swapPreviewSlot}
-                                                onSelectFilled={handleSelectFilledPocket}
-                                                onSelectEmpty={handleSelectEmptyPocket}
-                                            />
-
-                                            {/* Center spine crease & Right Page (desktop 2-page spread only) */}
-                                            {isTwoPageSpread && (
-                                                <>
-                                                    <div
-                                                        aria-hidden='true'
-                                                        className='hidden w-px shrink-0 bg-gradient-to-b from-transparent via-border to-transparent lg:block'
-                                                    />
-                                                    <BinderPageGrid
-                                                        pageIndex={rightPageIndex}
-                                                        cols={binder.cols}
-                                                        rows={binder.rows}
-                                                        slots={resolvedSlots}
-                                                        targetedSlotIndex={
-                                                            effectiveTargetedSlotIndex
-                                                        }
-                                                        isSidebarDragging={isSidebarDragging}
-                                                        draggingSlotId={draggingSlotId}
-                                                        draggingOriginSlotIndex={
-                                                            draggingOriginSlotIndex
-                                                        }
-                                                        swapPreviewSlot={swapPreviewSlot}
-                                                        onSelectFilled={handleSelectFilledPocket}
-                                                        onSelectEmpty={handleSelectEmptyPocket}
-                                                    />
-                                                </>
-                                            )}
-                                        </div>
-
-                                        <div
-                                            aria-hidden='true'
-                                            className={`w-1 shrink-0 ${colorStyle.spineBg}`}
-                                        />
-                                    </div>
+                                        {/* Center spine crease & Right Page (desktop 2-page spread only) */}
+                                        {isTwoPageSpread && (
+                                            <>
+                                                <BinderSpineGutter />
+                                                <BinderPageGrid
+                                                    pageIndex={rightPageIndex}
+                                                    cols={binder.cols}
+                                                    rows={binder.rows}
+                                                    slots={resolvedSlots}
+                                                    targetedSlotIndex={
+                                                        effectiveTargetedSlotIndex
+                                                    }
+                                                    isSidebarDragging={isSidebarDragging}
+                                                    draggingSlotId={draggingSlotId}
+                                                    draggingOriginSlotIndex={
+                                                        draggingOriginSlotIndex
+                                                    }
+                                                    swapPreviewSlot={swapPreviewSlot}
+                                                    onSelectFilled={handleSelectFilledPocket}
+                                                    onSelectEmpty={handleSelectEmptyPocket}
+                                                />
+                                            </>
+                                        )}
+                                    </BinderSpreadShell>
 
                                     <BinderSideNavRail
                                         id='page-turn-next'
@@ -1585,79 +1573,57 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                                 slot.gradingCompany &&
                                                 slot.grade;
                                             return (
-                                                <button
+                                                <BinderSlotListRow
                                                     key={slot.id}
-                                                    type='button'
+                                                    imageKey={slot.imageKey}
+                                                    cardName={slot.cardName}
+                                                    subtitle={`Page ${coords.page + 1} · #${coords.posInPage + 1} · ${slot.setName}`}
+                                                    isChase={slot.isChase}
                                                     onClick={() => setSelectedSlotId(slot.id)}
-                                                    className='flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-accent/50'
-                                                >
-                                                    <div className='relative aspect-[2.5/3.5] w-9 shrink-0 overflow-hidden rounded border border-border bg-muted'>
-                                                        <ResilientImage
-                                                            loader={r2ImageLoader}
-                                                            src={slot.imageKey}
-                                                            alt={slot.cardName}
-                                                            fill
-                                                            sizes='192px'
-                                                            className={`object-cover ${
-                                                                slot.isChase
-                                                                    ? 'opacity-65 grayscale-[55%]'
-                                                                    : ''
-                                                            }`}
-                                                        />
-                                                    </div>
-
-                                                    <div className='min-w-0 flex-1'>
-                                                        <p className='truncate text-sm font-medium text-foreground'>
-                                                            {slot.cardName}
-                                                        </p>
-                                                        <p className='truncate text-xs tabular-nums text-muted-foreground'>
-                                                            Page {coords.page + 1} · #
-                                                            {coords.posInPage + 1} · {slot.setName}
-                                                        </p>
-                                                    </div>
-
-                                                    <div className='flex shrink-0 items-center gap-2 text-xs'>
-                                                        {slot.isChase ? (
-                                                            <span className='rounded border border-border bg-muted px-2 py-0.5 font-medium text-muted-foreground'>
-                                                                Chase
-                                                            </span>
-                                                        ) : (
-                                                            <>
-                                                                <span className='hidden rounded border border-border bg-muted/40 px-2 py-0.5 text-muted-foreground sm:inline-flex'>
-                                                                    {isGraded
-                                                                        ? formatGradeBadge(
-                                                                              slot.gradingCompany,
-                                                                              slot.grade
-                                                                          )
-                                                                        : slot.variant
-                                                                          ? VARIANT_SHORT_LABELS[
-                                                                                slot.variant
-                                                                            ]
-                                                                          : 'Raw'}
+                                                    trailing={
+                                                        <div className='flex shrink-0 items-center gap-2 text-xs'>
+                                                            {slot.isChase ? (
+                                                                <span className='rounded border border-border bg-muted px-2 py-0.5 font-medium text-muted-foreground'>
+                                                                    Chase
                                                                 </span>
-                                                                {slot.tradeStatus !==
-                                                                    TradeStatus.NONE && (
-                                                                    <span
-                                                                        className={`rounded border px-2 py-0.5 font-semibold ${getTradeStatusPillClasses(slot.tradeStatus)}`}
-                                                                    >
-                                                                        {
-                                                                            TRADE_STATUS_BADGE_LABELS[
-                                                                                slot.tradeStatus
-                                                                            ]
-                                                                        }
+                                                            ) : (
+                                                                <>
+                                                                    <span className='hidden rounded border border-border bg-muted/40 px-2 py-0.5 text-muted-foreground sm:inline-flex'>
+                                                                        {isGraded
+                                                                            ? formatGradeBadge(
+                                                                                  slot.gradingCompany,
+                                                                                  slot.grade
+                                                                              )
+                                                                            : slot.variant
+                                                                              ? VARIANT_SHORT_LABELS[
+                                                                                    slot.variant
+                                                                                ]
+                                                                              : 'Raw'}
                                                                     </span>
-                                                                )}
-                                                                <span className='min-w-[60px] text-right font-semibold tabular-nums text-foreground'>
-                                                                    {slot.marketPrice !== null
-                                                                        ? formatPrice(
-                                                                              slot.marketPrice
-                                                                          )
-                                                                        : '—'}
-                                                                </span>
-                                                            </>
-                                                        )}
-                                                    </div>
-                                                </button>
+                                                                    {slot.tradeStatus !==
+                                                                        TradeStatus.NONE && (
+                                                                        <span
+                                                                            className={`rounded border px-2 py-0.5 font-semibold ${getTradeStatusPillClasses(slot.tradeStatus)}`}
+                                                                        >
+                                                                            {
+                                                                                TRADE_STATUS_BADGE_LABELS[
+                                                                                    slot.tradeStatus
+                                                                                ]
+                                                                            }
+                                                                        </span>
+                                                                    )}
+                                                                    <span className='min-w-[60px] text-right font-semibold tabular-nums text-foreground'>
+                                                                        {slot.marketPrice !== null
+                                                                            ? formatPrice(
+                                                                                  slot.marketPrice
+                                                                              )
+                                                                            : '—'}
+                                                                    </span>
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                    }
+                                                />
                                             );
                                         })}
                                     </div>
