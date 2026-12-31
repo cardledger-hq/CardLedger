@@ -16,6 +16,17 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 <!-- END:nextjs-agent-upgrade -->
 
+## Prisma workflows
+
+Prisma agent skills are vendored in `.agents/skills/prisma-*` (pinned by `skills-lock.json`; `.claude/skills` and `.windsurf/skills` symlink to the same files). Before touching `prisma/schema.prisma`, `prisma/migrations/**`, or any database workflow, load the matching skill — `prisma-cli` for migrate/generate/db commands, `prisma-client-api` for queries, `prisma-orm-setup` for connections and troubleshooting.
+
+Hard rules:
+
+- **Create migrations only with `pnpm db:migrate` (`prisma migrate dev`)** — it creates *and applies* in one step. Never hand-write `prisma/migrations/*/migration.sql`: a migration file must never exist without its changes applied to the dev database.
+- **Apply incoming migrations** (after pulling a branch that adds `prisma/migrations/**`) with `pnpm db:migrate:deploy`. Merges to `main` touching `prisma/**` apply to production automatically via `.github/workflows/deploy-migrations.yml`.
+- **Verify schema changes against the real dev DB** (apply, then query) — `prisma generate` and the mocked test suite are blind to the actual database.
+- Prisma blocks destructive commands (`migrate reset`, `db push --force-reset`, `db push --accept-data-loss`) for AI agents until explicit user consent — ask before running those.
+
 ## Public Roadmap (Issue #188)
 
 The landing page roadmap (`src/components/layout/RoadmapSection.tsx`) pulls directly from pinned GitHub issue **`#188` (*CardLedger Public Roadmap*)** and is kept in sync automatically by `.github/workflows/roadmap-sync.yml`.
