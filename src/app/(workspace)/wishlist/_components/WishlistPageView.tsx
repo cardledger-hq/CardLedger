@@ -222,8 +222,12 @@ export function WishlistPageView() {
     };
 
     const handleRemove = async (id: string) => {
-        await removeItem(id);
-        toast.success('Removed from wishlist');
+        try {
+            await removeItem(id);
+            toast.success('Removed from wishlist');
+        } catch {
+            // Store rolls back and displays error toast
+        }
     };
 
     const isLoading =

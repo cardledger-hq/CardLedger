@@ -227,7 +227,14 @@ function AddToCollectionModalContent({
             }
 
             if (sourceWishlistItemId && removeFromWishlist) {
-                void removeWishlistItem(sourceWishlistItemId);
+                // removeWishlistItem rethrows on permanent failure (B5); its
+                // store already toasts the error, so swallow here and still
+                // report the successful add below.
+                try {
+                    await removeWishlistItem(sourceWishlistItemId);
+                } catch {
+                    // handled by wishlist store toast
+                }
             }
 
             void trpcUtils.collection.getPortfolioHistory.invalidate();

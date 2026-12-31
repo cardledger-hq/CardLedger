@@ -1,6 +1,13 @@
 import { create } from 'zustand/react';
 import { persist } from 'zustand/middleware';
-import { createIndexedDbStorage, isClientNetworkError } from './storeUtils';
+import {
+    createIndexedDbStorage,
+    flushOutbox,
+    isClientNetworkError,
+    isClientOffline,
+    nextMonotonicTimestamp,
+    revertEntities
+} from './storeUtils';
 import { WishlistItem } from '@/prisma/generated/browser';
 import {
     CardCondition,
@@ -172,7 +179,7 @@ export const useWishlistStore = create<WishlistStoreState>()(
 
                 const previousItems = get().items;
                 const id = crypto.randomUUID();
-                const timestamp = Date.now();
+                const timestamp = nextMonotonicTimestamp();
 
                 const cleanTargetPrice =
                     input.targetPrice !== null && input.targetPrice !== undefined
@@ -210,7 +217,7 @@ export const useWishlistStore = create<WishlistStoreState>()(
                     timestamp
                 };
 
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutation]
                     }));
@@ -235,14 +242,22 @@ export const useWishlistStore = create<WishlistStoreState>()(
                         return optimistic;
                     }
                     toast.error(error?.message || 'Failed to add card to wishlist.');
-                    set({ items: previousItems });
+                    // Revert only the optimistic row so concurrent edits to other
+                    // items survive (audit B2).
+                    set((state) => ({
+                        items: revertEntities(state.items, previousItems, [id])
+                    }));
                     return null;
                 }
             },
 
             updateItem: async (itemId, updates) => {
                 const previousItems = get().items;
-                const timestamp = Date.now();
+                // Monotonic so LWW can't ignore the edit when the client clock
+                // trails the server-written updatedAt (audit B6).
+                const timestamp = nextMonotonicTimestamp(
+                    previousItems.find((i) => i.id === itemId)?.updatedAt
+                );
 
                 const cleanUpdates: UpdateWishlistItemInput = { ...updates };
                 if (cleanUpdates.note !== undefined) {
@@ -283,7 +298,7 @@ export const useWishlistStore = create<WishlistStoreState>()(
                     timestamp
                 };
 
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutation]
                     }));
@@ -306,7 +321,11 @@ export const useWishlistStore = create<WishlistStoreState>()(
                         }));
                     } else {
                         toast.error(error?.message || 'Failed to update wishlist item.');
-                        set({ items: previousItems });
+                        // Revert only this item so concurrent edits to other rows
+                        // survive (audit B2).
+                        set((state) => ({
+                            items: revertEntities(state.items, previousItems, [itemId])
+                        }));
                         throw error;
                     }
                 }
@@ -314,7 +333,9 @@ export const useWishlistStore = create<WishlistStoreState>()(
 
             removeItem: async (itemId) => {
                 const previousItems = get().items;
-                const timestamp = Date.now();
+                const timestamp = nextMonotonicTimestamp(
+                    previousItems.find((i) => i.id === itemId)?.updatedAt
+                );
 
                 set((state) => ({
                     items: state.items.filter((item) => item.id !== itemId)
@@ -326,7 +347,7 @@ export const useWishlistStore = create<WishlistStoreState>()(
                     timestamp
                 };
 
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutation]
                     }));
@@ -348,54 +369,62 @@ export const useWishlistStore = create<WishlistStoreState>()(
                         }));
                     } else {
                         toast.error(error?.message || 'Failed to remove wishlist item.');
-                        set({ items: previousItems });
+                        // Revert only this item so concurrent edits to other rows
+                        // survive (audit B2).
+                        set((state) => ({
+                            items: revertEntities(state.items, previousItems, [itemId])
+                        }));
+                        // Rethrow so callers can skip their success toast (audit B5).
+                        throw error;
                     }
                 }
             },
 
             processQueue: async () => {
-                const { offline_mutations } = get();
-                if (offline_mutations.length === 0) return;
+                if (get().offline_mutations.length === 0) return;
 
-                const currentMutations = [...offline_mutations];
-                let needsPull = false;
-
-                while (currentMutations.length > 0) {
-                    const mutation = currentMutations[0];
-                    try {
+                // Flush sequentially via the shared outbox engine: queue drops
+                // are computed against live state so mutations enqueued while a
+                // replay is in flight survive (audit B3).
+                const { needsPull } = await flushOutbox<WishlistOfflineMutation>(
+                    () => get(),
+                    (partial) => set(partial),
+                    async (mutation) => {
                         if (mutation.type === 'ADD') {
                             await trpcClient.wishlist.addItem.mutate({
                                 id: mutation.id,
                                 ...mutation.payload
                             });
-                        } else if (mutation.type === 'UPDATE') {
-                            const res = await trpcClient.wishlist.updateItem.mutate({
+                            return 'done';
+                        }
+                        if (mutation.type === 'UPDATE') {
+                            const result = await trpcClient.wishlist.updateItem.mutate({
                                 itemId: mutation.itemId,
                                 ...mutation.payload,
                                 clientTimestamp: mutation.timestamp
                             });
-                            if (res.ignored) needsPull = true;
-                        } else if (mutation.type === 'DELETE') {
-                            const res = await trpcClient.wishlist.removeItem.mutate({
-                                itemId: mutation.itemId,
-                                clientTimestamp: mutation.timestamp
-                            });
-                            if (res.ignored) needsPull = true;
+                            return result.ignored ? 'ignored' : 'done';
                         }
-
-                        currentMutations.shift();
-                        set({ offline_mutations: [...currentMutations] });
-                    } catch (error: any) {
-                        if (isClientNetworkError(error)) {
-                            break;
+                        const result = await trpcClient.wishlist.removeItem.mutate({
+                            itemId: mutation.itemId,
+                            clientTimestamp: mutation.timestamp
+                        });
+                        return result.ignored ? 'ignored' : 'done';
+                    },
+                    (mutation) => {
+                        // A permanently rejected replayed ADD leaves its
+                        // optimistic row behind — drop the ghost (audit B4).
+                        if (mutation.type === 'ADD') {
+                            set((state) => ({
+                                items: state.items.filter((i) => i.id !== mutation.id)
+                            }));
                         }
-                        currentMutations.shift();
-                        needsPull = true;
-                        set({ offline_mutations: [...currentMutations] });
                     }
-                }
+                );
 
-                if (get().offline_mutations.length === 0 && needsPull) {
+                // If the server overruled us (LWW-ignored write or dropped
+                // logic error), pull the true state to fix the UI (audit B9).
+                if (needsPull) {
                     void get().pullChanges();
                 }
             },
