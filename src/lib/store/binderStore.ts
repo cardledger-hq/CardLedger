@@ -35,6 +35,9 @@ import {
 
 let isPulling = false;
 let pendingPull = false;
+// Sync corrections (LWW-ignored / dropped mutations) whose pull had to wait
+// for the outbox to drain; re-armed on the next processQueue pass.
+let pendingSyncPull = false;
 
 type PendingBinderCreateOutcome = 'synced' | 'queued' | 'failed';
 const pendingBinderCreates = new Map<string, Promise<PendingBinderCreateOutcome>>();
@@ -1366,7 +1369,7 @@ export const useBinderStore = create<BinderStoreState>()(
 
                 // If the server overruled us (LWW-ignored write or dropped
                 // logic error), pull the true state to fix the UI (audit B9).
-                if (needsPull) {
+                if (needsPull || pendingSyncPull) {
                     void get().pullChanges();
                 }
             },
@@ -1374,6 +1377,15 @@ export const useBinderStore = create<BinderStoreState>()(
             pullChanges: async () => {
                 const { lastSynced, userId } = get();
                 if (!userId || !lastSynced) return;
+
+                // Never merge server rows while outbox mutations are pending:
+                // the server copy of queued rows is stale and would clobber
+                // optimistic state. Defer and re-arm instead of losing the pull.
+                if (get().offline_mutations.length > 0) {
+                    pendingSyncPull = true;
+                    return;
+                }
+                pendingSyncPull = false;
 
                 if (isPulling) {
                     pendingPull = true;

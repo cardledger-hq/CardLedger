@@ -142,6 +142,40 @@ describe('profileStore', () => {
         expect(mockPullChangesQuery).toHaveBeenCalled();
     });
 
+    it('defers sync correction until the outbox drains, then re-pulls (review finding)', async () => {
+        // Queue two outbox records (display + showcase do not coalesce).
+        Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+        await useProfileStore.getState().updateDisplay({ bio: 'Offline one' });
+        await useProfileStore
+            .getState()
+            .setShowcaseSlots([{ slotIndex: 0, collectionEntryId: 'ce_2' }]);
+        expect(useProfileStore.getState().offline_mutations).toHaveLength(2);
+
+        // Back online: first replay is LWW-ignored (needsPull), second dies on
+        // a network error mid-flush so the outbox is still busy at the end.
+        Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+        const networkError = Object.assign(new Error('fetch failed'), {});
+        mockUpdateDisplayMutate.mockResolvedValueOnce({ ignored: true });
+        mockSetShowcaseSlotsMutate.mockRejectedValueOnce(networkError);
+        await useProfileStore.getState().processQueue();
+
+        // The correction pull must NOT run against a busy outbox (it would
+        // clobber still-queued optimistic rows) — but it must not be lost.
+        expect(mockPullChangesQuery).not.toHaveBeenCalled();
+        expect(useProfileStore.getState().offline_mutations).toHaveLength(1);
+
+        // Next flush drains the queue → the deferred correction re-arms and runs.
+        mockSetShowcaseSlotsMutate.mockResolvedValueOnce({
+            showcaseCards: [],
+            lastModified: Date.now()
+        });
+        mockPullChangesQuery.mockResolvedValueOnce({ changed: false, timestamp: Date.now() });
+        await useProfileStore.getState().processQueue();
+
+        expect(useProfileStore.getState().offline_mutations).toHaveLength(0);
+        expect(mockPullChangesQuery).toHaveBeenCalled();
+    });
+
     it('removes showcase card and clears featured binder locally on delete', () => {
         useProfileStore.getState().removeShowcaseEntryLocally('ce_1');
         useProfileStore.getState().clearShowcaseBinderLocally('binder_1');

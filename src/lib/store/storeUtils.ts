@@ -22,8 +22,7 @@ const NON_NETWORK_TRPC_CODES = new Set([
     'NOT_FOUND',
     'UNAUTHORIZED',
     'FORBIDDEN',
-    'CONFLICT',
-    'TOO_MANY_REQUESTS'
+    'CONFLICT'
 ]);
 
 /**
@@ -42,11 +41,11 @@ export function isClientNetworkError(error: unknown): boolean {
     if (code && NON_NETWORK_TRPC_CODES.has(code)) {
         return false;
     }
-    // Transient server failures (5xx — restarts, deploys, migrations, DB
-    // hiccups) must stay queued and retried; treating them as permanent
-    // silently discards the user's outbox mutation.
+    // Transient failures (429 rate limits, 5xx server errors — restarts,
+    // deploys, migrations, DB hiccups) must stay queued and retried; treating
+    // them as permanent silently discards the user's outbox mutation.
     const httpStatus = err?.data?.httpStatus;
-    if (typeof httpStatus === 'number' && httpStatus >= 500) {
+    if (httpStatus === 429 || (typeof httpStatus === 'number' && httpStatus >= 500)) {
         return true;
     }
     const msg = err?.message?.toLowerCase() ?? '';

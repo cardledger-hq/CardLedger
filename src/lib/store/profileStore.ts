@@ -24,6 +24,9 @@ import {
 
 let isPulling = false;
 let pendingPull = false;
+// Sync corrections (LWW-ignored / dropped mutations) whose pull had to wait
+// for the outbox to drain; re-armed on the next processQueue pass.
+let pendingSyncPull = false;
 
 export interface FrontendUserProfile {
     id: string;
@@ -598,8 +601,9 @@ export const useProfileStore = create<ProfileStoreState>()(
 
                 // LWW-ignored writes or dropped logic errors leave local state
                 // stale — pull the winning server state (audit B9). pullChanges
-                // self-guards against a still-non-empty outbox.
-                if (needsPull) {
+                // defers while the outbox is busy and re-arms via
+                // pendingSyncPull, so this is safe even after a partial flush.
+                if (needsPull || pendingSyncPull) {
                     await get().pullChanges();
                 }
             },
@@ -611,7 +615,15 @@ export const useProfileStore = create<ProfileStoreState>()(
                 }
                 const lastSynced = get().lastSynced;
                 if (!lastSynced) return;
-                if (get().offline_mutations.length > 0) return;
+                // Never merge server rows while outbox mutations are pending:
+                // they own their rows' truth until replayed. Defer instead of
+                // silently dropping the pull (review finding: an LWW-ignored
+                // write with a busy outbox lost its correction entirely).
+                if (get().offline_mutations.length > 0) {
+                    pendingSyncPull = true;
+                    return;
+                }
+                pendingSyncPull = false;
 
                 isPulling = true;
                 try {

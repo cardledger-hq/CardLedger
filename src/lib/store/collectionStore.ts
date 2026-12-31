@@ -23,6 +23,10 @@ import { useProfileStore } from './profileStore';
 
 let isPulling = false;
 let pendingPull = false;
+// A sync correction (LWW-ignored or permanently dropped outbox mutation)
+// whose pull had to wait for the outbox to drain; re-armed on the next
+// processQueue pass (review finding: needsPull with a non-empty queue).
+let pendingSyncPull = false;
 
 export type FrontendCollectionEntry = Omit<
     CollectionEntry,
@@ -806,13 +810,25 @@ export const useCollectionStore = create<CollectionStoreState>()(
 
                 // If the server overruled us (LWW-ignored write or dropped
                 // logic error), pull the true state to fix the UI (audit B9).
-                if (needsPull) {
+                // pullChanges defers while the outbox is busy and re-arms via
+                // pendingSyncPull, so this is safe even after a partial flush.
+                if (needsPull || pendingSyncPull) {
                     void get().pullChanges();
                 }
             },
             pullChanges: async () => {
                 const { lastSynced, userId, entries } = get();
                 if (!userId || !lastSynced) return;
+
+                // Never merge server rows while outbox mutations are pending:
+                // the server copy of queued rows is stale and would clobber
+                // optimistic state (B2). Defer instead of dropping the pull —
+                // the flag is re-checked at the end of every processQueue.
+                if (get().offline_mutations.length > 0) {
+                    pendingSyncPull = true;
+                    return;
+                }
+                pendingSyncPull = false;
 
                 if (isPulling) {
                     // console.log('[Sync] Pull in progress. Flagging for a follow-up sweep.');

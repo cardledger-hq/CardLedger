@@ -61,6 +61,10 @@ describe('isClientNetworkError', () => {
         expect(isClientNetworkError(trpcError('INTERNAL_SERVER_ERROR', 503))).toBe(true);
     });
 
+    it('treats rate limits (429) as retryable', () => {
+        expect(isClientNetworkError(trpcError('TOO_MANY_REQUESTS', 429))).toBe(true);
+    });
+
     it('treats 4xx business rejections as permanent', () => {
         expect(isClientNetworkError(trpcError('BAD_REQUEST', 400))).toBe(false);
         expect(isClientNetworkError(trpcError('NOT_FOUND', 404))).toBe(false);
