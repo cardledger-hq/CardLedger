@@ -27,8 +27,6 @@ import {
     BookOpen,
     ChevronLeft,
     ChevronRight,
-    ChevronsLeft,
-    ChevronsRight,
     ExternalLink,
     Globe,
     List,
@@ -49,25 +47,20 @@ import {
     DrawerHeader,
     DrawerTitle
 } from '@/src/components/ui/drawer';
-import { Input } from '@/src/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
-import { BinderVisibility, CardCondition, TradeStatus } from '@/prisma/generated/enums';
+import { BinderVisibility } from '@/prisma/generated/enums';
 import { getSlotCoordinates } from '@/src/shared-types/binder';
 import {
-    buildBinderPageSlots,
+    computeBinderPagination,
     computeBinderSummary,
+    DEFAULT_NEW_BINDER_COLS,
+    DEFAULT_NEW_BINDER_ROWS,
     formatBinderDate,
-    getBinderPageCount,
     resolveBinderColorStyle,
     resolveBinderSlots,
+    type BinderPocketCell,
     ResolvedBinderSlot
 } from '@/src/shared-types/binderView';
-import { formatGradeBadge } from '@/src/shared-types/grading';
-import {
-    getTradeStatusPillClasses,
-    TRADE_STATUS_BADGE_LABELS,
-    VARIANT_SHORT_LABELS
-} from '@/src/shared-types/wishlist';
 import { useBinderStore } from '@/src/lib/store/binderStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useProfileStore } from '@/src/lib/store/profileStore';
@@ -76,10 +69,15 @@ import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
 import { BinderCard } from './BinderCard';
 import {
-    BinderPageSheet,
+    BinderPageGrid,
+    BinderPagination,
     BinderSlotListRow,
     BinderSpineGutter,
-    BinderSpreadShell
+    BinderSpreadShell,
+    BinderSummaryStats,
+    type BinderViewModeOption,
+    SlotBadges,
+    ViewModeToggle
 } from './BinderShell';
 import { BinderFormModal } from './BinderFormModal';
 import {
@@ -89,6 +87,7 @@ import {
 } from './BinderPickerPanel';
 import { BinderSlotModal } from './BinderSlotModal';
 import { useBinderCardLookup } from './useBinderCardLookup';
+import { useBinderKeyboardNav } from './useBinderKeyboardNav';
 import { useIsDesktopLg } from '@/hooks/useMediaQuery';
 import { sharePublicLink } from '@/src/lib/shareLink';
 import { toast } from 'sonner';
@@ -102,6 +101,12 @@ type PocketDragData = {
 type ActiveDragState =
     | { kind: 'slot'; slot: ResolvedBinderSlot }
     | { kind: 'picker'; cardName: string; imageKey: string | null; isChase: boolean };
+
+const EDITOR_VIEW_MODE_OPTIONS: readonly BinderViewModeOption<'spread' | 'single' | 'list'>[] = [
+    { value: 'spread', label: 'Spread', icon: BookOpen, desktopOnly: true },
+    { value: 'single', label: 'Page', icon: RectangleVertical },
+    { value: 'list', label: 'List', icon: List }
+];
 
 function BinderRemoveDropOverlay({
     id,
@@ -389,69 +394,6 @@ function BinderPocketCellView({
     );
 }
 
-function BinderPageGrid({
-    pageIndex,
-    cols,
-    rows,
-    slots,
-    targetedSlotIndex,
-    isSidebarDragging,
-    draggingSlotId,
-    draggingOriginSlotIndex,
-    swapPreviewSlot,
-    onSelectFilled,
-    onSelectEmpty
-}: {
-    pageIndex: number;
-    cols: number;
-    rows: number;
-    slots: readonly ResolvedBinderSlot[];
-    targetedSlotIndex: number | null;
-    isSidebarDragging: boolean;
-    draggingSlotId: string | null;
-    draggingOriginSlotIndex: number | null;
-    swapPreviewSlot: ResolvedBinderSlot | null;
-    onSelectFilled: (slot: ResolvedBinderSlot) => void;
-    onSelectEmpty: (slotIndex: number) => void;
-}) {
-    const pockets = useMemo(
-        () => buildBinderPageSlots(slots, pageIndex, cols, rows),
-        [slots, pageIndex, cols, rows]
-    );
-    const filledCount = pockets.filter((p) => p.entry !== null).length;
-
-    return (
-        <BinderPageSheet
-            pageNumber={pageIndex + 1}
-            filledCount={filledCount}
-            capacity={cols * rows}
-        >
-            {/* Strict non-collapsing fixed-pocket grid on ALL screen sizes */}
-            <div
-                data-testid={`binder-page-grid-${pageIndex}`}
-                className='grid gap-1.5 sm:gap-2'
-                style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
-            >
-                {pockets.map((pocket) => (
-                    <BinderPocketCellView
-                        key={pocket.slotIndex}
-                        slotIndex={pocket.slotIndex}
-                        entry={pocket.entry}
-                        isTargeted={targetedSlotIndex === pocket.slotIndex}
-                        isSidebarDragging={isSidebarDragging}
-                        draggingSlotId={draggingSlotId}
-                        swapPreviewSlot={
-                            draggingOriginSlotIndex === pocket.slotIndex ? swapPreviewSlot : null
-                        }
-                        onSelectFilled={onSelectFilled}
-                        onSelectEmpty={onSelectEmpty}
-                    />
-                ))}
-            </div>
-        </BinderPageSheet>
-    );
-}
-
 export interface BinderSpreadEditorProps {
     binderId: string;
 }
@@ -490,7 +432,6 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
 
     const [currentPage, setCurrentPage] = useState(0); // 0-based
     const [requestedPages, setRequestedPages] = useState(0);
-    const [pageInputDraft, setPageInputDraft] = useState<string | null>(null);
     const [viewMode, setViewMode] = useState<'spread' | 'single' | 'list'>('spread');
     const [pickerOpen, setPickerOpen] = useState(false);
     const [targetedSlotIndex, setTargetedSlotIndex] = useState<number | null>(null);
@@ -516,25 +457,24 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
     const isTwoPageSpread = isDesktop && effectiveViewMode === 'spread';
     const isPageView = effectiveViewMode !== 'list';
 
-    const minPages = isTwoPageSpread ? 2 : 1;
-    const basePages = binder
-        ? getBinderPageCount(binderEntries, binder.cols, binder.rows, 0, minPages)
-        : minPages;
-    const minRequiredPages = isTwoPageSpread ? Math.ceil(basePages / 2) * 2 : basePages;
-    const totalPages = binder
-        ? getBinderPageCount(binderEntries, binder.cols, binder.rows, requestedPages, minPages)
-        : minPages;
-    const pageStep = isTwoPageSpread ? 2 : 1;
-    const displayTotalPages = isTwoPageSpread ? Math.ceil(totalPages / 2) * 2 : totalPages;
-    const maxStartPage = isTwoPageSpread
-        ? Math.max(0, displayTotalPages - 2)
-        : Math.max(0, displayTotalPages - 1);
-    const safeStartPage = isTwoPageSpread
-        ? Math.min(Math.floor(currentPage / 2) * 2, maxStartPage)
-        : Math.min(currentPage, Math.max(0, displayTotalPages - 1));
-    const rightPageIndex = safeStartPage + 1;
-    const isOnLastPage = safeStartPage >= maxStartPage;
-    const canRemoveTrailingPage = displayTotalPages > minRequiredPages;
+    const pagination = computeBinderPagination({
+        entries: binder ? binderEntries : [],
+        cols: binder?.cols ?? DEFAULT_NEW_BINDER_COLS,
+        rows: binder?.rows ?? DEFAULT_NEW_BINDER_ROWS,
+        currentPage,
+        isTwoPageSpread,
+        requestedPages
+    });
+    const {
+        pageStep,
+        displayTotalPages,
+        maxStartPage,
+        safeStartPage,
+        rightPageIndex,
+        isOnLastPage,
+        minRequiredPages,
+        canRemoveTrailingPage
+    } = pagination;
 
     const handleAddPage = useCallback(() => {
         const nextDisplayTotal = displayTotalPages + pageStep;
@@ -566,50 +506,22 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
         (pickerOpen && !isDesktop);
 
     // Accessible keyboard ArrowLeft / ArrowRight page navigation (spread & single page modes)
-    useEffect(() => {
-        if (!isPageView || !binder) return;
-
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-            if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-            if (activeDrag !== null) return;
-            if (hasModalOpen) {
-                return;
-            }
-            if (
-                document.querySelector(
-                    '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]'
-                )
-            ) {
-                return;
-            }
-            const target = e.target;
-            if (target instanceof HTMLElement) {
-                if (
-                    target.isContentEditable ||
-                    ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
-                    Boolean(
-                        target.closest(
-                            'input, textarea, select, [contenteditable="true"], [role="slider"], [role="spinbutton"], [role="combobox"], [role="tab"], [role="tablist"], [role="radiogroup"], [role="radio"], [role="listbox"], [role="menu"], [role="menuitem"], [role="textbox"]'
-                        )
-                    )
-                ) {
-                    return;
-                }
-            }
-
-            if (e.key === 'ArrowLeft' && safeStartPage > 0) {
+    useBinderKeyboardNav({
+        enabled: isPageView && binder !== null,
+        blocked: activeDrag !== null || hasModalOpen,
+        onPrev: (e) => {
+            if (safeStartPage > 0) {
                 e.preventDefault();
                 setCurrentPage((p) => Math.max(0, p - pageStep));
-            } else if (e.key === 'ArrowRight' && safeStartPage < maxStartPage) {
+            }
+        },
+        onNext: (e) => {
+            if (safeStartPage < maxStartPage) {
                 e.preventDefault();
                 setCurrentPage((p) => Math.min(maxStartPage, p + pageStep));
             }
-        };
-
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isPageView, binder, activeDrag, hasModalOpen, safeStartPage, maxStartPage, pageStep]);
+        }
+    });
 
     // Auto-turn pages while dragging a card onto the left/right spread edge
     useEffect(() => {
@@ -731,6 +643,38 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
 
     const colorStyle = resolveBinderColorStyle(binder.color);
 
+    const handleAdd = async (args: {
+        collectionEntryId?: string;
+        cardId?: string;
+        slotIndex?: number;
+        chaseDefaults?: ChaseSlotDefaults;
+        replaceOccupant?: boolean;
+        replacedName?: string;
+        addedName?: string;
+        successMessage: string;
+    }) => {
+        const added = await addEntry({
+            binderId: binder.id,
+            collectionEntryId: args.collectionEntryId,
+            cardId: args.cardId,
+            slotIndex: args.slotIndex,
+            desiredVariant: args.chaseDefaults?.desiredVariant ?? null,
+            desiredCondition: args.chaseDefaults?.desiredCondition ?? null,
+            desiredGradingCompany: args.chaseDefaults?.desiredGradingCompany ?? null,
+            desiredGrade: args.chaseDefaults?.desiredGrade ?? null,
+            note: args.chaseDefaults?.note ?? null,
+            replaceOccupant: args.replaceOccupant ?? false
+        });
+        if (added) {
+            toast.success(
+                args.replaceOccupant && args.replacedName && args.addedName
+                    ? `Replaced ${args.replacedName} with ${args.addedName}`
+                    : args.successMessage
+            );
+            setTargetedSlotIndex(null);
+        }
+    };
+
     const handleAddCollectionCopy = async (
         collectionEntryId: string,
         slotIndex?: number,
@@ -738,20 +682,14 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
         replacedName?: string,
         addedName?: string
     ) => {
-        const added = await addEntry({
-            binderId: binder.id,
+        await handleAdd({
             collectionEntryId,
             slotIndex,
-            replaceOccupant
+            replaceOccupant,
+            replacedName,
+            addedName,
+            successMessage: 'Added to binder'
         });
-        if (added) {
-            toast.success(
-                replaceOccupant && replacedName && addedName
-                    ? `Replaced ${replacedName} with ${addedName}`
-                    : 'Added to binder'
-            );
-            setTargetedSlotIndex(null);
-        }
     };
 
     const handleAddChaseCard = async (
@@ -762,25 +700,15 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
         replacedName?: string,
         addedName?: string
     ) => {
-        const added = await addEntry({
-            binderId: binder.id,
+        await handleAdd({
             cardId,
             slotIndex,
-            desiredVariant: chaseDefaults?.desiredVariant ?? null,
-            desiredCondition: chaseDefaults?.desiredCondition ?? null,
-            desiredGradingCompany: chaseDefaults?.desiredGradingCompany ?? null,
-            desiredGrade: chaseDefaults?.desiredGrade ?? null,
-            note: chaseDefaults?.note ?? null,
-            replaceOccupant
+            chaseDefaults,
+            replaceOccupant,
+            replacedName,
+            addedName,
+            successMessage: 'Added chase slot'
         });
-        if (added) {
-            toast.success(
-                replaceOccupant && replacedName && addedName
-                    ? `Replaced ${replacedName} with ${addedName}`
-                    : 'Added chase slot'
-            );
-            setTargetedSlotIndex(null);
-        }
     };
 
     const handleRemovePage = () => {
@@ -967,19 +895,6 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
             : null;
     const isSidebarDragging = activeDrag?.kind === 'picker';
 
-    const commitPageInput = () => {
-        if (pageInputDraft === null) return;
-        const parsed = Number.parseInt(pageInputDraft, 10);
-        if (Number.isFinite(parsed)) {
-            const clamped = Math.min(displayTotalPages, Math.max(1, parsed));
-            const targetStart = isTwoPageSpread
-                ? Math.min(Math.floor((clamped - 1) / 2) * 2, maxStartPage)
-                : Math.min(clamped - 1, maxStartPage);
-            setCurrentPage(targetStart);
-        }
-        setPageInputDraft(null);
-    };
-
     const addPageLabel = isTwoPageSpread ? 'Add pages' : 'Add page';
     const addPageTooltip = isTwoPageSpread ? 'Add 2-page spread' : 'Add page';
 
@@ -1052,53 +967,13 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
     );
 
     const viewModeToggle = (
-        <div
-            role='group'
-            aria-label='View mode'
-            className='inline-flex items-center rounded-lg border border-border bg-background p-0.5'
-        >
-            {isDesktop && (
-                <button
-                    type='button'
-                    aria-pressed={effectiveViewMode === 'spread'}
-                    onClick={() => setViewMode('spread')}
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                        effectiveViewMode === 'spread'
-                            ? 'bg-primary text-primary-foreground'
-                            : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                >
-                    <BookOpen className='h-3.5 w-3.5' aria-hidden='true' />
-                    Spread
-                </button>
-            )}
-            <button
-                type='button'
-                aria-pressed={effectiveViewMode === 'single'}
-                onClick={() => setViewMode('single')}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    effectiveViewMode === 'single'
-                        ? 'bg-primary text-primary-foreground'
-                        : 'text-muted-foreground hover:text-foreground'
-                }`}
-            >
-                <RectangleVertical className='h-3.5 w-3.5' aria-hidden='true' />
-                Page
-            </button>
-            <button
-                type='button'
-                aria-pressed={effectiveViewMode === 'list'}
-                onClick={() => setViewMode('list')}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    effectiveViewMode === 'list'
-                        ? 'bg-primary text-primary-foreground'
-                        : 'text-muted-foreground hover:text-foreground'
-                }`}
-            >
-                <List className='h-3.5 w-3.5' aria-hidden='true' />
-                List
-            </button>
-        </div>
+        <ViewModeToggle
+            ariaLabel='View mode'
+            options={EDITOR_VIEW_MODE_OPTIONS}
+            value={effectiveViewMode}
+            onChange={setViewMode}
+            isDesktop={isDesktop}
+        />
     );
 
     const addCardsButton = (
@@ -1120,26 +995,24 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
 
     const metadataStrip = (
         <div className='flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums'>
-            <span>
-                <strong className='text-foreground'>{summary.ownedCount}</strong> owned
-            </span>
-            {summary.chaseCount > 0 && (
-                <span>
-                    <strong className='text-foreground'>{summary.chaseCount}</strong> chase (
-                    {summary.completionPercent}%)
-                </span>
-            )}
-            <span>
-                Value:{' '}
-                <strong className='text-foreground'>
-                    {formatPrice(summary.totalMarketValue)}
-                </strong>
-                {summary.unpricedGradedCount > 0
-                    ? ` (+ ${summary.unpricedGradedCount} unpriced)`
-                    : ''}
-            </span>
+            <BinderSummaryStats summary={summary} formatPrice={formatPrice} alwaysShowValue />
             {createdLabel && <span>Created {createdLabel}</span>}
         </div>
+    );
+
+    const renderPocketCell = (pocket: BinderPocketCell) => (
+        <BinderPocketCellView
+            slotIndex={pocket.slotIndex}
+            entry={pocket.entry}
+            isTargeted={effectiveTargetedSlotIndex === pocket.slotIndex}
+            isSidebarDragging={isSidebarDragging}
+            draggingSlotId={draggingSlotId}
+            swapPreviewSlot={
+                draggingOriginSlotIndex === pocket.slotIndex ? swapPreviewSlot : null
+            }
+            onSelectFilled={handleSelectFilledPocket}
+            onSelectEmpty={handleSelectEmptyPocket}
+        />
     );
 
     return (
@@ -1295,13 +1168,8 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                             cols={binder.cols}
                                             rows={binder.rows}
                                             slots={resolvedSlots}
-                                            targetedSlotIndex={effectiveTargetedSlotIndex}
-                                            isSidebarDragging={isSidebarDragging}
-                                            draggingSlotId={draggingSlotId}
-                                            draggingOriginSlotIndex={draggingOriginSlotIndex}
-                                            swapPreviewSlot={swapPreviewSlot}
-                                            onSelectFilled={handleSelectFilledPocket}
-                                            onSelectEmpty={handleSelectEmptyPocket}
+                                            testId={`binder-page-grid-${safeStartPage}`}
+                                            renderCell={renderPocketCell}
                                         />
 
                                         {/* Center spine crease & Right Page (desktop 2-page spread only) */}
@@ -1313,17 +1181,8 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                                     cols={binder.cols}
                                                     rows={binder.rows}
                                                     slots={resolvedSlots}
-                                                    targetedSlotIndex={
-                                                        effectiveTargetedSlotIndex
-                                                    }
-                                                    isSidebarDragging={isSidebarDragging}
-                                                    draggingSlotId={draggingSlotId}
-                                                    draggingOriginSlotIndex={
-                                                        draggingOriginSlotIndex
-                                                    }
-                                                    swapPreviewSlot={swapPreviewSlot}
-                                                    onSelectFilled={handleSelectFilledPocket}
-                                                    onSelectEmpty={handleSelectEmptyPocket}
+                                                    testId={`binder-page-grid-${rightPageIndex}`}
+                                                    renderCell={renderPocketCell}
                                                 />
                                             </>
                                         )}
@@ -1362,161 +1221,21 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                     >
                                         {/* First / Prev / Page [n] of N / Next or Add / Last */}
                                         <div className='flex flex-1 items-center justify-center gap-1.5'>
-                                            <EditorTooltip
-                                                suppressed={hasModalOpen}
-                                                label='First page'
-                                            >
-                                                <span className='inline-flex'>
-                                                    <Button
-                                                        type='button'
-                                                        variant='outline'
-                                                        size='icon'
-                                                        aria-label='First page'
-                                                        disabled={safeStartPage === 0}
-                                                        onClick={() => setCurrentPage(0)}
-                                                        className='h-8 w-8 shrink-0'
-                                                    >
-                                                        <ChevronsLeft
-                                                            className='h-3.5 w-3.5'
-                                                            aria-hidden='true'
-                                                        />
-                                                    </Button>
-                                                </span>
-                                            </EditorTooltip>
-
-                                            <EditorTooltip
-                                                suppressed={hasModalOpen}
-                                                label='Previous page'
-                                            >
-                                                <span className='inline-flex'>
-                                                    <Button
-                                                        type='button'
-                                                        variant='outline'
-                                                        size='icon'
-                                                        aria-label='Previous page'
-                                                        disabled={safeStartPage === 0}
-                                                        onClick={() =>
-                                                            setCurrentPage((p) =>
-                                                                Math.max(0, p - pageStep)
-                                                            )
-                                                        }
-                                                        className='h-8 w-8 shrink-0'
-                                                    >
-                                                        <ChevronLeft
-                                                            className='h-3.5 w-3.5'
-                                                            aria-hidden='true'
-                                                        />
-                                                    </Button>
-                                                </span>
-                                            </EditorTooltip>
-
-                                            <div className='flex items-center gap-1.5 px-0.5'>
-                                                <span className='text-muted-foreground'>Page</span>
-                                                <Input
-                                                    type='text'
-                                                    inputMode='numeric'
-                                                    pattern='[0-9]*'
-                                                    aria-label='Go to page'
-                                                    value={
-                                                        pageInputDraft ?? String(safeStartPage + 1)
-                                                    }
-                                                    onFocus={(e) => {
-                                                        setPageInputDraft(
-                                                            String(safeStartPage + 1)
-                                                        );
-                                                        e.currentTarget.select();
-                                                    }}
-                                                    onChange={(e) =>
-                                                        setPageInputDraft(
-                                                            e.target.value.replace(/[^0-9]/g, '')
-                                                        )
-                                                    }
-                                                    onBlur={commitPageInput}
-                                                    onKeyDown={(e) => {
-                                                        if (e.key === 'Enter') {
-                                                            e.preventDefault();
-                                                            commitPageInput();
-                                                            e.currentTarget.blur();
-                                                        } else if (e.key === 'Escape') {
-                                                            e.preventDefault();
-                                                            setPageInputDraft(null);
-                                                            e.currentTarget.blur();
-                                                        }
-                                                    }}
-                                                    className='h-8 w-11 bg-background px-1.5 text-center text-xs font-medium tabular-nums'
-                                                />
-                                                <span className='whitespace-nowrap tabular-nums text-muted-foreground'>
-                                                    of {displayTotalPages}
-                                                </span>
-                                            </div>
-
-                                            <EditorTooltip
-                                                suppressed={hasModalOpen}
-                                                label={isOnLastPage ? addPageTooltip : 'Next page'}
-                                            >
-                                                <span className='inline-flex'>
-                                                    {isOnLastPage ? (
-                                                        <Button
-                                                            type='button'
-                                                            variant='outline'
-                                                            size='icon'
-                                                            aria-label={addPageLabel}
-                                                            onClick={handleAddPage}
-                                                            className='h-8 w-8 shrink-0 border-dashed border-primary/50 text-primary hover:bg-primary/10'
-                                                        >
-                                                            <Plus
-                                                                className='h-3.5 w-3.5'
-                                                                aria-hidden='true'
-                                                            />
-                                                        </Button>
-                                                    ) : (
-                                                        <Button
-                                                            type='button'
-                                                            variant='outline'
-                                                            size='icon'
-                                                            aria-label='Next page'
-                                                            onClick={() =>
-                                                                setCurrentPage((p) =>
-                                                                    Math.min(
-                                                                        maxStartPage,
-                                                                        p + pageStep
-                                                                    )
-                                                                )
-                                                            }
-                                                            className='h-8 w-8 shrink-0'
-                                                        >
-                                                            <ChevronRight
-                                                                className='h-3.5 w-3.5'
-                                                                aria-hidden='true'
-                                                            />
-                                                        </Button>
-                                                    )}
-                                                </span>
-                                            </EditorTooltip>
-
-                                            <EditorTooltip
-                                                suppressed={hasModalOpen}
-                                                label='Last page'
-                                            >
-                                                <span className='inline-flex'>
-                                                    <Button
-                                                        type='button'
-                                                        variant='outline'
-                                                        size='icon'
-                                                        aria-label='Last page'
-                                                        disabled={isOnLastPage}
-                                                        onClick={() => setCurrentPage(maxStartPage)}
-                                                        className='h-8 w-8 shrink-0'
-                                                    >
-                                                        <ChevronsRight
-                                                            className='h-3.5 w-3.5'
-                                                            aria-hidden='true'
-                                                        />
-                                                    </Button>
-                                                </span>
-                                            </EditorTooltip>
+                                            <BinderPagination
+                                                pagination={pagination}
+                                                onSetCurrentPage={setCurrentPage}
+                                                addPage={{
+                                                    label: addPageLabel,
+                                                    tooltip: addPageTooltip,
+                                                    onClick: handleAddPage
+                                                }}
+                                                decorate={(label, button) => (
+                                                    <EditorTooltip suppressed={hasModalOpen} label={label}>
+                                                        <span className='inline-flex'>{button}</span>
+                                                    </EditorTooltip>
+                                                )}
+                                            />
                                         </div>
-
                                         {/* Row 2 (mobile) / Right cluster (desktop): Remove trailing empty page */}
                                         <div className='flex items-center justify-center border-t border-border/60 pt-2 sm:border-l sm:border-t-0 sm:pl-2 sm:pt-0'>
                                             <EditorTooltip
@@ -1577,11 +1296,6 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                                 binder.cols,
                                                 binder.rows
                                             );
-                                            const isGraded =
-                                                !slot.isChase &&
-                                                slot.condition === CardCondition.graded &&
-                                                slot.gradingCompany &&
-                                                slot.grade;
                                             return (
                                                 <BinderSlotListRow
                                                     key={slot.id}
@@ -1591,47 +1305,11 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                                                     isChase={slot.isChase}
                                                     onClick={() => setSelectedSlotId(slot.id)}
                                                     trailing={
-                                                        <div className='flex shrink-0 items-center gap-2 text-xs'>
-                                                            {slot.isChase ? (
-                                                                <span className='rounded border border-border bg-muted px-2 py-0.5 font-medium text-muted-foreground'>
-                                                                    Chase
-                                                                </span>
-                                                            ) : (
-                                                                <>
-                                                                    <span className='hidden rounded border border-border bg-muted/40 px-2 py-0.5 text-muted-foreground sm:inline-flex'>
-                                                                        {isGraded
-                                                                            ? formatGradeBadge(
-                                                                                  slot.gradingCompany,
-                                                                                  slot.grade
-                                                                              )
-                                                                            : slot.variant
-                                                                              ? VARIANT_SHORT_LABELS[
-                                                                                    slot.variant
-                                                                                ]
-                                                                              : 'Raw'}
-                                                                    </span>
-                                                                    {slot.tradeStatus !==
-                                                                        TradeStatus.NONE && (
-                                                                        <span
-                                                                            className={`rounded border px-2 py-0.5 font-semibold ${getTradeStatusPillClasses(slot.tradeStatus)}`}
-                                                                        >
-                                                                            {
-                                                                                TRADE_STATUS_BADGE_LABELS[
-                                                                                    slot.tradeStatus
-                                                                                ]
-                                                                            }
-                                                                        </span>
-                                                                    )}
-                                                                    <span className='min-w-[60px] text-right font-semibold tabular-nums text-foreground'>
-                                                                        {slot.marketPrice !== null
-                                                                            ? formatPrice(
-                                                                                  slot.marketPrice
-                                                                              )
-                                                                            : '—'}
-                                                                    </span>
-                                                                </>
-                                                            )}
-                                                        </div>
+                                                        <SlotBadges
+                                                            slot={slot}
+                                                            formatPrice={formatPrice}
+                                                            className='flex shrink-0 items-center gap-2 text-xs'
+                                                        />
                                                     }
                                                 />
                                             );

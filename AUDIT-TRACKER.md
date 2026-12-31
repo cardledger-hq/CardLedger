@@ -49,18 +49,18 @@ The optimistic-update/outbox/rollback engine is copy-pasted across `wishlistStor
 
 | ID | Sev | Location | Issue | Status |
 |----|-----|----------|-------|--------|
-| C1 | high | `BinderSpreadEditor.tsx:519-536,960-971,1403-1507` vs `PublicBinderViewer.tsx:448-459,542-553,1171-1229` | Pagination stack (math, `commitPageInput`, first/prev/next/last JSX) copy-pasted verbatim → extract `BinderPagination`. | open |
-| C2 | high | `binderStore.ts:440-1194` | Optimistic set → offline check → `waitForBinderReady` → try/catch → toast + wholesale rollback boilerplate repeated 8× → `runBinderMutation` helper (~400 lines saved). (Overlaps B2.) | open |
-| C3 | med | `BinderSpreadEditor.tsx:392-453` vs `PublicBinderViewer.tsx:165-275` | Page-grid shells share `buildBinderPageSlots`/`BinderPageSheet`/identical grid classNames; only cell contents differ → `BinderPageGrid` with cell render-prop. | open |
-| C4 | med | `BinderSpreadEditor.tsx:569-612` vs `PublicBinderViewer.tsx:486-540` | Keyboard ArrowLeft/Right nav effect duplicated → shared hook. | open |
-| C5 | med | `BinderSpreadEditor.tsx:1570-1624`, `PublicBinderViewer.tsx:1246-1250,1390-1468` | `isGraded` + trailing badge cluster (variant/grade pill, trade pill, price) duplicated 3× → `SlotBadges`. | open |
-| C6 | med | `binderView.ts:322-353`, `publicBinderService.ts:356-462`, `ogImageService.ts:271-300` | Binder summary stats computed 3× — reuse `computeBinderSummary`; "first-4 preview cards" loop duplicated (`publicBinderService.ts:412-456` vs `ogImageService.ts:271-294`). | open |
-| C7 | med | `binderRouter.ts:47-68` vs `profile.ts:168` | `normalizeCoverCrop` re-implements `normalizeCardArtCrop` (same JSON column; types are aliases) and diverges by not clamping x/y/zoom → reuse `normalizeCardArtCrop`. | open |
-| C8 | low | `BinderSpreadEditor.tsx:1044-1133` vs `PublicBinderViewer.tsx:681-803` | View-mode toggle + metadata strip duplicated → `ViewModeToggle`. | open |
-| C9 | low | `binderRouter.ts:288-290 … :1144-1146` | Router postlude `pg_notify + revalidateUserProfileCache + revalidatePublicBinderCache` repeated 9× → `notifyBinderChanged(userId, binderId)`. | open |
-| C10 | low | `binderRouter.ts:708-735` vs `:899-948` | LWW collision/displacement logic duplicated between `addEntry` and `moveEntry` → shared helper. | open |
-| C11 | low | `BinderSpreadEditor.tsx:734-784` | `handleAddCollectionCopy`/`handleAddChaseCard` near-identical → one `handleAdd({...})`. | open |
-| C12 | low | `templates.tsx:390/604/765` | OG renderers repeat the 1200×630 shell. | open |
+| C1 | high | `BinderSpreadEditor.tsx:519-536,960-971,1403-1507` vs `PublicBinderViewer.tsx:448-459,542-553,1171-1229` | Pagination stack (math, `commitPageInput`, first/prev/next/last JSX) copy-pasted verbatim → extract `BinderPagination`. | fixed (#198) |
+| C2 | high | `binderStore.ts:440-1194` | Optimistic set → offline check → `waitForBinderReady` → try/catch → toast + wholesale rollback boilerplate repeated 8× → `runBinderMutation` helper (~400 lines saved). (Overlaps B2.) | fixed (#198) |
+| C3 | med | `BinderSpreadEditor.tsx:392-453` vs `PublicBinderViewer.tsx:165-275` | Page-grid shells share `buildBinderPageSlots`/`BinderPageSheet`/identical grid classNames; only cell contents differ → `BinderPageGrid` with cell render-prop. | fixed (#198) |
+| C4 | med | `BinderSpreadEditor.tsx:569-612` vs `PublicBinderViewer.tsx:486-540` | Keyboard ArrowLeft/Right nav effect duplicated → shared hook. | fixed (#198) |
+| C5 | med | `BinderSpreadEditor.tsx:1570-1624`, `PublicBinderViewer.tsx:1246-1250,1390-1468` | `isGraded` + trailing badge cluster (variant/grade pill, trade pill, price) duplicated 3× → `SlotBadges`. | fixed (#198) |
+| C6 | med | `binderView.ts:322-353`, `publicBinderService.ts:356-462`, `ogImageService.ts:271-300` | Binder summary stats computed 3× — reuse `computeBinderSummary`; "first-4 preview cards" loop duplicated (`publicBinderService.ts:412-456` vs `ogImageService.ts:271-294`). | fixed (#198) |
+| C7 | med | `binderRouter.ts:47-68` vs `profile.ts:168` | `normalizeCoverCrop` re-implements `normalizeCardArtCrop` (same JSON column; types are aliases) and diverges by not clamping x/y/zoom → reuse `normalizeCardArtCrop`. | fixed (#198) |
+| C8 | low | `BinderSpreadEditor.tsx:1044-1133` vs `PublicBinderViewer.tsx:681-803` | View-mode toggle + metadata strip duplicated → `ViewModeToggle`. | fixed (#198) |
+| C9 | low | `binderRouter.ts:288-290 … :1144-1146` | Router postlude `pg_notify + revalidateUserProfileCache + revalidatePublicBinderCache` repeated 9× → `notifyBinderChanged(userId, binderId)`. | fixed (#198) |
+| C10 | low | `binderRouter.ts:708-735` vs `:899-948` | LWW collision/displacement logic duplicated between `addEntry` and `moveEntry` → shared helper. | fixed (#198) |
+| C11 | low | `BinderSpreadEditor.tsx:734-784` | `handleAddCollectionCopy`/`handleAddChaseCard` near-identical → one `handleAdd({...})`. | fixed (#198) |
+| C12 | low | `templates.tsx:390/604/765` | OG renderers repeat the 1200×630 shell. | fixed (#198) |
 
 ---
 
@@ -103,9 +103,9 @@ The optimistic-update/outbox/rollback engine is copy-pasted across `wishlistStor
 
 | ID | Sev | Location | Issue | Status |
 |----|-----|----------|-------|--------|
-| F1 | med | `src/app/page.tsx:80-97,100-118,121-186` | Five near-identical section shells (`FadeInView > section > mx-auto grid max-w-6xl lg:grid-cols-12`) — extract `ShowcaseSection`; also fixes inconsistent fade (first two sections lack FadeInView). | open |
-| F2 | low | `Header.tsx:55-93,95-123` vs `MobileNav.tsx:33-72,104-146` | `ActiveNavLink`/`NavLinkInner` and `BindersNavLink`/`BindersNavLinkInner` duplicated → one shared `NavLink`. | open |
-| F3 | low | `UserNav.tsx:167-215` vs `Header.tsx:44-53` | UserNav hardcodes the 4 workspace hrefs/labels/badges that already exist as `workspaceNavItems` (already imported by MobileNav) — drift risk. | open |
+| F1 | med | `src/app/page.tsx:80-97,100-118,121-186` | Five near-identical section shells (`FadeInView > section > mx-auto grid max-w-6xl lg:grid-cols-12`) — extract `ShowcaseSection`; also fixes inconsistent fade (first two sections lack FadeInView). | fixed (#196) |
+| F2 | low | `Header.tsx:55-93,95-123` vs `MobileNav.tsx:33-72,104-146` | `ActiveNavLink`/`NavLinkInner` and `BindersNavLink`/`BindersNavLinkInner` duplicated → one shared `NavLink`. | fixed (#196) |
+| F3 | low | `UserNav.tsx:167-215` vs `Header.tsx:44-53` | UserNav hardcodes the 4 workspace hrefs/labels/badges that already exist as `workspaceNavItems` (already imported by MobileNav) — drift risk. | fixed (#196) |
 
 ---
 
