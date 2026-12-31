@@ -466,6 +466,16 @@ export const profileRouter = router({
                 }
             }
 
+            // A payload with only `clientTimestamp` must not bump @updatedAt —
+            // an empty `user.update` would pollute LWW with a no-op write.
+            if (Object.keys(data).length === 0) {
+                return {
+                    success: true,
+                    ignored: true,
+                    profile: serializeMyProfile(current)
+                };
+            }
+
             const updated = await prisma.user.update({
                 where: { id: userId },
                 data,
@@ -577,58 +587,62 @@ export const profileRouter = router({
                 seenEntries.add(slot.collectionEntryId);
             }
 
-            const existingSlots = await prisma.showcaseCard.findMany({
-                where: { userId },
-                orderBy: { slotIndex: 'asc' },
-                select: {
-                    id: true,
-                    slotIndex: true,
-                    collectionEntryId: true,
-                    updatedAt: true
-                }
-            });
+            // LWW + entry-ownership checks run INSIDE the same transaction as the
+            // destructive full-replace, and a transaction-scoped advisory lock
+            // serializes concurrent replaces so the checks can't be raced.
+            const result = await prisma.$transaction(async (tx) => {
+                await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
 
-            const maxUpdatedAt = existingSlots.reduce(
-                (max, s) => Math.max(max, s.updatedAt.getTime()),
-                0
-            );
-            if (maxUpdatedAt > input.clientTimestamp) {
-                return {
-                    success: true,
-                    ignored: true,
-                    showcaseCards: existingSlots,
-                    lastModified: maxUpdatedAt
-                };
-            }
-
-            if (input.slots.length > 0) {
-                const entryIds = input.slots.map((s) => s.collectionEntryId);
-                const validEntries = await prisma.collectionEntry.findMany({
-                    where: {
-                        id: { in: entryIds },
-                        userId,
-                        deletedAt: null
-                    },
-                    select: { id: true }
+                const existingSlots = await tx.showcaseCard.findMany({
+                    where: { userId },
+                    orderBy: { slotIndex: 'asc' },
+                    select: {
+                        id: true,
+                        slotIndex: true,
+                        collectionEntryId: true,
+                        updatedAt: true
+                    }
                 });
-                if (validEntries.length !== entryIds.length) {
-                    throw new TRPCError({
-                        code: 'NOT_FOUND',
-                        message: 'One or more selected cards are no longer in your collection.'
-                    });
+
+                const maxUpdatedAt = existingSlots.reduce(
+                    (max, s) => Math.max(max, s.updatedAt.getTime()),
+                    0
+                );
+                if (maxUpdatedAt > input.clientTimestamp) {
+                    return {
+                        ignored: true as const,
+                        showcaseCards: existingSlots,
+                        lastModified: maxUpdatedAt
+                    };
                 }
-            }
 
-            const user = await prisma.user.findUnique({
-                where: { id: userId },
-                select: { username: true, updatedAt: true }
-            });
-            const updatedAt = new Date(input.clientTimestamp);
-            const nextUserUpdatedAt = new Date(
-                Math.max((user?.updatedAt?.getTime() ?? 0) + 1, input.clientTimestamp)
-            );
+                if (input.slots.length > 0) {
+                    const entryIds = input.slots.map((s) => s.collectionEntryId);
+                    const validEntries = await tx.collectionEntry.findMany({
+                        where: {
+                            id: { in: entryIds },
+                            userId,
+                            deletedAt: null
+                        },
+                        select: { id: true }
+                    });
+                    if (validEntries.length !== entryIds.length) {
+                        throw new TRPCError({
+                            code: 'NOT_FOUND',
+                            message: 'One or more selected cards are no longer in your collection.'
+                        });
+                    }
+                }
 
-            const saved = await prisma.$transaction(async (tx) => {
+                const user = await tx.user.findUnique({
+                    where: { id: userId },
+                    select: { username: true, updatedAt: true }
+                });
+                const updatedAt = new Date(input.clientTimestamp);
+                const nextUserUpdatedAt = new Date(
+                    Math.max((user?.updatedAt?.getTime() ?? 0) + 1, input.clientTimestamp)
+                );
+
                 await tx.showcaseCard.deleteMany({ where: { userId } });
 
                 const created = [];
@@ -656,17 +670,31 @@ export const profileRouter = router({
                     data: { updatedAt: nextUserUpdatedAt }
                 });
 
-                return created.sort((a, b) => a.slotIndex - b.slotIndex);
+                return {
+                    ignored: false as const,
+                    showcaseCards: created.sort((a, b) => a.slotIndex - b.slotIndex),
+                    lastModified: nextUserUpdatedAt.getTime(),
+                    username: user?.username
+                };
             });
 
+            if (result.ignored) {
+                return {
+                    success: true,
+                    ignored: true,
+                    showcaseCards: result.showcaseCards,
+                    lastModified: result.lastModified
+                };
+            }
+
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
-            revalidateUserProfileCache(userId, [user?.username]);
+            revalidateUserProfileCache(userId, [result.username]);
 
             return {
                 success: true,
                 ignored: false,
-                showcaseCards: saved,
-                lastModified: nextUserUpdatedAt.getTime()
+                showcaseCards: result.showcaseCards,
+                lastModified: result.lastModified
             };
         }),
 

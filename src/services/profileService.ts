@@ -346,6 +346,61 @@ function toAvailableVariants(card: {
     return out.length > 0 ? out : [CardVariant.Normal];
 }
 
+/** Collection-entry row shape shared by showcase / trade / holdings queries. */
+type EntryRowWithCard = {
+    cardId: string;
+    updatedAt: Date;
+    variant: CardVariant;
+    condition: CardCondition;
+    gradingCompany: GradingCompany | null;
+    grade: string | null;
+    tradeStatus: TradeStatus;
+    askingPrice: Parameters<typeof toNullableRawPrice>[0];
+    tradeNote: string | null;
+    tradeHighlightRank: number | null;
+    customMarketValue: Parameters<typeof toNullableRawPrice>[0];
+    card: {
+        name: string;
+        number: string;
+        imageKey: string | null;
+        hasNormal: boolean;
+        hasHolo: boolean;
+        hasReverse: boolean;
+        hasFirstEdition: boolean;
+        set: { name: string };
+        marketStats: Parameters<typeof mapMarketStats>[0];
+    };
+};
+
+/** Shared collectionEntry→public-row core for showcase / trade / holdings. */
+function mapEntryPublicRow(ce: EntryRowWithCard) {
+    return {
+        cardId: ce.cardId,
+        cardName: ce.card.name,
+        cardNumber: ce.card.number,
+        setName: ce.card.set.name,
+        imageKey: ce.card.imageKey ?? null,
+        variant: ce.variant,
+        condition: ce.condition,
+        gradingCompany: ce.gradingCompany ?? null,
+        grade: ce.grade ?? null,
+        tradeStatus: ce.tradeStatus,
+        askingPrice: toNullableRawPrice(ce.askingPrice),
+        tradeNote: ce.tradeNote ?? null,
+        highlightRank: ce.tradeHighlightRank ?? null,
+        updatedAt: ce.updatedAt.toISOString(),
+        availableVariants: toAvailableVariants(ce.card),
+        marketValue: resolveEntryMarketValue(
+            {
+                condition: ce.condition,
+                variant: ce.variant,
+                customMarketValue: toNullableRawPrice(ce.customMarketValue)
+            },
+            mapMarketStats(ce.card.marketStats)
+        )
+    };
+}
+
 const BINDER_PUBLIC_SELECT = {
     id: true,
     name: true,
@@ -754,66 +809,18 @@ async function buildProfilePayload(
 
     const spotlightCards: PublicShowcaseCardItem[] = showcaseCardsRaw.map((row) => {
         const ce = row.collectionEntry;
-        const marketValue = resolveEntryMarketValue(
-            {
-                condition: ce.condition,
-                variant: ce.variant,
-                customMarketValue: toNullableRawPrice(ce.customMarketValue)
-            },
-            mapMarketStats(ce.card.marketStats)
-        );
         return {
             slotIndex: row.slotIndex,
             collectionEntryId: row.collectionEntryId,
-            cardId: ce.cardId,
-            cardName: ce.card.name,
-            cardNumber: ce.card.number,
-            setName: ce.card.set.name,
-            imageKey: ce.card.imageKey ?? null,
-            variant: ce.variant,
-            condition: ce.condition,
-            gradingCompany: ce.gradingCompany ?? null,
-            grade: ce.grade ?? null,
-            tradeStatus: ce.tradeStatus,
-            askingPrice: toNullableRawPrice(ce.askingPrice),
-            tradeNote: ce.tradeNote ?? null,
-            acquiredAt: ce.createdAt.toISOString(),
-            updatedAt: ce.updatedAt.toISOString(),
-            highlightRank: ce.tradeHighlightRank ?? null,
-            availableVariants: toAvailableVariants(ce.card),
-            marketValue
+            ...mapEntryPublicRow(ce),
+            acquiredAt: ce.createdAt.toISOString()
         };
     });
 
-    const tradeItems: PublicTradeEntry[] = tradeItemsRaw.map((ce) => {
-        const marketValue = resolveEntryMarketValue(
-            {
-                condition: ce.condition,
-                variant: ce.variant,
-                customMarketValue: toNullableRawPrice(ce.customMarketValue)
-            },
-            mapMarketStats(ce.card.marketStats)
-        );
-        return {
-            id: ce.id,
-            cardId: ce.cardId,
-            cardName: ce.card.name,
-            cardNumber: ce.card.number,
-            setName: ce.card.set.name,
-            imageKey: ce.card.imageKey ?? null,
-            variant: ce.variant,
-            condition: ce.condition,
-            gradingCompany: ce.gradingCompany ?? null,
-            grade: ce.grade ?? null,
-            tradeStatus: ce.tradeStatus,
-            askingPrice: toNullableRawPrice(ce.askingPrice),
-            tradeNote: ce.tradeNote ?? null,
-            marketValue,
-            highlightRank: ce.tradeHighlightRank ?? null,
-            updatedAt: ce.updatedAt.toISOString(),
-            availableVariants: toAvailableVariants(ce.card)
-        };
-    });
+    const tradeItems: PublicTradeEntry[] = tradeItemsRaw.map((ce) => ({
+        id: ce.id,
+        ...mapEntryPublicRow(ce)
+    }));
 
     const wishlistItems: PublicWishlistItem[] = wishlistItemsRaw.map((item) => {
         const marketValue = resolveWishlistItemMarketValue(
@@ -851,14 +858,8 @@ async function buildProfilePayload(
         const uniqueSetIds = new Set<string>();
 
         const holdings: PublicPortfolioHolding[] = portfolioHoldingsRaw.map((entry) => {
-            const marketValue = resolveEntryMarketValue(
-                {
-                    condition: entry.condition,
-                    variant: entry.variant,
-                    customMarketValue: toNullableRawPrice(entry.customMarketValue)
-                },
-                mapMarketStats(entry.card.marketStats)
-            );
+            const row = mapEntryPublicRow(entry);
+            const marketValue = row.marketValue;
 
             const setId = entry.card.set.id ?? entry.card.set.name;
             uniqueSetIds.add(setId);
@@ -876,24 +877,9 @@ async function buildProfilePayload(
 
             const baseHolding: PublicPortfolioHolding = {
                 id: entry.id,
-                cardId: entry.cardId,
-                cardName: entry.card.name,
-                cardNumber: entry.card.number,
+                ...row,
                 setId,
-                setName: entry.card.set.name,
-                imageKey: entry.card.imageKey ?? null,
-                variant: entry.variant,
-                condition: entry.condition,
-                gradingCompany: entry.gradingCompany ?? null,
-                grade: entry.grade ?? null,
-                tradeStatus: entry.tradeStatus,
-                askingPrice: toNullableRawPrice(entry.askingPrice),
-                tradeNote: entry.tradeNote ?? null,
-                acquiredAt: entry.createdAt.toISOString(),
-                updatedAt: entry.updatedAt.toISOString(),
-                highlightRank: entry.tradeHighlightRank ?? null,
-                availableVariants: toAvailableVariants(entry.card),
-                marketValue
+                acquiredAt: entry.createdAt.toISOString()
             };
 
             if (includeCostBasis && 'purchasePrice' in entry) {

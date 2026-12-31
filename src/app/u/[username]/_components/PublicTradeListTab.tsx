@@ -13,7 +13,7 @@ import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useWishlistStore } from '@/src/lib/store/wishlistStore';
 import { useAuthSession } from '@/src/providers/SessionProvider';
-import { formatGradeBadge, getGradePillClassName, getMarketValueFallbackLabel } from '@/src/shared-types/grading';
+import { formatGradeBadge, getGradePillClassName } from '@/src/shared-types/grading';
 import { computeTradeListMatches } from '@/src/shared-types/tradeMatch';
 import {
     TradeMatchBadge,
@@ -28,7 +28,19 @@ import {
 import { CollectionEntryDetailModal } from '@/src/components/cards/CollectionEntryDetailModal';
 import type { CollectionEntryDetailItem } from '@/src/components/cards/CollectionEntryDetailModal';
 import { toDetailItem } from '@/src/components/cards/mapToDetailItem';
-import { useCollectionEntryDetail, toggleTradeHighlight } from '@/src/components/cards/useCollectionEntryDetail';
+import { useCollectionEntryDetail } from '@/src/components/cards/useCollectionEntryDetail';
+import {
+    HighlightStarButton,
+    OwnerHighlightedStar
+} from '@/src/components/profile/HighlightStarButton';
+import { ChipGroup, FilterCountBadge } from '@/src/components/profile/ChipGroup';
+import {
+    compareNameAsc,
+    compareNewest,
+    compareValueAsc,
+    compareValueDesc
+} from '@/src/components/profile/sortComparators';
+import { PriceWithFallback } from '@/src/components/profile/PriceWithFallback';
 import {
     TradeHighlightReorder,
     HighlightReorderRow
@@ -122,23 +134,20 @@ export function PublicTradeListTab({
             const remaining = rows.filter((i) => i.highlightRank == null).sort((a, b) => {
                 switch (sort) {
                     case 'value-desc':
-                        return (
-                            (b.marketPrice ?? b.askingPrice ?? -1) -
-                            (a.marketPrice ?? a.askingPrice ?? -1)
+                        return compareValueDesc(
+                            a.marketPrice ?? a.askingPrice,
+                            b.marketPrice ?? b.askingPrice
                         );
                     case 'value-asc':
-                        return (
-                            (a.marketPrice ?? a.askingPrice ?? Number.MAX_SAFE_INTEGER) -
-                            (b.marketPrice ?? b.askingPrice ?? Number.MAX_SAFE_INTEGER)
+                        return compareValueAsc(
+                            a.marketPrice ?? a.askingPrice,
+                            b.marketPrice ?? b.askingPrice
                         );
                     case 'name-asc':
-                        return a.cardName.localeCompare(b.cardName);
+                        return compareNameAsc(a.cardName, b.cardName);
                     case 'newest':
-                    default: {
-                        const aTime = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
-                        const bTime = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
-                        return bTime - aTime;
-                    }
+                    default:
+                        return compareNewest(a.updatedAt, b.updatedAt);
                 }
             });
             return [...highlighted, ...remaining];
@@ -154,9 +163,6 @@ export function PublicTradeListTab({
             remainingItems: detail.items.filter((i) => i.highlightRank == null)
         };
     }, [detail.items]);
-
-    const handleToggleStar = (entryId: string, highlighted: boolean) =>
-        toggleTradeHighlight(entryId, highlighted, detail.patchItem, () => router.refresh());
 
     const handleSwapHighlights = async (entryId: string, otherEntryId: string) => {
         try {
@@ -238,39 +244,14 @@ export function PublicTradeListTab({
                                 </button>
                             )}
                             {canStar && (
-                            <button
-                                type='button'
-                                onClick={() => void handleToggleStar(item.id, !isHighlighted)}
-                                aria-pressed={isHighlighted}
-                                aria-label={
-                                    isHighlighted
-                                        ? 'Remove from highlighted Trade cards'
-                                        : 'Highlight to top of Trade list'
-                                }
-                                title={
-                                    isHighlighted
-                                        ? 'Highlighted — shows first on your Trade list'
-                                        : 'Highlight to show first on your Trade list'
-                                }
-                                className='shrink-0 rounded p-0.5 transition-colors hover:bg-muted'
-                            >
-                                <Star
-                                    className={`h-3.5 w-3.5 ${
-                                        isHighlighted
-                                            ? 'fill-amber-400 text-amber-500'
-                                            : 'text-muted-foreground'
-                                    }`}
-                                    aria-hidden='true'
+                                <HighlightStarButton
+                                    entryId={item.id}
+                                    isHighlighted={isHighlighted}
+                                    onPatched={detail.patchItem}
+                                    onEdited={() => router.refresh()}
                                 />
-                            </button>
-                        )}
-                        {!canStar && isHighlighted && (
-                            <Star
-                                role='img'
-                                aria-label='Highlighted by owner'
-                                className='h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-500'
-                            />
-                        )}
+                            )}
+                            {!canStar && isHighlighted && <OwnerHighlightedStar />}
                         </div>
                     </div>
                     <p className='truncate text-xs text-muted-foreground'>
@@ -319,15 +300,12 @@ export function PublicTradeListTab({
                         ) : (
                             <span className='text-[11px] text-muted-foreground'>Open to offers</span>
                         )}
-                        {item.marketPrice !== null ? (
-                            <span className='tabular-nums text-[11px] text-muted-foreground'>
-                                Mkt {formatPrice(item.marketPrice)}
-                            </span>
-                        ) : (
-                            <span className='text-[11px] text-muted-foreground'>
-                                {getMarketValueFallbackLabel(item.condition)}
-                            </span>
-                        )}
+                        <PriceWithFallback
+                            marketPrice={item.marketPrice}
+                            condition={item.condition}
+                            prefix='Mkt '
+                            className='text-[11px] text-muted-foreground'
+                        />
                     </div>
                 </div>
                 </div>
@@ -364,46 +342,36 @@ export function PublicTradeListTab({
                 />
             )}
 
-            <div className='flex flex-wrap items-center gap-2' role='group' aria-label='Filter trade list'>
-                {TRADE_FILTERS.map((opt) => {
-                    const active = filter === opt.value;
-                    return (
-                        <button
-                            key={opt.value}
-                            type='button'
-                            aria-pressed={active}
-                            onClick={() => setFilter(opt.value)}
-                            className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                                active
-                                    ? 'border-primary bg-primary text-primary-foreground'
-                                    : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                            }`}
-                        >
-                            {opt.label}
-                        </button>
-                    );
-                })}
-                <div className='ml-auto flex items-center gap-2'>
-                    <Select value={sort} onValueChange={(v) => setSort(v as TradeSort)}>
-                        <SelectTrigger
-                            aria-label='Sort trade list'
-                            className='h-7 w-[160px] border-border bg-card text-xs'
-                        >
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {TRADE_SORTS.map((opt) => (
-                                <SelectItem key={opt.value} value={opt.value} className='text-xs'>
-                                    {opt.label}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                    <span className='text-xs tabular-nums text-muted-foreground'>
-                        {filtered.length} {filtered.length === 1 ? 'card' : 'cards'}
-                    </span>
-                </div>
-            </div>
+            <ChipGroup
+                label='Filter trade list'
+                options={TRADE_FILTERS}
+                value={filter}
+                onChange={setFilter}
+                trailing={
+                    <div className='ml-auto flex items-center gap-2'>
+                        <Select value={sort} onValueChange={(v) => setSort(v as TradeSort)}>
+                            <SelectTrigger
+                                aria-label='Sort trade list'
+                                className='h-7 w-[160px] border-border bg-card text-xs'
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {TRADE_SORTS.map((opt) => (
+                                    <SelectItem
+                                        key={opt.value}
+                                        value={opt.value}
+                                        className='text-xs'
+                                    >
+                                        {opt.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <FilterCountBadge value={filtered.length} unit='card' />
+                    </div>
+                }
+            />
 
             {filtered.length === 0 ? (
                 <p className='py-8 text-center text-sm text-muted-foreground'>

@@ -7,30 +7,13 @@ import {
     ChevronLeft,
     ChevronRight,
     Clock,
-    Copy,
     ExternalLink,
     Pencil,
     Sparkles,
-    Star,
     StickyNote,
     Tag
 } from 'lucide-react';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle
-} from '@/src/components/ui/dialog';
-import {
-    Drawer,
-    DrawerContent,
-    DrawerDescription,
-    DrawerFooter,
-    DrawerHeader,
-    DrawerTitle
-} from '@/src/components/ui/drawer';
+import { ResponsiveModal } from '@/src/components/ui/responsive-modal';
 import { Button } from '@/src/components/ui/button';
 import {
     CardCondition,
@@ -39,12 +22,12 @@ import {
     TradeStatus
 } from '@/prisma/generated/enums';
 import { formatBinderDate } from '@/src/shared-types/binderView';
+import { formatGradeBadge, getGradePillClassName } from '@/src/shared-types/grading';
+import type { SocialHandles } from '@/src/shared-types/profile';
 import {
-    formatGradeBadge,
-    getGradePillClassName,
-    getMarketValueFallbackLabel
-} from '@/src/shared-types/grading';
-import { SOCIAL_PLATFORMS, type SocialHandles } from '@/src/shared-types/profile';
+    hasActiveSocials,
+    SocialHandleChips
+} from '@/src/components/profile/SocialHandleChips';
 import type { TradeMatchQuality } from '@/src/shared-types/tradeMatch';
 import {
     formatWishlistSpecLabel,
@@ -55,10 +38,9 @@ import {
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import { CollectionEntryEditPanel } from '@/src/components/cards/CollectionEntryEditPanel';
-import { toggleTradeHighlight } from '@/src/components/cards/useCollectionEntryDetail';
+import { HighlightStarButton } from '@/src/components/profile/HighlightStarButton';
+import { PriceWithFallback } from '@/src/components/profile/PriceWithFallback';
 import r2ImageLoader from '@/src/lib/loader';
-import { useIsSmUp } from '@/hooks/useMediaQuery';
-import { toast } from 'sonner';
 
 export interface CollectionEntryDetailItem {
     id: string;
@@ -170,7 +152,6 @@ export function CollectionEntryDetailModal({
     position = null,
     count = 0
 }: CollectionEntryDetailModalProps) {
-    const isDesktop = useIsSmUp();
     const formatPrice = useFormatPrice();
     const [isEditing, setIsEditing] = useState(false);
     // Tracks whether the owner opened the inline editor so a refresh
@@ -251,10 +232,11 @@ export function CollectionEntryDetailModal({
     const isHighlighted = item.highlightRank != null;
     const showHighlightStar = isOwner && isTradeOrSale;
 
-    const activeSocials =
-        owner?.socialHandles && (isTradeOrSale || isChase)
-            ? SOCIAL_PLATFORMS.filter((p) => Boolean(owner.socialHandles?.[p.key]))
-            : [];
+    const showSocials = Boolean(
+        owner?.socialHandles &&
+            (isTradeOrSale || isChase) &&
+            hasActiveSocials(owner.socialHandles)
+    );
 
     const subtitle = [
         item.section,
@@ -263,23 +245,6 @@ export function CollectionEntryDetailModal({
     ]
         .filter(Boolean)
         .join(' · ');
-
-    const handleCopyDiscord = async (handle: string) => {
-        try {
-            await navigator.clipboard.writeText(handle);
-            toast.success(`Copied Discord handle: ${handle}`);
-        } catch {
-            toast.error('Could not copy handle');
-        }
-    };
-
-    const handleToggleHighlight = () =>
-        toggleTradeHighlight(
-            item.id,
-            !isHighlighted,
-            (id, patch) => onItemPatched?.(id, patch),
-            onEdited
-        );
 
     const bodyContent = (
         <div className='space-y-4'>
@@ -388,11 +353,12 @@ export function CollectionEntryDetailModal({
                                             <span className='block text-[10px] text-muted-foreground'>
                                                 Market value
                                             </span>
-                                            <span className='text-sm font-semibold tabular-nums text-foreground'>
-                                                {item.marketPrice !== null
-                                                    ? formatPrice(item.marketPrice)
-                                                    : getMarketValueFallbackLabel(item.condition)}
-                                            </span>
+                                            <PriceWithFallback
+                                                marketPrice={item.marketPrice}
+                                                condition={item.condition}
+                                                className='text-sm font-semibold text-foreground'
+                                                fallbackClassName='text-sm font-semibold tabular-nums text-foreground'
+                                            />
                                         </div>
                                     )}
                                 </div>
@@ -476,53 +442,16 @@ export function CollectionEntryDetailModal({
                     )}
 
                     {/* Owner social quick-contact on FT/FS or Chase items */}
-                    {activeSocials.length > 0 && owner && (
+                    {showSocials && owner?.socialHandles && (
                         <div className='space-y-1.5 pt-0.5'>
                             <span className='block text-[11px] font-medium text-muted-foreground'>
                                 Reach @{owner.displayUsername} off-site
                             </span>
-                            <div className='flex flex-wrap items-center gap-1.5'>
-                                {activeSocials.map((platform) => {
-                                    const handle = owner.socialHandles![platform.key]!;
-                                    const href = platform.buildUrl?.(handle) ?? null;
-
-                                    if (!href) {
-                                        return (
-                                            <button
-                                                key={platform.key}
-                                                type='button'
-                                                onClick={() => void handleCopyDiscord(handle)}
-                                                className='inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted'
-                                            >
-                                                <span className='text-muted-foreground'>
-                                                    {platform.label}:
-                                                </span>
-                                                <span>{handle}</span>
-                                                <Copy className='h-3 w-3 text-muted-foreground' />
-                                            </button>
-                                        );
-                                    }
-
-                                    return (
-                                        <a
-                                            key={platform.key}
-                                            href={href}
-                                            target='_blank'
-                                            rel='noopener noreferrer nofollow'
-                                            className='inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted'
-                                        >
-                                            <span className='text-muted-foreground'>
-                                                {platform.label}:
-                                            </span>
-                                            <span>
-                                                {platform.prefix}
-                                                {handle}
-                                            </span>
-                                            <ExternalLink className='h-3 w-3 text-muted-foreground' />
-                                        </a>
-                                    );
-                                })}
-                            </div>
+                            <SocialHandleChips
+                                socialHandles={owner.socialHandles}
+                                className='gap-1.5'
+                                chipClassName='text-[11px]'
+                            />
                         </div>
                     )}
                 </div>
@@ -604,64 +533,31 @@ export function CollectionEntryDetailModal({
     );
 
     const headerStar = showHighlightStar ? (
-        <button
-            type='button'
-            onClick={() => void handleToggleHighlight()}
-            aria-pressed={isHighlighted}
-            aria-label={
-                isHighlighted
-                    ? 'Remove from highlighted Trade cards'
-                    : 'Highlight to top of Trade list'
-            }
-            title={
-                isHighlighted
-                    ? 'Highlighted — shows first on your Trade list'
-                    : 'Highlight to show first on your Trade list'
-            }
-            className='shrink-0 rounded-md p-1 transition-colors hover:bg-muted'
-        >
-            <Star
-                className={`h-4 w-4 ${isHighlighted ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'}`}
-                aria-hidden='true'
-            />
-        </button>
+        <HighlightStarButton
+            entryId={item.id}
+            isHighlighted={isHighlighted}
+            onPatched={(id, patch) => onItemPatched?.(id, patch)}
+            onEdited={onEdited}
+            size='md'
+        />
     ) : null;
 
-    if (isDesktop) {
-        return (
-            <Dialog open={isOpen} onOpenChange={(open) => !open && requestClose()}>
-                <DialogContent className='max-h-[90vh] overflow-y-auto sm:max-w-lg'>
-                    <DialogHeader>
-                        <DialogTitle className='flex items-center gap-2 pr-6'>
-                            <span className='truncate'>{item.cardName}</span>
-                            {headerStar}
-                        </DialogTitle>
-                        <DialogDescription>{subtitle}</DialogDescription>
-                    </DialogHeader>
-                    {displayBody}
-                    <DialogFooter className='border-t border-border/60 pt-3 sm:justify-between'>
-                        {footerActions}
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-        );
-    }
-
     return (
-        <Drawer open={isOpen} onOpenChange={(open) => !open && requestClose()}>
-            <DrawerContent className='max-h-[88dvh]'>
-                <DrawerHeader className='text-left'>
-                    <DrawerTitle className='flex items-center gap-2'>
-                        <span className='truncate'>{item.cardName}</span>
-                        {headerStar}
-                    </DrawerTitle>
-                    <DrawerDescription>{subtitle}</DrawerDescription>
-                </DrawerHeader>
-                <div className='overflow-y-auto px-4 pb-2'>{displayBody}</div>
-                <DrawerFooter className='border-t border-border/60 pt-3'>
-                    {footerActions}
-                </DrawerFooter>
-            </DrawerContent>
-        </Drawer>
+        <ResponsiveModal
+            open={isOpen}
+            onOpenChange={(open) => !open && requestClose()}
+            title={
+                <>
+                    <span className='truncate'>{item.cardName}</span>
+                    {headerStar}
+                </>
+            }
+            description={subtitle}
+            contentClassName='max-h-[90vh] overflow-y-auto sm:max-w-lg'
+            footerClassName='border-t border-border/60 pt-3 sm:justify-between'
+            footer={footerActions}
+        >
+            {displayBody}
+        </ResponsiveModal>
     );
 }

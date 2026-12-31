@@ -5,11 +5,17 @@ import { USERNAME_CHANGE_COOLDOWN_MS } from '@/src/shared-types/profile';
 vi.mock('server-only', () => ({}));
 
 const mockTx = {
+    $queryRaw: vi.fn(),
     showcaseCard: {
+        findMany: vi.fn(),
         deleteMany: vi.fn(),
         create: vi.fn()
     },
+    collectionEntry: {
+        findMany: vi.fn()
+    },
     user: {
+        findUnique: vi.fn(),
         update: vi.fn()
     }
 };
@@ -201,9 +207,9 @@ describe('profileRouter', () => {
         ).rejects.toThrow(/only appear once/i);
 
         const ts = Date.now();
-        mockPrisma.showcaseCard.findMany.mockResolvedValueOnce([]);
-        mockPrisma.collectionEntry.findMany.mockResolvedValueOnce([{ id: 'ce_1' }]);
-        mockPrisma.user.findUnique.mockResolvedValueOnce({
+        mockTx.showcaseCard.findMany.mockResolvedValueOnce([]);
+        mockTx.collectionEntry.findMany.mockResolvedValueOnce([{ id: 'ce_1' }]);
+        mockTx.user.findUnique.mockResolvedValueOnce({
             username: 'misty',
             updatedAt: new Date(ts - 5000)
         });
@@ -232,7 +238,7 @@ describe('profileRouter', () => {
 
         // Clearing all slots (0 rows) still bumps user.updatedAt so multi-device pullChanges sees the clear
         mockTx.user.update.mockClear();
-        mockPrisma.showcaseCard.findMany.mockResolvedValueOnce([
+        mockTx.showcaseCard.findMany.mockResolvedValueOnce([
             {
                 id: 'sc_1',
                 slotIndex: 0,
@@ -240,7 +246,7 @@ describe('profileRouter', () => {
                 updatedAt: new Date(ts)
             }
         ]);
-        mockPrisma.user.findUnique.mockResolvedValueOnce({
+        mockTx.user.findUnique.mockResolvedValueOnce({
             username: 'misty',
             updatedAt: new Date(ts)
         });

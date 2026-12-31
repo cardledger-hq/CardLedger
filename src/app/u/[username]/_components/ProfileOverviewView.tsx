@@ -5,7 +5,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, BookOpen, Lock, Pencil, Plus, Sparkles } from 'lucide-react';
 import { ProfileSectionVisibility } from '@/prisma/generated/enums';
-import type { PublicProfileFull } from '@/src/services/profileService';
+import type {
+    PublicProfileFull,
+    PublicShowcaseCardItem
+} from '@/src/services/profileService';
 import { MAX_SHOWCASE_SLOTS } from '@/src/shared-types/profile';
 import { getMarketValueFallbackLabel } from '@/src/shared-types/grading';
 import { formatWishlistSpecLabel, VARIANT_SHORT_LABELS } from '@/src/shared-types/wishlist';
@@ -94,6 +97,26 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
         setShowcaseModalOpen(true);
     };
 
+    // Shared showcase tile — owner (pinned-slot grid) and visitor (list) branches
+    // render the identical ProfileCardTile.
+    const renderShowcaseTile = (card: PublicShowcaseCardItem) => (
+        <ProfileCardTile
+            key={card.collectionEntryId}
+            cardId={card.cardId}
+            imageKey={card.imageKey}
+            cardName={card.cardName}
+            subtitle={`${card.setName} · ${VARIANT_SHORT_LABELS[card.variant]}`}
+            tradeStatus={card.tradeStatus}
+            condition={card.condition}
+            gradingCompany={card.gradingCompany}
+            grade={card.grade}
+            density='compact'
+            variant='artwork-only'
+            sizes='192px'
+            onOpen={() => detail.open(card.collectionEntryId, 'Showcase')}
+        />
+    );
+
     const previewBinders = data.binders.slice(0, 3);
     const previewTradeItems = data.tradeItems.slice(0, 4);
     const previewWishlistItems = data.wishlistItems.slice(0, 4);
@@ -159,45 +182,9 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                           );
                                       }
 
-                                      return (
-                                          <ProfileCardTile
-                                              key={card.collectionEntryId}
-                                              cardId={card.cardId}
-                                              imageKey={card.imageKey}
-                                              cardName={card.cardName}
-                                              subtitle={`${card.setName} · ${VARIANT_SHORT_LABELS[card.variant]}`}
-                                              tradeStatus={card.tradeStatus}
-                                              condition={card.condition}
-                                              gradingCompany={card.gradingCompany}
-                                              grade={card.grade}
-                                              density='compact'
-                                              variant='artwork-only'
-                                              sizes='192px'
-                                              onOpen={() =>
-                                                  detail.open(card.collectionEntryId, 'Showcase')
-                                              }
-                                          />
-                                      );
+                                      return renderShowcaseTile(card);
                                   })
-                                : data.showcase.spotlightCards.map((card) => (
-                                      <ProfileCardTile
-                                          key={card.collectionEntryId}
-                                          cardId={card.cardId}
-                                          imageKey={card.imageKey}
-                                          cardName={card.cardName}
-                                          subtitle={`${card.setName} · ${VARIANT_SHORT_LABELS[card.variant]}`}
-                                          tradeStatus={card.tradeStatus}
-                                          condition={card.condition}
-                                          gradingCompany={card.gradingCompany}
-                                          grade={card.grade}
-                                          density='compact'
-                                          variant='artwork-only'
-                                          sizes='192px'
-                                          onOpen={() =>
-                                              detail.open(card.collectionEntryId, 'Showcase')
-                                          }
-                                      />
-                                  ))}
+                                : data.showcase.spotlightCards.map(renderShowcaseTile)}
                         </div>
                     </section>
                 )}

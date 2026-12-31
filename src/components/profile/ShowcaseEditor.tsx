@@ -17,13 +17,7 @@ import {
     type DragEndEvent,
     type DragStartEvent
 } from '@dnd-kit/core';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogHeader,
-    DialogTitle
-} from '@/src/components/ui/dialog';
+import { ResponsiveModal } from '@/src/components/ui/responsive-modal';
 import {
     Select,
     SelectContent,
@@ -353,6 +347,7 @@ export function ShowcaseEditor({
 
     const binders = useBinderStore((s) => s.binders);
     const collectionEntries = useCollectionStore((s) => s.entries);
+    const collectionStatus = useCollectionStore((s) => s.status);
     const cardMap = useCardStore((s) => s.cardMap);
     const names = useCardStore((s) => s.names);
     const sets = useCardStore((s) => s.sets);
@@ -388,15 +383,21 @@ export function ShowcaseEditor({
         [binders, selectedBinderId]
     );
 
+    // Until the collection store is hydrated, entries missing from
+    // `collectionById` are NOT stale pins — persisting that view would
+    // silently drop the rest of the showcase (full-replace semantics).
+    const collectionHydrated = collectionStatus.startsWith('ready');
+
     const slotAssignments = useMemo(() => {
         const bySlot = new Map<number, string>();
         for (const item of showcaseCards) {
-            if (collectionById.has(item.collectionEntryId)) {
-                bySlot.set(item.slotIndex, item.collectionEntryId);
+            if (collectionHydrated && !collectionById.has(item.collectionEntryId)) {
+                continue;
             }
+            bySlot.set(item.slotIndex, item.collectionEntryId);
         }
         return bySlot;
-    }, [showcaseCards, collectionById]);
+    }, [showcaseCards, collectionById, collectionHydrated]);
 
     const pinnedEntryIds = useMemo(
         () => new Set(Array.from(slotAssignments.values())),
@@ -437,6 +438,10 @@ export function ShowcaseEditor({
         successMessage: string,
         announcement?: string
     ) => {
+        if (!collectionHydrated) {
+            toast.error('Still loading your collection — try again in a moment.');
+            return;
+        }
         const payload: ShowcaseSlotInput[] = [];
         for (let i = 0; i < MAX_SHOWCASE_SLOTS; i += 1) {
             const entryId = nextMap.get(i);
@@ -726,22 +731,19 @@ export function ShowcaseEditor({
             </div>
 
             {/* Collection Copy Picker Modal */}
-            <Dialog
+            <ResponsiveModal
                 open={pickerSlotIndex !== null}
                 onOpenChange={(open) => !open && setPickerSlotIndex(null)}
+                title={
+                    <>
+                        Pick spotlight card
+                        {pickerSlotIndex !== null ? ` (Slot ${pickerSlotIndex + 1})` : ''}
+                    </>
+                }
+                description='Choose an owned card copy from your collection to pin to your profile showcase.'
+                contentClassName='max-h-[85vh] overflow-hidden sm:max-w-2xl'
+                dialogOnly
             >
-                <DialogContent className='max-h-[85vh] overflow-hidden sm:max-w-2xl'>
-                    <DialogHeader>
-                        <DialogTitle>
-                            Pick spotlight card
-                            {pickerSlotIndex !== null ? ` (Slot ${pickerSlotIndex + 1})` : ''}
-                        </DialogTitle>
-                        <DialogDescription>
-                            Choose an owned card copy from your collection to pin to your profile
-                            showcase.
-                        </DialogDescription>
-                    </DialogHeader>
-
                     <div className='flex flex-wrap items-center gap-2'>
                         <div className='relative flex-1'>
                             <Search className='pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground' />
@@ -776,12 +778,9 @@ export function ShowcaseEditor({
                         ) : (
                             <div className='grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4'>
                                 {pickerEntries.slice(0, 120).map((entry) => {
-                                    const idx = cardMap.get(entry.cardId);
-                                    const setMeta = idx ? sets[idx.s] : null;
-                                    const cardName =
-                                        (idx ? names[idx.n] : undefined) ?? entry.cardId;
-                                    const setName = setMeta?.name ?? 'Unknown Set';
-                                    const imageKey = idx?.img ?? null;
+                                    // Same meta resolution as the slot cells.
+                                    const meta = resolveCollectionMeta(entry.id)!;
+                                    const { cardName, setName, imageKey } = meta;
                                     const isCurrentSlot =
                                         pickerSlotIndex !== null &&
                                         slotAssignments.get(pickerSlotIndex) === entry.id;
@@ -843,8 +842,7 @@ export function ShowcaseEditor({
                             </div>
                         )}
                     </div>
-                </DialogContent>
-            </Dialog>
+            </ResponsiveModal>
         </div>
     );
 }
