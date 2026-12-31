@@ -132,6 +132,7 @@ The optimistic-update/outbox/rollback engine is copy-pasted across `wishlistStor
 | G17 | low | `Columns.tsx` vs `PublicPortfolioColumns.tsx` | ~120 identical stripped lines between private/public portfolio tables — share cell renderers. | open |
 | G18 | low | admin analytics `_components/` | Percent formatter (`rate.toFixed(...)`) ×3 (`AdminAnalyticsClient.tsx:53`, `ActivationFunnelCard.tsx:11`, `EngagementFrequencyCard.tsx:16`) + hand-rolled UTC `Intl.DateTimeFormat` ×4 → `formatPercent` + `utcDayFormatters` module. | open |
 | G19 | low | `PublicCollectionTab.tsx` + siblings | `mapToDetailItem`/`useCollectionEntryDetail`/`toggleTradeHighlight` verified genuinely reused (not dead abstractions) — no action. | not-a-bug (confirmed shared) |
+| G20 | med | `package.json` dev script / README migration note | Found while testing A/B: pulling a branch with `prisma/migrations/**` left dev DBs stale (client selects new columns, DB lacks them → 500s on every full-row query). Prod auto-migrates on merge but dev relied on remembering `db:migrate:deploy`. `pnpm dev` now runs `prisma migrate deploy` first. | fixed (#194) |
 
 ---
 
