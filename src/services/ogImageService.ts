@@ -10,6 +10,10 @@ import {
 import { prisma } from '@/src/lib/prisma';
 import { r2 } from '@/src/lib/r2';
 import { normalizeCardArtCrop } from '@/src/shared-types/profile';
+import {
+    collectBinderPreviewCards,
+    summarizeBinderEntries
+} from '@/src/shared-types/binderView';
 import { revalidateUserProfileCache } from '@/src/services/profileService';
 import { revalidatePublicBinderCache } from '@/src/services/publicBinderService';
 import {
@@ -274,33 +278,8 @@ export async function resolveOrGenerateBinderOg(binderId: string): Promise<OgRes
         return { status: 'not_found' };
     }
 
-    let ownedCount = 0;
-    let chaseCount = 0;
-    const previewCards: Array<{ imageKey: string | null; isChase: boolean }> = [];
-
-    for (const entry of binder.entries) {
-        if (entry.collectionEntry && entry.collectionEntry.deletedAt === null) {
-            ownedCount += 1;
-            if (previewCards.length < 4) {
-                previewCards.push({
-                    imageKey: entry.collectionEntry.card.imageKey ?? null,
-                    isChase: false
-                });
-            }
-        } else if (entry.card) {
-            chaseCount += 1;
-            if (previewCards.length < 4) {
-                previewCards.push({
-                    imageKey: entry.card.imageKey ?? null,
-                    isChase: true
-                });
-            }
-        }
-    }
-
-    const totalSlots = ownedCount + chaseCount;
-    const completionPercent =
-        chaseCount > 0 && totalSlots > 0 ? Math.round((ownedCount / totalSlots) * 100) : null;
+    const previewCards = collectBinderPreviewCards(binder.entries);
+    const { ownedCount, chaseCount, completionPercent } = summarizeBinderEntries(binder.entries);
 
     const displayUsername = binder.user.displayUsername ?? binder.user.username;
     const avatarCrop = normalizeCardArtCrop(binder.user.avatarCrop);
@@ -501,20 +480,7 @@ export async function resolveOrGenerateProfileOg(userId: string): Promise<OgReso
                 ? publicBinders.find((b) => b.id === user.showcaseBinderId)
                 : null) ?? publicBinders[0];
         if (fallbackBinder) {
-            for (const entry of fallbackBinder.entries) {
-                if (previewCards.length >= 4) break;
-                if (entry.collectionEntry && entry.collectionEntry.deletedAt === null) {
-                    previewCards.push({
-                        imageKey: entry.collectionEntry.card.imageKey ?? null,
-                        isChase: false
-                    });
-                } else if (entry.card) {
-                    previewCards.push({
-                        imageKey: entry.card.imageKey ?? null,
-                        isChase: true
-                    });
-                }
-            }
+            previewCards.push(...collectBinderPreviewCards(fallbackBinder.entries));
         }
     }
 

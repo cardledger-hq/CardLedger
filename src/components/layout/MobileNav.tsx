@@ -17,7 +17,7 @@ import {
     SheetClose,
     SheetFooter
 } from '@/src/components/ui/sheet';
-import { catalogNavItems, workspaceNavItems } from './Header';
+import { catalogNavItems, workspaceNavItems, NavLink, BindersNavLink } from './NavLink';
 import { ThemeToggle } from './ThemeToggle';
 import { CurrencyToggle } from './CurrencyToggle';
 import { useAuthSession } from '@/src/providers/SessionProvider';
@@ -28,113 +28,47 @@ import { useCardStore } from '@/src/lib/store/cardStore';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { UserAvatar } from '@/src/components/profile/UserAvatar';
 import { ClaimUsernameModal } from '@/src/components/profile/ClaimUsernameModal';
-import { resolveBindersNavState } from '@/src/shared-types/binderView';
 import { signOutAndClearLocalData } from '@/src/lib/logoutCleanup';
 
-const NavLinkInner = ({
+function SheetNavLink({
     href,
     label,
-    onClick,
-    exact = false,
+    exact,
     badge,
-    indented = false
+    onClick
 }: {
     href: string;
     label: string;
-    onClick: () => void;
     exact?: boolean;
     badge?: number;
-    indented?: boolean;
-}) => {
-    const pathname = usePathname();
-    const basePath = href.split('?')[0];
-    const isActive =
-        exact || basePath === '/'
-            ? pathname === basePath
-            : pathname === basePath || pathname.startsWith(`${basePath}/`);
-
-    return (
-        <Link
-            href={href}
-            className={`flex items-center justify-between rounded-md transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground ${
-                indented ? 'pl-4 text-base' : 'text-xl'
-            } ${isActive ? 'font-semibold text-accent-foreground' : 'text-muted-foreground'}`}
-            onClick={onClick}
-        >
-            <span>{label}</span>
-            {badge !== undefined && badge > 0 && (
-                <span className='rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground'>
-                    {badge}
-                </span>
-            )}
-        </Link>
-    );
-};
-
-const NavLink = (props: {
-    href: string;
-    label: string;
     onClick: () => void;
-    exact?: boolean;
-    badge?: number;
-    indented?: boolean;
-}) => (
-    <Suspense
-        fallback={
-            <Link
-                href={props.href}
-                className={`flex items-center justify-between rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground ${
-                    props.indented ? 'pl-4 text-base' : 'text-xl'
-                }`}
-                onClick={props.onClick}
-            >
-                <span>{props.label}</span>
-                {props.badge !== undefined && props.badge > 0 && (
-                    <span className='rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground'>
-                        {props.badge}
-                    </span>
-                )}
-            </Link>
-        }
-    >
-        <NavLinkInner {...props} />
-    </Suspense>
-);
-
-function BindersNavLinkInner({ onCloseMenu, badge }: { onCloseMenu: () => void; badge?: number }) {
-    const pathname = usePathname();
-    const binders = useBinderStore((s) => s.binders);
-    const lastOpenedBinderId = useBinderStore((s) => s.lastOpenedBinderId);
-    const setLastOpenedBinderId = useBinderStore((s) => s.setLastOpenedBinderId);
-
-    const { href, isInsideSpecificBinder } = resolveBindersNavState(
-        pathname,
-        binders,
-        lastOpenedBinderId
-    );
-    const isActive =
-        pathname === '/binders' || pathname.startsWith('/binders/');
-
+}) {
     return (
-        <Link
-            href={href}
-            className={`flex items-center justify-between rounded-md text-xl transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground ${
-                isActive ? 'font-semibold text-accent-foreground' : 'text-muted-foreground'
-            }`}
-            onClick={() => {
-                if (isInsideSpecificBinder) {
-                    setLastOpenedBinderId(null);
-                }
-                onCloseMenu();
-            }}
+        <Suspense
+            fallback={
+                <Link
+                    href={href}
+                    className='flex items-center justify-between rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground text-xl'
+                    onClick={onClick}
+                >
+                    <span>{label}</span>
+                    {badge !== undefined && badge > 0 && (
+                        <span className='rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground'>
+                            {badge}
+                        </span>
+                    )}
+                </Link>
+            }
         >
-            <span>Binders</span>
-            {badge !== undefined && badge > 0 && (
-                <span className='rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground'>
-                    {badge}
-                </span>
-            )}
-        </Link>
+            <NavLink
+                href={href}
+                label={label}
+                exact={exact}
+                badge={badge}
+                variant='mobile'
+                onClick={onClick}
+            />
+        </Suspense>
     );
 }
 
@@ -215,7 +149,7 @@ export function MobileNav() {
                                 Catalog
                             </p>
                             {catalogNavItems.map((item) => (
-                                <NavLink
+                                <SheetNavLink
                                     key={item.href}
                                     href={item.href}
                                     label={item.label}
@@ -249,15 +183,17 @@ export function MobileNav() {
                                                 </Link>
                                             }
                                         >
-                                            <BindersNavLinkInner
+                                            <BindersNavLink
+                                                variant='mobile'
                                                 badge={binderCount}
-                                                onCloseMenu={() => setIsMenuOpen(false)}
+                                                clearLastOpened
+                                                onNavigate={() => setIsMenuOpen(false)}
                                             />
                                         </Suspense>
                                     );
                                 }
                                 return (
-                                    <NavLink
+                                    <SheetNavLink
                                         key={item.href}
                                         href={item.href}
                                         label={item.label}
@@ -274,7 +210,7 @@ export function MobileNav() {
                         </div>
 
                         {isAdmin && (
-                            <NavLink
+                            <SheetNavLink
                                 href='/admin/analytics'
                                 label='Analytics'
                                 onClick={() => setIsMenuOpen(false)}

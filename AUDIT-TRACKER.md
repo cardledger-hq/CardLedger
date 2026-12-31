@@ -49,18 +49,18 @@ The optimistic-update/outbox/rollback engine is copy-pasted across `wishlistStor
 
 | ID | Sev | Location | Issue | Status |
 |----|-----|----------|-------|--------|
-| C1 | high | `BinderSpreadEditor.tsx:519-536,960-971,1403-1507` vs `PublicBinderViewer.tsx:448-459,542-553,1171-1229` | Pagination stack (math, `commitPageInput`, first/prev/next/last JSX) copy-pasted verbatim → extract `BinderPagination`. | open |
-| C2 | high | `binderStore.ts:440-1194` | Optimistic set → offline check → `waitForBinderReady` → try/catch → toast + wholesale rollback boilerplate repeated 8× → `runBinderMutation` helper (~400 lines saved). (Overlaps B2.) | open |
-| C3 | med | `BinderSpreadEditor.tsx:392-453` vs `PublicBinderViewer.tsx:165-275` | Page-grid shells share `buildBinderPageSlots`/`BinderPageSheet`/identical grid classNames; only cell contents differ → `BinderPageGrid` with cell render-prop. | open |
-| C4 | med | `BinderSpreadEditor.tsx:569-612` vs `PublicBinderViewer.tsx:486-540` | Keyboard ArrowLeft/Right nav effect duplicated → shared hook. | open |
-| C5 | med | `BinderSpreadEditor.tsx:1570-1624`, `PublicBinderViewer.tsx:1246-1250,1390-1468` | `isGraded` + trailing badge cluster (variant/grade pill, trade pill, price) duplicated 3× → `SlotBadges`. | open |
-| C6 | med | `binderView.ts:322-353`, `publicBinderService.ts:356-462`, `ogImageService.ts:271-300` | Binder summary stats computed 3× — reuse `computeBinderSummary`; "first-4 preview cards" loop duplicated (`publicBinderService.ts:412-456` vs `ogImageService.ts:271-294`). | open |
-| C7 | med | `binderRouter.ts:47-68` vs `profile.ts:168` | `normalizeCoverCrop` re-implements `normalizeCardArtCrop` (same JSON column; types are aliases) and diverges by not clamping x/y/zoom → reuse `normalizeCardArtCrop`. | open |
-| C8 | low | `BinderSpreadEditor.tsx:1044-1133` vs `PublicBinderViewer.tsx:681-803` | View-mode toggle + metadata strip duplicated → `ViewModeToggle`. | open |
-| C9 | low | `binderRouter.ts:288-290 … :1144-1146` | Router postlude `pg_notify + revalidateUserProfileCache + revalidatePublicBinderCache` repeated 9× → `notifyBinderChanged(userId, binderId)`. | open |
-| C10 | low | `binderRouter.ts:708-735` vs `:899-948` | LWW collision/displacement logic duplicated between `addEntry` and `moveEntry` → shared helper. | open |
-| C11 | low | `BinderSpreadEditor.tsx:734-784` | `handleAddCollectionCopy`/`handleAddChaseCard` near-identical → one `handleAdd({...})`. | open |
-| C12 | low | `templates.tsx:390/604/765` | OG renderers repeat the 1200×630 shell. | open |
+| C1 | high | `BinderSpreadEditor.tsx:519-536,960-971,1403-1507` vs `PublicBinderViewer.tsx:448-459,542-553,1171-1229` | Pagination stack (math, `commitPageInput`, first/prev/next/last JSX) copy-pasted verbatim → extract `BinderPagination`. | fixed (#198) |
+| C2 | high | `binderStore.ts:440-1194` | Optimistic set → offline check → `waitForBinderReady` → try/catch → toast + wholesale rollback boilerplate repeated 8× → `runBinderMutation` helper (~400 lines saved). (Overlaps B2.) | fixed (#198) |
+| C3 | med | `BinderSpreadEditor.tsx:392-453` vs `PublicBinderViewer.tsx:165-275` | Page-grid shells share `buildBinderPageSlots`/`BinderPageSheet`/identical grid classNames; only cell contents differ → `BinderPageGrid` with cell render-prop. | fixed (#198) |
+| C4 | med | `BinderSpreadEditor.tsx:569-612` vs `PublicBinderViewer.tsx:486-540` | Keyboard ArrowLeft/Right nav effect duplicated → shared hook. | fixed (#198) |
+| C5 | med | `BinderSpreadEditor.tsx:1570-1624`, `PublicBinderViewer.tsx:1246-1250,1390-1468` | `isGraded` + trailing badge cluster (variant/grade pill, trade pill, price) duplicated 3× → `SlotBadges`. | fixed (#198) |
+| C6 | med | `binderView.ts:322-353`, `publicBinderService.ts:356-462`, `ogImageService.ts:271-300` | Binder summary stats computed 3× — reuse `computeBinderSummary`; "first-4 preview cards" loop duplicated (`publicBinderService.ts:412-456` vs `ogImageService.ts:271-294`). | fixed (#198) |
+| C7 | med | `binderRouter.ts:47-68` vs `profile.ts:168` | `normalizeCoverCrop` re-implements `normalizeCardArtCrop` (same JSON column; types are aliases) and diverges by not clamping x/y/zoom → reuse `normalizeCardArtCrop`. | fixed (#198) |
+| C8 | low | `BinderSpreadEditor.tsx:1044-1133` vs `PublicBinderViewer.tsx:681-803` | View-mode toggle + metadata strip duplicated → `ViewModeToggle`. | fixed (#198) |
+| C9 | low | `binderRouter.ts:288-290 … :1144-1146` | Router postlude `pg_notify + revalidateUserProfileCache + revalidatePublicBinderCache` repeated 9× → `notifyBinderChanged(userId, binderId)`. | fixed (#198) |
+| C10 | low | `binderRouter.ts:708-735` vs `:899-948` | LWW collision/displacement logic duplicated between `addEntry` and `moveEntry` → shared helper. | fixed (#198) |
+| C11 | low | `BinderSpreadEditor.tsx:734-784` | `handleAddCollectionCopy`/`handleAddChaseCard` near-identical → one `handleAdd({...})`. | fixed (#198) |
+| C12 | low | `templates.tsx:390/604/765` | OG renderers repeat the 1200×630 shell. | fixed (#198) |
 
 ---
 
@@ -83,18 +83,18 @@ The optimistic-update/outbox/rollback engine is copy-pasted across `wishlistStor
 
 | ID | Sev | Location | Issue | Status |
 |----|-----|----------|-------|--------|
-| E1 | med | `CollectionEntryDetailModal.tsx:630-666`, `CollectionEntryEditModal.tsx:57-84`, `ShowcaseEditor.tsx:724-842` | Identical isDesktop→Dialog else Drawer shell (header/body/footer) copy-pasted 3× → `ResponsiveModal`. | open |
-| E2 | med | `ProfileHeaderShell.tsx:214-250` vs `CollectionEntryDetailModal.tsx:485-524` | Social chip row (Discord copy-button vs `<a>` with `buildUrl`) duplicated verbatim → `SocialHandleChips`. | open |
-| E3 | med | `PublicTradeListTab.tsx:158-159,240-273` vs `CollectionEntryDetailModal.tsx:276-282,606-628` | Highlight-star button + `toggleTradeHighlight` wiring duplicated. | open |
-| E4 | med | `profileService.ts:755-786,788-816,853-915` | Three near-identical collectionEntry→public-row mappers (spotlight/trade/holdings) with the same `resolveEntryMarketValue` glue. | open |
-| E5 | low-med | `ProfileCollectionRoute.tsx:8-24`, `ProfileTradeRoute.tsx:8-24`, `ProfileWishlistRoute.tsx:8-23`, `ProfilePortfolioRoute.tsx:8-23` | Visibility-guard block repeated 4× → `ProfileSectionRoute(visibilityKey, privacyKey, label, tab)`. | open |
-| E6 | low | `PublicTradeListTab.tsx:367-406`, `PublicWishlistTab.tsx:225-261`, `PublicCollectionTab.tsx:180-229` | Filter-pill groups + count badge duplicated → `<ChipGroup>`. | open |
-| E7 | low | `PublicTradeListTab.tsx:117-147` vs `PublicCollectionTab.tsx:99-107` | Sort comparators (value-desc/name-asc/newest) duplicated. | open |
-| E8 | low | `PublicTradeListTab.tsx:322-330`, `PublicCollectionTab.tsx:249-258`, `PublicWishlistTab.tsx:358-368`, `CollectionEntryDetailModal.tsx:386-396` | `marketPrice !== null ? formatPrice : getMarketValueFallbackLabel` tile ×4 → `PriceWithFallback`. | open |
-| E9 | low | `ProfileOverviewView.tsx:155-172,175-192`, `ShowcaseEditor.tsx:406-417,774-779` | Showcase `ProfileCardTile` block duplicated between owner/visitor branches. | open |
-| E10 | low-med | `ShowcaseEditor.tsx:391-399,440-447`, `profileRouter.ts:631-660`, `ProfileOverviewView.tsx:88-95` | Showcase data-loss: `setShowcaseSlots` is a destructive full-replace (`deleteMany`+recreate) and the editor opens right after fire-and-forget `initialize()` — unhydrated store + one edit silently unpins the rest. | open |
-| E11 | low | `profileRouter.ts:580-620` | LWW check + entry-ownership check run outside the `631-660` transaction (TOCTOU under concurrent full-replaces). | open |
-| E12 | low | `profileRouter.ts:399-473` | Mutation with only `clientTimestamp` runs `user.update({ data: {} })`, bumping `@updatedAt` and polluting LWW with a no-op write. | open |
+| E1 | med | `CollectionEntryDetailModal.tsx:630-666`, `CollectionEntryEditModal.tsx:57-84`, `ShowcaseEditor.tsx:724-842` | Identical isDesktop→Dialog else Drawer shell (header/body/footer) copy-pasted 3× → `ResponsiveModal`. | fixed (#197) |
+| E2 | med | `ProfileHeaderShell.tsx:214-250` vs `CollectionEntryDetailModal.tsx:485-524` | Social chip row (Discord copy-button vs `<a>` with `buildUrl`) duplicated verbatim → `SocialHandleChips`. | fixed (#197) |
+| E3 | med | `PublicTradeListTab.tsx:158-159,240-273` vs `CollectionEntryDetailModal.tsx:276-282,606-628` | Highlight-star button + `toggleTradeHighlight` wiring duplicated. | fixed (#197) |
+| E4 | med | `profileService.ts:755-786,788-816,853-915` | Three near-identical collectionEntry→public-row mappers (spotlight/trade/holdings) with the same `resolveEntryMarketValue` glue. | fixed (#197) |
+| E5 | low-med | `ProfileCollectionRoute.tsx:8-24`, `ProfileTradeRoute.tsx:8-24`, `ProfileWishlistRoute.tsx:8-23`, `ProfilePortfolioRoute.tsx:8-23` | Visibility-guard block repeated 4× → `ProfileSectionRoute(visibilityKey, privacyKey, label, tab)`. | fixed (#197) |
+| E6 | low | `PublicTradeListTab.tsx:367-406`, `PublicWishlistTab.tsx:225-261`, `PublicCollectionTab.tsx:180-229` | Filter-pill groups + count badge duplicated → `<ChipGroup>`. | fixed (#197) |
+| E7 | low | `PublicTradeListTab.tsx:117-147` vs `PublicCollectionTab.tsx:99-107` | Sort comparators (value-desc/name-asc/newest) duplicated. | fixed (#197) |
+| E8 | low | `PublicTradeListTab.tsx:322-330`, `PublicCollectionTab.tsx:249-258`, `PublicWishlistTab.tsx:358-368`, `CollectionEntryDetailModal.tsx:386-396` | `marketPrice !== null ? formatPrice : getMarketValueFallbackLabel` tile ×4 → `PriceWithFallback`. | fixed (#197) |
+| E9 | low | `ProfileOverviewView.tsx:155-172,175-192`, `ShowcaseEditor.tsx:406-417,774-779` | Showcase `ProfileCardTile` block duplicated between owner/visitor branches. | fixed (#197) |
+| E10 | low-med | `ShowcaseEditor.tsx:391-399,440-447`, `profileRouter.ts:631-660`, `ProfileOverviewView.tsx:88-95` | Showcase data-loss: `setShowcaseSlots` is a destructive full-replace (`deleteMany`+recreate) and the editor opens right after fire-and-forget `initialize()` — unhydrated store + one edit silently unpins the rest. | fixed (#197) |
+| E11 | low | `profileRouter.ts:580-620` | LWW check + entry-ownership check run outside the `631-660` transaction (TOCTOU under concurrent full-replaces). | fixed (#197) |
+| E12 | low | `profileRouter.ts:399-473` | Mutation with only `clientTimestamp` runs `user.update({ data: {} })`, bumping `@updatedAt` and polluting LWW with a no-op write. | fixed (#197) |
 | E13 | low | `EditableVariantSelect.tsx:24` | `useState(initialVariant)` never resyncs when the prop changes without remount (stale Select inside `CollectionEntryEditPanel`). | fixed (#199) |
 
 ---
@@ -103,9 +103,9 @@ The optimistic-update/outbox/rollback engine is copy-pasted across `wishlistStor
 
 | ID | Sev | Location | Issue | Status |
 |----|-----|----------|-------|--------|
-| F1 | med | `src/app/page.tsx:80-97,100-118,121-186` | Five near-identical section shells (`FadeInView > section > mx-auto grid max-w-6xl lg:grid-cols-12`) — extract `ShowcaseSection`; also fixes inconsistent fade (first two sections lack FadeInView). | open |
-| F2 | low | `Header.tsx:55-93,95-123` vs `MobileNav.tsx:33-72,104-146` | `ActiveNavLink`/`NavLinkInner` and `BindersNavLink`/`BindersNavLinkInner` duplicated → one shared `NavLink`. | open |
-| F3 | low | `UserNav.tsx:167-215` vs `Header.tsx:44-53` | UserNav hardcodes the 4 workspace hrefs/labels/badges that already exist as `workspaceNavItems` (already imported by MobileNav) — drift risk. | open |
+| F1 | med | `src/app/page.tsx:80-97,100-118,121-186` | Five near-identical section shells (`FadeInView > section > mx-auto grid max-w-6xl lg:grid-cols-12`) — extract `ShowcaseSection`; also fixes inconsistent fade (first two sections lack FadeInView). | fixed (#196) |
+| F2 | low | `Header.tsx:55-93,95-123` vs `MobileNav.tsx:33-72,104-146` | `ActiveNavLink`/`NavLinkInner` and `BindersNavLink`/`BindersNavLinkInner` duplicated → one shared `NavLink`. | fixed (#196) |
+| F3 | low | `UserNav.tsx:167-215` vs `Header.tsx:44-53` | UserNav hardcodes the 4 workspace hrefs/labels/badges that already exist as `workspaceNavItems` (already imported by MobileNav) — drift risk. | fixed (#196) |
 
 ---
 

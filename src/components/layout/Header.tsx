@@ -13,8 +13,12 @@ import { UserNav } from './UserNav';
 import { useAuthSession } from '@/src/providers/SessionProvider';
 import { useIsOffline } from '@/src/providers/OfflineProvider';
 import { useIsAdmin } from '@/hooks/useIsAdmin';
-import { useBinderStore } from '@/src/lib/store/binderStore';
-import { resolveBindersNavState } from '@/src/shared-types/binderView';
+import {
+    BindersNavLink,
+    NavLink,
+    catalogNavItems,
+    workspaceNavItems
+} from './NavLink';
 import { WifiOff } from 'lucide-react';
 import {
     Tooltip,
@@ -22,101 +26,6 @@ import {
     TooltipProvider,
     TooltipTrigger
 } from '@/src/components/ui/tooltip';
-
-export interface HeaderNavItem {
-    href: string;
-    label: string;
-    /** Match pathname exactly (used for `/collection` so Portfolio/Binders don't highlight Collection). */
-    exact?: boolean;
-    /** Extra prefix used for active-state matching (e.g. `/binders`). */
-    matchPrefix?: string;
-    /** Only render at `lg` and up (Portfolio lives in UserNav below that breakpoint). */
-    lgOnly?: boolean;
-}
-
-/** Catalog: public card database. */
-export const catalogNavItems: HeaderNavItem[] = [
-    { href: '/cards', label: 'Cards' },
-    { href: '/sets', label: 'Sets' }
-];
-
-/** Personal workspace: collection tools (also Guest Mode-ready for #146). */
-export const workspaceNavItems: HeaderNavItem[] = [
-    { href: '/collection', label: 'Collection', exact: true },
-    { href: '/binders', label: 'Binders', matchPrefix: '/binders' },
-    {
-        href: '/portfolio',
-        label: 'Portfolio',
-        matchPrefix: '/portfolio',
-        lgOnly: true
-    },
-    { href: '/wishlist', label: 'Wishlist', matchPrefix: '/wishlist' }
-];
-
-function ActiveNavLink({
-    href,
-    label,
-    exact,
-    matchPrefix,
-    className
-}: {
-    href: string;
-    label: string;
-    exact?: boolean;
-    matchPrefix?: string;
-    className?: string;
-}) {
-    const pathname = usePathname();
-    const basePath = (matchPrefix ?? href).split('?')[0];
-    const isActive = exact
-        ? pathname === basePath
-        : pathname === basePath || pathname.startsWith(`${basePath}/`);
-
-    return (
-        <Link
-            href={href}
-            aria-current={isActive ? 'page' : undefined}
-            className={`whitespace-nowrap rounded-md px-1.5 py-1 text-xs font-medium transition-colors hover:text-primary lg:text-[13px] ${
-                isActive
-                    ? className?.includes('workspace-link')
-                        ? 'bg-primary/10 text-foreground'
-                        : 'text-foreground'
-                    : className?.includes('workspace-link')
-                      ? 'text-foreground/80 hover:bg-accent/50'
-                      : 'text-muted-foreground'
-            } ${className ?? ''}`}
-        >
-            {label}
-        </Link>
-    );
-}
-
-/** Binders link re-targets to the last opened binder when appropriate. */
-function BindersNavLink({ lgOnly }: { lgOnly?: boolean }) {
-    const pathname = usePathname();
-    const binders = useBinderStore((s) => s.binders);
-    const lastOpenedBinderId = useBinderStore((s) => s.lastOpenedBinderId);
-
-    const { href, isInsideSpecificBinder } = resolveBindersNavState(
-        pathname,
-        binders,
-        lastOpenedBinderId
-    );
-
-    return (
-        <Link
-            href={href}
-            aria-current={isInsideSpecificBinder || pathname === '/binders' ? 'page' : undefined}
-            className={`whitespace-nowrap rounded-md px-1.5 py-1 text-xs font-medium transition-colors hover:bg-accent/50 hover:text-primary lg:text-[13px] ${
-                isInsideSpecificBinder || pathname === '/binders'
-                    ? 'bg-primary/10 text-foreground'
-                    : 'text-foreground/80'
-            } ${lgOnly ? 'hidden lg:inline' : ''}`}
-        >
-            Binders
-        </Link>
-    );
-}
 
 function HeaderSearchSlot() {
     const pathname = usePathname();
@@ -147,17 +56,19 @@ function WorkspaceNavLinks() {
         <>
             {workspaceNavItems.map((item) =>
                 item.href === '/binders' ? (
-                    <BindersNavLink key={item.href} lgOnly={item.lgOnly} />
+                    <BindersNavLink
+                        key={item.href}
+                        className={item.lgOnly ? 'hidden lg:inline' : undefined}
+                    />
                 ) : (
-                    <ActiveNavLink
+                    <NavLink
                         key={item.href}
                         href={item.href}
                         label={item.label}
                         exact={item.exact}
                         matchPrefix={item.matchPrefix}
-                        className={
-                            item.lgOnly ? 'workspace-link hidden lg:inline' : 'workspace-link'
-                        }
+                        workspace
+                        className={item.lgOnly ? 'hidden lg:inline' : undefined}
                     />
                 )
             )}
@@ -197,7 +108,7 @@ export function Header() {
                                     </Link>
                                 }
                             >
-                                <ActiveNavLink href={item.href} label={item.label} />
+                                <NavLink href={item.href} label={item.label} />
                             </Suspense>
                         ))}
 
@@ -239,7 +150,7 @@ export function Header() {
                                     </Link>
                                 }
                             >
-                                <ActiveNavLink href='/admin/analytics' label='Analytics' />
+                                <NavLink href='/admin/analytics' label='Analytics' />
                             </Suspense>
                         )}
                     </nav>

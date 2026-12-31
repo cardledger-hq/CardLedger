@@ -3,11 +3,36 @@ import 'server-only';
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { ReactElement } from 'react';
+import type { CSSProperties, ReactElement } from 'react';
 import { ImageResponse } from 'next/og';
 import sharp from 'sharp';
 import { resolveBinderColorHex } from '@/src/shared-types/binderView';
 import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH } from './ogHash';
+
+/** Shared 1200×630 OG canvas chrome reused by every render*OgJpeg template (audit C12). */
+const OG_SHELL_STYLE: CSSProperties = {
+    display: 'flex',
+    width: `${OG_IMAGE_WIDTH}px`,
+    height: `${OG_IMAGE_HEIGHT}px`,
+    color: '#fafafa',
+    fontFamily: 'Inter, sans-serif',
+    position: 'relative',
+    overflow: 'hidden'
+};
+
+/** Shared horizontal content layout for the metadata/showcase columns. */
+const OG_CONTENT_STYLE: CSSProperties = {
+    display: 'flex',
+    padding: '38px 52px',
+    gap: '44px',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    position: 'relative'
+};
+
+const OG_BINDER_GRADIENT = 'linear-gradient(135deg, #09090b 0%, #121217 55%, #16161d 100%)';
+const OG_PROFILE_GRADIENT = 'linear-gradient(135deg, #09090b 0%, #121319 55%, #161722 100%)';
+const OG_WISHLIST_GRADIENT = 'linear-gradient(135deg, #09090b 0%, #12141c 55%, #161724 100%)';
 
 interface LoadedOgFont {
     name: string;
@@ -419,14 +444,8 @@ export async function renderBinderOgJpeg(input: BinderOgRenderInput): Promise<Bu
     return renderElementToJpeg(
         <div
             style={{
-                display: 'flex',
-                width: '1200px',
-                height: '630px',
-                background: 'linear-gradient(135deg, #09090b 0%, #121217 55%, #16161d 100%)',
-                color: '#fafafa',
-                fontFamily: 'Inter, sans-serif',
-                position: 'relative',
-                overflow: 'hidden'
+                ...OG_SHELL_STYLE,
+                background: OG_BINDER_GRADIENT
             }}
         >
             {/* Subtle spine-tinted ambient glow behind the right card showcase */}
@@ -456,13 +475,8 @@ export async function renderBinderOgJpeg(input: BinderOgRenderInput): Promise<Bu
             {/* Main horizontal layout */}
             <div
                 style={{
-                    display: 'flex',
-                    flex: 1,
-                    padding: '38px 52px',
-                    gap: '44px',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    position: 'relative'
+                    ...OG_CONTENT_STYLE,
+                    flex: 1
                 }}
             >
                 {/* Left metadata column — clean eyebrow, optically centered bold hero, bottom brand */}
@@ -630,18 +644,9 @@ export async function renderProfileOgJpeg(input: ProfileOgRenderInput): Promise<
     return renderElementToJpeg(
         <div
             style={{
-                display: 'flex',
-                width: '1200px',
-                height: '630px',
-                background: 'linear-gradient(135deg, #09090b 0%, #121319 55%, #161722 100%)',
-                color: '#fafafa',
-                fontFamily: 'Inter, sans-serif',
-                padding: '38px 52px',
-                gap: '44px',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                position: 'relative',
-                overflow: 'hidden'
+                ...OG_SHELL_STYLE,
+                background: OG_PROFILE_GRADIENT,
+                ...OG_CONTENT_STYLE
             }}
         >
             {/* Subtle ambient glow behind card showcase */}
@@ -789,18 +794,9 @@ export async function renderWishlistOgJpeg(input: WishlistOgRenderInput): Promis
     return renderElementToJpeg(
         <div
             style={{
-                display: 'flex',
-                width: '1200px',
-                height: '630px',
-                background: 'linear-gradient(135deg, #09090b 0%, #12141c 55%, #161724 100%)',
-                color: '#fafafa',
-                fontFamily: 'Inter, sans-serif',
-                padding: '38px 52px',
-                gap: '44px',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                position: 'relative',
-                overflow: 'hidden'
+                ...OG_SHELL_STYLE,
+                background: OG_WISHLIST_GRADIENT,
+                ...OG_CONTENT_STYLE
             }}
         >
             {/* Subtle violet ambient glow behind wishlist showcase */}
