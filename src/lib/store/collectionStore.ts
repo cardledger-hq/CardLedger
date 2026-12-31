@@ -3,7 +3,11 @@ import { persist } from 'zustand/middleware';
 import {
     collectionCreateBarrier,
     createIndexedDbStorage,
+    flushOutbox,
     isClientNetworkError,
+    isClientOffline,
+    nextMonotonicTimestamp,
+    revertEntities,
     type PendingCreateOutcome
 } from './storeUtils';
 import { CollectionEntry } from '@/prisma/generated/browser';
@@ -19,6 +23,10 @@ import { useProfileStore } from './profileStore';
 
 let isPulling = false;
 let pendingPull = false;
+// A sync correction (LWW-ignored or permanently dropped outbox mutation)
+// whose pull had to wait for the outbox to drain; re-armed on the next
+// processQueue pass (review finding: needsPull with a non-empty queue).
+let pendingSyncPull = false;
 
 export type FrontendCollectionEntry = Omit<
     CollectionEntry,
@@ -288,11 +296,11 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     type: 'ADD',
                     tempId: permanentId,
                     payload: normalizedPayload,
-                    timestamp: Date.now()
+                    timestamp: nextMonotonicTimestamp()
                 };
 
                 // Check strict offline state
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutationRecord]
                     }));
@@ -405,7 +413,11 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     type: 'UPDATE',
                     entryId,
                     payload: cleanUpdates,
-                    timestamp: Date.now()
+                    // Monotonic so LWW can't ignore the edit when the client
+                    // clock trails the server-written updatedAt (audit B6).
+                    timestamp: nextMonotonicTimestamp(
+                        previousEntries.find((e) => e.id === entryId)?.updatedAt
+                    )
                 };
 
                 // Optimistic update
@@ -418,7 +430,7 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     })
                 }));
 
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutationRecord]
                     }));
@@ -478,7 +490,11 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     } else {
                         // The server was reached, but rejected the data (eg 400 Bad Request)
                         toast.error(error.message || 'Server rejected the update.');
-                        set({ entries: previousEntries });
+                        // Revert only this entry so concurrent successful edits
+                        // to other rows survive (audit B2).
+                        set((state) => ({
+                            entries: revertEntities(state.entries, previousEntries, [entryId])
+                        }));
                         throw error;
                     }
                 }
@@ -519,7 +535,9 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     type: 'UPDATE',
                     entryId,
                     payload: { tradeHighlightRank: nextRank },
-                    timestamp: Date.now()
+                    timestamp: nextMonotonicTimestamp(
+                        previousEntries.find((e) => e.id === entryId)?.updatedAt
+                    )
                 };
 
                 if (target) {
@@ -530,7 +548,7 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     }));
                 }
 
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutationRecord]
                     }));
@@ -568,7 +586,9 @@ export const useCollectionStore = create<CollectionStoreState>()(
                         return;
                     }
                     toast.error(error?.message || 'Could not update highlight.');
-                    set({ entries: previousEntries });
+                    set((state) => ({
+                        entries: revertEntities(state.entries, previousEntries, [entryId])
+                    }));
                 }
             },
 
@@ -596,17 +616,17 @@ export const useCollectionStore = create<CollectionStoreState>()(
                         type: 'UPDATE',
                         entryId,
                         payload: { tradeHighlightRank: b.tradeHighlightRank },
-                        timestamp: Date.now()
+                        timestamp: nextMonotonicTimestamp(a.updatedAt)
                     },
                     {
                         type: 'UPDATE',
                         entryId: otherEntryId,
                         payload: { tradeHighlightRank: a.tradeHighlightRank },
-                        timestamp: Date.now()
+                        timestamp: nextMonotonicTimestamp(b.updatedAt)
                     }
                 ];
 
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, ...mutations]
                     }));
@@ -628,7 +648,9 @@ export const useCollectionStore = create<CollectionStoreState>()(
                         return;
                     }
                     toast.error(error?.message || 'Could not update highlight order.');
-                    set({ entries: previousEntries });
+                    set((state) => ({
+                        entries: revertEntities(state.entries, previousEntries, [entryId, otherEntryId])
+                    }));
                 }
             },
 
@@ -638,7 +660,9 @@ export const useCollectionStore = create<CollectionStoreState>()(
                 const mutationRecord: OfflineMutation = {
                     type: 'DELETE',
                     entryId,
-                    timestamp: Date.now()
+                    timestamp: nextMonotonicTimestamp(
+                        previousEntries.find((e) => e.id === entryId)?.updatedAt
+                    )
                 };
 
                 // Remove card marked as 'deleted' from UI and mirror server tombstone
@@ -649,7 +673,7 @@ export const useCollectionStore = create<CollectionStoreState>()(
                 useBinderStore.getState().removeEntriesForCollectionEntry(entryId);
                 useProfileStore.getState().removeShowcaseEntryLocally(entryId);
 
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutationRecord]
                     }));
@@ -683,33 +707,29 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     } else {
                         // The server was reached, but rejected the data (eg 400 Bad Request)
                         toast.error(error.message || 'Server rejected the update.');
-                        set({ entries: previousEntries });
+                        set((state) => ({
+                            entries: revertEntities(state.entries, previousEntries, [entryId])
+                        }));
                         void useBinderStore.getState().pullChanges();
                         void useProfileStore.getState().pullChanges();
+                        // Rethrow so callers can gate success toasts on resolution
+                        // (same contract as updateEntry; audit B5).
+                        throw error;
                     }
                 }
             },
             // Loops through offline mutations list when called by OfflineProvider when network switches to online
             // Runs the TRPC function for each offline-queued mutation
             processQueue: async () => {
-                const { offline_mutations, entries } = get();
+                if (get().offline_mutations.length === 0) return;
 
-                //console.log(`[Sync Engine] processQueue triggered. Items in Outbox: ${offline_mutations.length}`);
-                if (offline_mutations.length === 0) return;
-                
-                // Clone state so we can mutate safely inside the loop
-                let currentMutations = [...offline_mutations];
-                let currentEntries = [...entries];
-                
-                // Track if the server overrules us
-                let needsPull = false; 
-
-                // Process sequentially to maintain strict chronological order
-                while (currentMutations.length > 0) {
-                    const mutation = currentMutations[0];
-                    // console.log(`[Sync Engine] Attempting ${mutation.type} mutation...`, mutation);
-
-                    try {
+                // Flush sequentially via the shared outbox engine: queue drops
+                // are computed against live state so mutations enqueued while a
+                // replay is in flight survive (audit B3).
+                const { needsPull } = await flushOutbox<OfflineMutation>(
+                    () => get(),
+                    (partial) => set(partial),
+                    async (mutation) => {
                         if (mutation.type === 'ADD') {
                             const result = await trpcClient.collection.addToCollection.mutate({
                                 id: mutation.tempId,
@@ -726,11 +746,16 @@ export const useCollectionStore = create<CollectionStoreState>()(
                                 tradeNote: mutation.payload.tradeNote
                             });
                             // Update createdAt to perfectly match the server's database time
-                            currentEntries = currentEntries.map((e) => 
-                                e.id === mutation.tempId ? { ...e, createdAt: new Date(result.createdAt) } : e
-                            );
-                        } 
-                        else if (mutation.type === 'UPDATE') {
+                            set((state) => ({
+                                entries: state.entries.map((e) =>
+                                    e.id === mutation.tempId
+                                        ? { ...e, createdAt: new Date(result.createdAt) }
+                                        : e
+                                )
+                            }));
+                            return 'done';
+                        }
+                        if (mutation.type === 'UPDATE') {
                             const {
                                 purchasePrice,
                                 variant,
@@ -764,50 +789,46 @@ export const useCollectionStore = create<CollectionStoreState>()(
                                 tradeHighlightRank,
                                 clientTimestamp: mutation.timestamp
                             });
-                            // Server rejected our edit
-                            if (result.ignored) needsPull = true;
-                        } 
-                        else if (mutation.type === 'DELETE') {
-                            const result = await trpcClient.collection.removeFromCollection.mutate({ 
-                                entryId: mutation.entryId, 
-                                clientTimestamp: mutation.timestamp 
-                            });
-                            // Server rejected our deletion
-                            if (result.ignored) needsPull = true;
+                            return result.ignored ? 'ignored' : 'done';
                         }
-
-                        // Success: Remove from queue and update store
-                        // console.log(`[Sync Engine] ${mutation.type} Success! Removing from queue.`);
-                        currentMutations.shift();
-                        set({ offline_mutations: currentMutations, entries: currentEntries });
-
-                    } catch (error: any) {
-                        if (isClientNetworkError(error)) {
-                            // Stop processing the queue immediately. We will try again later.
-                            // console.warn('[CollectionStore] Network dropped while flushing queue. Pausing.');
-                            break; 
-                        } else {
-                            // Server rejected it with a logic error (400 Bad Request). 
-                            // If we don't drop it, it will block the queue forever.
-                            // console.error('[CollectionStore] Logic error flushing mutation, dropping it from queue:', mutation);
-                            currentMutations.shift();
-                            set({ offline_mutations: currentMutations });
+                        const result = await trpcClient.collection.removeFromCollection.mutate({
+                            entryId: mutation.entryId,
+                            clientTimestamp: mutation.timestamp
+                        });
+                        return result.ignored ? 'ignored' : 'done';
+                    },
+                    (mutation) => {
+                        // A permanently rejected replayed ADD leaves its
+                        // optimistic row behind — drop the ghost (audit B4).
+                        if (mutation.type === 'ADD') {
+                            set((state) => ({
+                                entries: state.entries.filter((e) => e.id !== mutation.tempId)
+                            }));
                         }
                     }
-                }
+                );
 
-                // If we cleared the queue completely, update our sync timestamp
-                if (get().offline_mutations.length === 0) {
-                    // console.log('[Sync Engine] All offline mutations synced successfully!');
-                    // If we were overruled, instantly pull the true state to fix the UI
-                    if (needsPull) {
-                        get().pullChanges();
-                    }
+                // If the server overruled us (LWW-ignored write or dropped
+                // logic error), pull the true state to fix the UI (audit B9).
+                // pullChanges defers while the outbox is busy and re-arms via
+                // pendingSyncPull, so this is safe even after a partial flush.
+                if (needsPull || pendingSyncPull) {
+                    void get().pullChanges();
                 }
             },
             pullChanges: async () => {
                 const { lastSynced, userId, entries } = get();
                 if (!userId || !lastSynced) return;
+
+                // Never merge server rows while outbox mutations are pending:
+                // the server copy of queued rows is stale and would clobber
+                // optimistic state (B2). Defer instead of dropping the pull —
+                // the flag is re-checked at the end of every processQueue.
+                if (get().offline_mutations.length > 0) {
+                    pendingSyncPull = true;
+                    return;
+                }
+                pendingSyncPull = false;
 
                 if (isPulling) {
                     // console.log('[Sync] Pull in progress. Flagging for a follow-up sweep.');
@@ -823,7 +844,7 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     // mutation advances the sync cursor, causing the slower mutation to be permanently 
                     // skipped and never appear in the UI.
                     const safeCursor = lastSynced > 5000 ? lastSynced - 5000 : 0;
-                    // Return every row where `updatedAt` is greater/newer than safeCursor
+                    // Return every row whose sync cursor (`syncedAt`) is newer than safeCursor
                     const result = await trpcClient.collection.pullChanges.query({ 
                         lastSynced: safeCursor
                     });

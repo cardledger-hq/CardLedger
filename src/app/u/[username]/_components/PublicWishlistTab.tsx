@@ -132,7 +132,13 @@ export function PublicWishlistTab({
             targetPrice: live?.targetPrice ?? null,
             notifyEmail: live?.notifyEmail ?? false
         };
-        await removeItem(item.id);
+        try {
+            await removeItem(item.id);
+        } catch {
+            // removeItem rethrows on permanent failure (B5) and the store
+            // already toasted the error — skip the success/undo toast.
+            return;
+        }
         toast.success('Removed from wishlist', {
             action: {
                 label: 'Undo',

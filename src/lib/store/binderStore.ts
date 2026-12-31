@@ -3,8 +3,11 @@ import { persist } from 'zustand/middleware';
 import {
     collectionCreateBarrier,
     createIndexedDbStorage,
+    flushOutbox,
     isClientNetworkError,
-    nextMonotonicTimestamp
+    isClientOffline,
+    nextMonotonicTimestamp,
+    revertEntities
 } from './storeUtils';
 import { Binder, BinderEntry } from '@/prisma/generated/browser';
 import {
@@ -32,6 +35,9 @@ import {
 
 let isPulling = false;
 let pendingPull = false;
+// Sync corrections (LWW-ignored / dropped mutations) whose pull had to wait
+// for the outbox to drain; re-armed on the next processQueue pass.
+let pendingSyncPull = false;
 
 type PendingBinderCreateOutcome = 'synced' | 'queued' | 'failed';
 const pendingBinderCreates = new Map<string, Promise<PendingBinderCreateOutcome>>();
@@ -334,7 +340,7 @@ export const useBinderStore = create<BinderStoreState>()(
             createBinder: async (input: CreateBinderInput) => {
                 const previousBinders = get().binders;
                 const id = crypto.randomUUID();
-                const timestamp = Date.now();
+                const timestamp = nextMonotonicTimestamp();
                 const existingSlugs = previousBinders.map((b) => b.slug);
                 const optimisticSlug = input.slug
                     ? input.slug.trim().toLowerCase()
@@ -372,7 +378,7 @@ export const useBinderStore = create<BinderStoreState>()(
                     timestamp
                 };
 
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutation]
                     }));
@@ -480,7 +486,7 @@ export const useBinderStore = create<BinderStoreState>()(
                     timestamp
                 };
 
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutation]
                     }));
@@ -521,7 +527,11 @@ export const useBinderStore = create<BinderStoreState>()(
                         }));
                     } else {
                         toast.error(error?.message || 'Failed to update binder.');
-                        set({ binders: previousBinders });
+                        // Revert only this binder so concurrent successful edits
+                        // to other rows survive (audit B2).
+                        set((state) => ({
+                            binders: revertEntities(state.binders, previousBinders, [binderId])
+                        }));
                         throw error;
                     }
                 }
@@ -547,7 +557,7 @@ export const useBinderStore = create<BinderStoreState>()(
                     timestamp
                 };
 
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutation]
                     }));
@@ -578,7 +588,15 @@ export const useBinderStore = create<BinderStoreState>()(
                         }));
                     } else {
                         toast.error(error?.message || 'Failed to delete binder.');
-                        set({ binders: previousBinders, entries: previousEntries });
+                        // Revert only this binder and its entries so concurrent
+                        // successful edits to other rows survive (audit B2).
+                        const removedEntryIds = previousEntries
+                            .filter((e) => e.binderId === binderId)
+                            .map((e) => e.id);
+                        set((state) => ({
+                            binders: revertEntities(state.binders, previousBinders, [binderId]),
+                            entries: revertEntities(state.entries, previousEntries, removedEntryIds)
+                        }));
                     }
                 }
             },
@@ -628,7 +646,7 @@ export const useBinderStore = create<BinderStoreState>()(
                     timestamp
                 };
 
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutation]
                     }));
@@ -680,7 +698,16 @@ export const useBinderStore = create<BinderStoreState>()(
                         }));
                     } else {
                         toast.error(error?.message || 'Failed to resize binder.');
-                        set({ binders: previousBinders, entries: previousEntries });
+                        // Revert only this binder and the entries it moved so
+                        // concurrent successful edits survive (audit B2).
+                        set((state) => ({
+                            binders: revertEntities(state.binders, previousBinders, [binderId]),
+                            entries: revertEntities(
+                                state.entries,
+                                previousEntries,
+                                plan.moves.map((m) => m.id)
+                            )
+                        }));
                         throw error;
                     }
                 }
@@ -689,7 +716,7 @@ export const useBinderStore = create<BinderStoreState>()(
             addEntry: async (input) => {
                 const previousEntries = get().entries;
                 const id = crypto.randomUUID();
-                const timestamp = Date.now();
+                const timestamp = nextMonotonicTimestamp();
 
                 const binderEntries = previousEntries.filter((e) => e.binderId === input.binderId);
                 if (
@@ -766,7 +793,7 @@ export const useBinderStore = create<BinderStoreState>()(
                     timestamp
                 };
 
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutation]
                     }));
@@ -831,7 +858,15 @@ export const useBinderStore = create<BinderStoreState>()(
                         return optimistic;
                     }
                     toast.error(error?.message || 'Failed to add card to binder.');
-                    set({ entries: previousEntries });
+                    // Revert only this entry (and any displaced/replaced occupant)
+                    // so concurrent successful edits survive (audit B2).
+                    set((state) => ({
+                        entries: revertEntities(
+                            state.entries,
+                            previousEntries,
+                            occupant ? [id, occupant.id] : [id]
+                        )
+                    }));
                     return null;
                 }
             },
@@ -839,9 +874,11 @@ export const useBinderStore = create<BinderStoreState>()(
             bulkAddEntries: async (binderId, items) => {
                 if (items.length === 0) return;
                 const previousEntries = get().entries;
-                const timestamp = Date.now();
 
                 const binderEntries = previousEntries.filter((e) => e.binderId === binderId);
+                const timestamp = nextMonotonicTimestamp(
+                    ...binderEntries.map((e) => e.updatedAt)
+                );
                 const occupied = new Set(binderEntries.map((e) => e.slotIndex));
                 const existingCopies = new Set(
                     binderEntries
@@ -892,7 +929,7 @@ export const useBinderStore = create<BinderStoreState>()(
                     timestamp
                 };
 
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutation]
                     }));
@@ -928,7 +965,15 @@ export const useBinderStore = create<BinderStoreState>()(
                         }));
                     } else {
                         toast.error(error?.message || 'Failed to add cards to binder.');
-                        set({ entries: previousEntries });
+                        // Revert only the rows this bulk add created so concurrent
+                        // successful edits survive (audit B2).
+                        set((state) => ({
+                            entries: revertEntities(
+                                state.entries,
+                                previousEntries,
+                                queuedItems.map((i) => i.id)
+                            )
+                        }));
                     }
                 }
             },
@@ -975,7 +1020,7 @@ export const useBinderStore = create<BinderStoreState>()(
                     timestamp
                 };
 
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutation]
                     }));
@@ -1008,7 +1053,16 @@ export const useBinderStore = create<BinderStoreState>()(
                         }));
                     } else {
                         toast.error(error?.message || 'Failed to move card slot.');
-                        set({ entries: previousEntries });
+                        // Revert only the moved entry (and its swap target) so
+                        // concurrent successful edits survive (audit B2).
+                        set((state) => ({
+                            entries: revertEntities(
+                                state.entries,
+                                previousEntries,
+                                occupant ? [entryId, occupant.id] : [entryId]
+                            )
+                        }));
+                        throw error;
                     }
                 }
             },
@@ -1075,7 +1129,7 @@ export const useBinderStore = create<BinderStoreState>()(
                     timestamp
                 };
 
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutation]
                     }));
@@ -1134,7 +1188,11 @@ export const useBinderStore = create<BinderStoreState>()(
                         }));
                     } else {
                         toast.error(error?.message || 'Failed to update binder slot.');
-                        set({ entries: previousEntries });
+                        // Revert only this entry so concurrent successful edits
+                        // survive (audit B2).
+                        set((state) => ({
+                            entries: revertEntities(state.entries, previousEntries, [entryId])
+                        }));
                         throw error;
                     }
                 }
@@ -1155,7 +1213,7 @@ export const useBinderStore = create<BinderStoreState>()(
                     timestamp
                 };
 
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     set((state) => ({
                         offline_mutations: [...state.offline_mutations, mutation]
                     }));
@@ -1188,21 +1246,26 @@ export const useBinderStore = create<BinderStoreState>()(
                         }));
                     } else {
                         toast.error(error?.message || 'Failed to remove card from binder.');
-                        set({ entries: previousEntries });
+                        // Revert only this entry so concurrent successful edits
+                        // survive (audit B2).
+                        set((state) => ({
+                            entries: revertEntities(state.entries, previousEntries, [entryId])
+                        }));
+                        throw error;
                     }
                 }
             },
 
             processQueue: async () => {
-                const { offline_mutations } = get();
-                if (offline_mutations.length === 0) return;
+                if (get().offline_mutations.length === 0) return;
 
-                const currentMutations = [...offline_mutations];
-                let needsPull = false;
-
-                while (currentMutations.length > 0) {
-                    const mutation = currentMutations[0];
-                    try {
+                // Flush sequentially via the shared outbox engine: queue drops
+                // are computed against live state so mutations enqueued while a
+                // replay is in flight survive (audit B3).
+                const { needsPull } = await flushOutbox<BinderOfflineMutation>(
+                    () => get(),
+                    (partial) => set(partial),
+                    async (mutation) => {
                         if (mutation.type === 'CREATE_BINDER') {
                             const created = await trpcClient.binder.createBinder.mutate({
                                 id: mutation.id,
@@ -1214,20 +1277,24 @@ export const useBinderStore = create<BinderStoreState>()(
                                     b.id === mutation.id ? { ...b, slug: normalized.slug } : b
                                 )
                             }));
-                        } else if (mutation.type === 'UPDATE_BINDER') {
+                            return 'done';
+                        }
+                        if (mutation.type === 'UPDATE_BINDER') {
                             const res = await trpcClient.binder.updateBinder.mutate({
                                 binderId: mutation.binderId,
                                 ...mutation.payload,
                                 clientTimestamp: mutation.timestamp
                             });
-                            if (res.ignored) needsPull = true;
-                        } else if (mutation.type === 'DELETE_BINDER') {
+                            return res.ignored ? 'ignored' : 'done';
+                        }
+                        if (mutation.type === 'DELETE_BINDER') {
                             const res = await trpcClient.binder.deleteBinder.mutate({
                                 binderId: mutation.binderId,
                                 clientTimestamp: mutation.timestamp
                             });
-                            if (res.ignored) needsPull = true;
-                        } else if (mutation.type === 'RESIZE_BINDER') {
+                            return res.ignored ? 'ignored' : 'done';
+                        }
+                        if (mutation.type === 'RESIZE_BINDER') {
                             const res = await trpcClient.binder.resizeBinder.mutate({
                                 binderId: mutation.binderId,
                                 cols: mutation.cols,
@@ -1235,56 +1302,74 @@ export const useBinderStore = create<BinderStoreState>()(
                                 mode: mutation.mode,
                                 clientTimestamp: mutation.timestamp
                             });
-                            if (res.ignored) needsPull = true;
-                        } else if (mutation.type === 'ADD_ENTRY') {
+                            return res.ignored ? 'ignored' : 'done';
+                        }
+                        if (mutation.type === 'ADD_ENTRY') {
                             const res = await trpcClient.binder.addEntry.mutate({
                                 id: mutation.id,
                                 ...mutation.payload,
                                 clientTimestamp: mutation.timestamp
                             });
-                            if (res.needsPull) needsPull = true;
-                        } else if (mutation.type === 'BULK_ADD_ENTRIES') {
+                            return res.needsPull ? 'ignored' : 'done';
+                        }
+                        if (mutation.type === 'BULK_ADD_ENTRIES') {
                             await trpcClient.binder.bulkAddEntries.mutate({
                                 binderId: mutation.binderId,
                                 items: mutation.items
                             });
-                        } else if (mutation.type === 'MOVE_ENTRY') {
+                            return 'done';
+                        }
+                        if (mutation.type === 'MOVE_ENTRY') {
                             const res = await trpcClient.binder.moveEntry.mutate({
                                 entryId: mutation.entryId,
                                 targetSlotIndex: mutation.targetSlotIndex,
                                 swap: mutation.swap,
                                 clientTimestamp: mutation.timestamp
                             });
-                            if (res.ignored || res.needsPull) needsPull = true;
-                        } else if (mutation.type === 'UPDATE_ENTRY') {
+                            return res.ignored || res.needsPull ? 'ignored' : 'done';
+                        }
+                        if (mutation.type === 'UPDATE_ENTRY') {
                             const res = await trpcClient.binder.updateEntry.mutate({
                                 entryId: mutation.entryId,
                                 ...mutation.payload,
                                 clientTimestamp: mutation.timestamp
                             });
-                            if (res.ignored) needsPull = true;
-                        } else if (mutation.type === 'REMOVE_ENTRY') {
-                            const res = await trpcClient.binder.removeEntry.mutate({
-                                entryId: mutation.entryId,
-                                clientTimestamp: mutation.timestamp
-                            });
-                            if (res.ignored) needsPull = true;
+                            return res.ignored ? 'ignored' : 'done';
                         }
-
-                        currentMutations.shift();
-                        set({ offline_mutations: [...currentMutations] });
-                    } catch (error: any) {
-                        if (isClientNetworkError(error)) {
-                            break;
+                        const res = await trpcClient.binder.removeEntry.mutate({
+                            entryId: mutation.entryId,
+                            clientTimestamp: mutation.timestamp
+                        });
+                        return res.ignored ? 'ignored' : 'done';
+                    },
+                    (mutation) => {
+                        // A permanently rejected replayed create leaves its
+                        // optimistic rows behind — drop the ghosts (audit B4).
+                        if (mutation.type === 'CREATE_BINDER') {
+                            set((state) => ({
+                                binders: state.binders.filter((b) => b.id !== mutation.id),
+                                entries: state.entries.filter((e) => e.binderId !== mutation.id),
+                                lastOpenedBinderId:
+                                    state.lastOpenedBinderId === mutation.id
+                                        ? null
+                                        : state.lastOpenedBinderId
+                            }));
+                        } else if (mutation.type === 'ADD_ENTRY') {
+                            set((state) => ({
+                                entries: state.entries.filter((e) => e.id !== mutation.id)
+                            }));
+                        } else if (mutation.type === 'BULK_ADD_ENTRIES') {
+                            const itemIds = new Set(mutation.items.map((i) => i.id));
+                            set((state) => ({
+                                entries: state.entries.filter((e) => !itemIds.has(e.id))
+                            }));
                         }
-                        // Drop permanent validation/conflict errors so they don't block the outbox
-                        currentMutations.shift();
-                        needsPull = true;
-                        set({ offline_mutations: [...currentMutations] });
                     }
-                }
+                );
 
-                if (get().offline_mutations.length === 0 && needsPull) {
+                // If the server overruled us (LWW-ignored write or dropped
+                // logic error), pull the true state to fix the UI (audit B9).
+                if (needsPull || pendingSyncPull) {
                     void get().pullChanges();
                 }
             },
@@ -1292,6 +1377,15 @@ export const useBinderStore = create<BinderStoreState>()(
             pullChanges: async () => {
                 const { lastSynced, userId } = get();
                 if (!userId || !lastSynced) return;
+
+                // Never merge server rows while outbox mutations are pending:
+                // the server copy of queued rows is stale and would clobber
+                // optimistic state. Defer and re-arm instead of losing the pull.
+                if (get().offline_mutations.length > 0) {
+                    pendingSyncPull = true;
+                    return;
+                }
+                pendingSyncPull = false;
 
                 if (isPulling) {
                     pendingPull = true;

@@ -2,7 +2,9 @@ import { create } from 'zustand/react';
 import { persist } from 'zustand/middleware';
 import {
     createIndexedDbStorage,
+    flushOutbox,
     isClientNetworkError,
+    isClientOffline,
     nextMonotonicTimestamp,
     toDateOrNow,
     toNullableDate
@@ -22,6 +24,9 @@ import {
 
 let isPulling = false;
 let pendingPull = false;
+// Sync corrections (LWW-ignored / dropped mutations) whose pull had to wait
+// for the outbox to drain; re-armed on the next processQueue pass.
+let pendingSyncPull = false;
 
 export interface FrontendUserProfile {
     id: string;
@@ -149,10 +154,13 @@ function enqueueCoalescedMutation(
 
 const indexedDbStorage = createIndexedDbStorage<PersistedState>();
 
+/** Result of an optimistic profile write (audit B8: callers must not report "saved" for every truthy outcome). */
+export type UpdateDisplayOutcome = 'saved' | 'queued' | 'ignored' | 'failed';
+
 export type ProfileStoreState = PersistedState & {
     status: 'idle' | 'loading' | 'ready_from_cache' | 'ready_from_network' | 'error';
     initialize: (userId: string) => Promise<void>;
-    updateDisplay: (updates: UpdateProfileDisplayInput) => Promise<boolean>;
+    updateDisplay: (updates: UpdateProfileDisplayInput) => Promise<UpdateDisplayOutcome>;
     setShowcaseSlots: (slots: ShowcaseSlotInput[]) => Promise<boolean>;
     claimOrUpdateUsername: (username: string) => Promise<{ ok: boolean; error?: string }>;
     updatePrivacy: (
@@ -244,7 +252,7 @@ export const useProfileStore = create<ProfileStoreState>()(
                 const currentProfile = get().profile;
                 if (!currentProfile) {
                     toast.error('Profile is still loading.');
-                    return false;
+                    return 'failed';
                 }
 
                 const cleanPayload: UpdateProfileDisplayInput = {};
@@ -253,7 +261,7 @@ export const useProfileStore = create<ProfileStoreState>()(
                     const check = normalizeBio(updates.bio);
                     if (!check.ok) {
                         toast.error(check.error);
-                        return false;
+                        return 'failed';
                     }
                     cleanPayload.bio = check.value;
                 }
@@ -262,7 +270,7 @@ export const useProfileStore = create<ProfileStoreState>()(
                     const check = normalizeAndValidateSocialHandles(updates.socialHandles);
                     if (!check.ok) {
                         toast.error(check.error);
-                        return false;
+                        return 'failed';
                     }
                     cleanPayload.socialHandles = check.value;
                 }
@@ -311,14 +319,14 @@ export const useProfileStore = create<ProfileStoreState>()(
                     timestamp
                 };
 
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     set((state) => ({
                         offline_mutations: enqueueCoalescedMutation(
                             state.offline_mutations,
                             mutation
                         )
                     }));
-                    return true;
+                    return 'queued';
                 }
 
                 try {
@@ -326,6 +334,12 @@ export const useProfileStore = create<ProfileStoreState>()(
                         ...cleanPayload,
                         clientTimestamp: timestamp
                     });
+                    if (result.ignored) {
+                        // LWW-stale write: report it instead of pretending it
+                        // saved, and pull the winning state (audit B8).
+                        void get().pullChanges();
+                        return 'ignored';
+                    }
                     if (result.profile) {
                         const normalized = normalizeProfile(result.profile);
                         set((state) => ({
@@ -337,7 +351,7 @@ export const useProfileStore = create<ProfileStoreState>()(
                             )
                         }));
                     }
-                    return true;
+                    return 'saved';
                 } catch (error: unknown) {
                     if (isClientNetworkError(error)) {
                         set((state) => ({
@@ -346,12 +360,12 @@ export const useProfileStore = create<ProfileStoreState>()(
                                 mutation
                             )
                         }));
-                        return true;
+                        return 'queued';
                     }
                     const message = (error as { message?: string })?.message;
                     toast.error(message || 'Failed to update profile.');
                     set({ profile: previousProfile });
-                    return false;
+                    return 'failed';
                 }
             },
 
@@ -402,7 +416,7 @@ export const useProfileStore = create<ProfileStoreState>()(
                     timestamp
                 };
 
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     set((state) => ({
                         offline_mutations: enqueueCoalescedMutation(
                             state.offline_mutations,
@@ -454,7 +468,7 @@ export const useProfileStore = create<ProfileStoreState>()(
             },
 
             claimOrUpdateUsername: async (username) => {
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     const message = 'Changing your @username requires an internet connection.';
                     toast.error(message);
                     return { ok: false, error: message };
@@ -483,7 +497,7 @@ export const useProfileStore = create<ProfileStoreState>()(
             },
 
             updatePrivacy: async (updates) => {
-                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                if (isClientOffline()) {
                     const message = 'Privacy settings require an internet connection to apply.';
                     toast.error(message);
                     return { ok: false, error: message };
@@ -533,23 +547,23 @@ export const useProfileStore = create<ProfileStoreState>()(
             },
 
             processQueue: async () => {
-                const { offline_mutations } = get();
-                if (offline_mutations.length === 0) return;
-                if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+                if (get().offline_mutations.length === 0) return;
+                if (isClientOffline()) return;
 
-                let remaining = [...offline_mutations];
-                let shouldPull = false;
-
-                for (const mutation of offline_mutations) {
-                    try {
+                // Flush via the shared outbox engine: queue drops are computed
+                // against live state so mutations enqueued during a replay's
+                // await survive (audit B3).
+                const { needsPull } = await flushOutbox<ProfileOfflineMutation>(
+                    () => get(),
+                    (partial) => set(partial),
+                    async (mutation) => {
                         if (mutation.type === 'UPDATE_DISPLAY') {
                             const result = await trpcClient.profile.updateProfileDisplay.mutate({
                                 ...mutation.payload,
                                 clientTimestamp: mutation.timestamp
                             });
-                            if (result.ignored) {
-                                shouldPull = true;
-                            } else if (result.profile) {
+                            if (result.ignored) return 'ignored';
+                            if (result.profile) {
                                 const normalized = normalizeProfile(result.profile);
                                 set((state) => ({
                                     profile: normalized,
@@ -559,49 +573,37 @@ export const useProfileStore = create<ProfileStoreState>()(
                                     )
                                 }));
                             }
-                        } else if (mutation.type === 'SET_SHOWCASE_SLOTS') {
-                            const result = await trpcClient.profile.setShowcaseSlots.mutate({
-                                slots: mutation.slots,
-                                clientTimestamp: mutation.timestamp
-                            });
-                            if (result.ignored) {
-                                shouldPull = true;
-                            } else {
-                                const normalized = normalizeShowcaseCards(result.showcaseCards);
-                                const syncedTs = Math.max(
-                                    result.lastModified ?? 0,
-                                    mutation.timestamp
-                                );
-                                set((state) => ({
-                                    showcaseCards: normalized,
-                                    lastSynced: Math.max(state.lastSynced ?? 0, syncedTs),
-                                    ...(state.profile &&
-                                    syncedTs > state.profile.updatedAt.getTime()
-                                        ? {
-                                              profile: {
-                                                  ...state.profile,
-                                                  updatedAt: new Date(syncedTs)
-                                              }
-                                          }
-                                        : {})
-                                }));
-                            }
+                            return 'done';
                         }
-
-                        remaining = remaining.filter((m) => m !== mutation);
-                        set({ offline_mutations: remaining });
-                    } catch (error: unknown) {
-                        if (isClientNetworkError(error)) {
-                            break;
-                        }
-                        // Drop permanent 4xx rejections so the queue cannot stall forever
-                        remaining = remaining.filter((m) => m !== mutation);
-                        set({ offline_mutations: remaining });
-                        shouldPull = true;
+                        const result = await trpcClient.profile.setShowcaseSlots.mutate({
+                            slots: mutation.slots,
+                            clientTimestamp: mutation.timestamp
+                        });
+                        if (result.ignored) return 'ignored';
+                        const normalized = normalizeShowcaseCards(result.showcaseCards);
+                        const syncedTs = Math.max(result.lastModified ?? 0, mutation.timestamp);
+                        set((state) => ({
+                            showcaseCards: normalized,
+                            lastSynced: Math.max(state.lastSynced ?? 0, syncedTs),
+                            ...(state.profile &&
+                            syncedTs > state.profile.updatedAt.getTime()
+                                ? {
+                                      profile: {
+                                          ...state.profile,
+                                          updatedAt: new Date(syncedTs)
+                                      }
+                                  }
+                                : {})
+                        }));
+                        return 'done';
                     }
-                }
+                );
 
-                if (shouldPull && get().offline_mutations.length === 0) {
+                // LWW-ignored writes or dropped logic errors leave local state
+                // stale — pull the winning server state (audit B9). pullChanges
+                // defers while the outbox is busy and re-arms via
+                // pendingSyncPull, so this is safe even after a partial flush.
+                if (needsPull || pendingSyncPull) {
                     await get().pullChanges();
                 }
             },
@@ -613,7 +615,15 @@ export const useProfileStore = create<ProfileStoreState>()(
                 }
                 const lastSynced = get().lastSynced;
                 if (!lastSynced) return;
-                if (get().offline_mutations.length > 0) return;
+                // Never merge server rows while outbox mutations are pending:
+                // they own their rows' truth until replayed. Defer instead of
+                // silently dropping the pull (review finding: an LWW-ignored
+                // write with a busy outbox lost its correction entirely).
+                if (get().offline_mutations.length > 0) {
+                    pendingSyncPull = true;
+                    return;
+                }
+                pendingSyncPull = false;
 
                 isPulling = true;
                 try {

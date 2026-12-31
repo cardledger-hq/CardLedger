@@ -456,11 +456,16 @@ export function ShowcaseEditor({
 
     const handleBinderChange = async (value: string) => {
         const nextId = value === NONE_BINDER_VALUE ? null : value;
-        const ok = await updateDisplay({ showcaseBinderId: nextId });
-        if (ok) {
+        const outcome = await updateDisplay({ showcaseBinderId: nextId });
+        if (outcome === 'saved' || outcome === 'queued') {
             const base = nextId ? 'Featured binder updated' : 'Featured binder cleared';
             setLiveAnnouncement(base);
-            toast.success(isOffline ? `${base} (saved locally — reconnect to sync)` : base);
+            toast.success(
+                outcome === 'queued' ? `${base} (saved locally — reconnect to sync)` : base
+            );
+            onChanged?.();
+        } else if (outcome === 'ignored') {
+            toast.info('Your profile changed elsewhere — showing the latest version.');
             onChanged?.();
         }
     };

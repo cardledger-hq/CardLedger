@@ -263,8 +263,12 @@ function WishlistItemModalContent({
     };
 
     const handleRemove = async (itemId: string) => {
-        await removeItem(itemId);
-        toast.success('Removed from wishlist');
+        try {
+            await removeItem(itemId);
+            toast.success('Removed from wishlist');
+        } catch {
+            // Store rolls back and displays error toast
+        }
     };
 
     const acquireDefaults = useMemo(() => {

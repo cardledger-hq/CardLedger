@@ -21,6 +21,40 @@ import {
     toNullableRawPrice as toNullablePrice
 } from '@/src/services/marketStatsMapper';
 
+// Shared include + serializer for "entry with full card payload" responses so
+// idempotent retries return the exact shape of a fresh create (audit B7).
+const entryWithCardInclude = {
+    card: {
+        include: {
+            set: true,
+            rarity: true,
+            marketStats: true,
+            artist: true,
+            types: { include: { type: true } },
+            subtypes: { include: { subtype: true } },
+            weaknesses: { include: { type: true } },
+            resistances: { include: { type: true } }
+        }
+    }
+} satisfies Prisma.CollectionEntryInclude;
+
+type EntryWithCard = Prisma.CollectionEntryGetPayload<{ include: typeof entryWithCardInclude }>;
+
+function serializeEntryWithCard(entry: EntryWithCard) {
+    return {
+        ...entry,
+        purchasePrice: Number(entry.purchasePrice),
+        customMarketValue: toNullablePrice(entry.customMarketValue),
+        tradeStatus: entry.tradeStatus || TradeStatus.NONE,
+        askingPrice: toNullablePrice(entry.askingPrice),
+        tradeNote: entry.tradeNote ?? null,
+        card: {
+            ...entry.card,
+            variants: mapMarketStatsToVariants(entry.card.marketStats)
+        }
+    };
+}
+
 // Helper to check if a variant physically exists on a card
 function validateVariant(
     card: Pick<Card, 'hasNormal' | 'hasHolo' | 'hasReverse' | 'hasFirstEdition'>,
@@ -300,6 +334,18 @@ export const collectionRouter = router({
                 tradeNote
             } = input;
             const userId = ctx.user.id;
+
+            // Idempotent retry support for offline outbox: a replayed ADD whose
+            // original response was lost must not hit P2002 and drop the row
+            // client-side (audit B7). Same pattern as wishlistRouter.
+            const existingById = await prisma.collectionEntry.findFirst({
+                where: { id, userId },
+                include: entryWithCardInclude
+            });
+            if (existingById) {
+                return serializeEntryWithCard(existingById);
+            }
+
             // Fetch the Card first to validate capabilities
             const card = await prisma.card.findUnique({
                 where: { id: cardId }
@@ -336,38 +382,13 @@ export const collectionRouter = router({
                     ...validatedGrading,
                     ...validatedTrade
                 },
-                include: {
-                    card: {
-                        include: {
-                            set: true,
-                            rarity: true,
-                            marketStats: true,
-                            artist: true,
-                            types: { include: { type: true } },
-                            subtypes: { include: { subtype: true } },
-                            weaknesses: { include: { type: true } },
-                            resistances: { include: { type: true } }
-                        }
-                    }
-                }
+                include: entryWithCardInclude
             });
             // SSE:
             // Tells Postgres to broadcast a message to anyone listening
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${ctx.user.id})`
             revalidateUserProfileCache(ctx.user.id);
-            const variants = mapMarketStatsToVariants(newEntry.card.marketStats);
-            return {
-                ...newEntry,
-                purchasePrice: Number(newEntry.purchasePrice),
-                customMarketValue: toNullablePrice(newEntry.customMarketValue),
-                tradeStatus: newEntry.tradeStatus || TradeStatus.NONE,
-                askingPrice: toNullablePrice(newEntry.askingPrice),
-                tradeNote: newEntry.tradeNote ?? null,
-                card: {
-                    ...newEntry.card,
-                    variants: variants
-                }
-            };
+            return serializeEntryWithCard(newEntry);
         }),
     /**
      * Updates an existing entry in the logged-in user's collection.

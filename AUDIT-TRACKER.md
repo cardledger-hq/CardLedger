@@ -29,16 +29,17 @@ The optimistic-update/outbox/rollback engine is copy-pasted across `wishlistStor
 
 | ID | Sev | Location | Issue | Status |
 |----|-----|----------|-------|--------|
-| B1 | high | `src/lib/store/binderStore.ts:1004-1012`, `:1184-1193` + callers `BinderSpreadEditor.tsx:870-885`, `BinderSlotModal.tsx:130-145` | `removeEntry`/`moveEntry` swallow non-network failures without rethrow while callers unconditionally toast success → success toast (plus double toast) on failure. | open |
-| B2 | high | `binderStore.ts:834`, `:1011`, `:1137`, `:1191`, `:581`, `:683` (pattern in all stores) | Rollback restores a snapshot captured at mutation start; a failing older mutation reverts a concurrent newer one's successful changes (no `pullChanges` on that path). | open |
-| B3 | med | `profileStore.ts:540-592` (same shape in collection/binder/wishlist `processQueue`) | `processQueue` iterates a snapshot then `set({ offline_mutations: remaining })`, overwriting mutations enqueued during its awaits → lost offline edits. | open |
-| B4 | med | `binderStore.ts:1276-1284`, `:1292-1362` | `processQueue` drops permanently-failed CREATE/ADD but leaves optimistic rows in state; `pullChanges` only merges server rows and never deletes local ghosts. | open |
-| B5 | med | `wishlistStore.ts:310` vs `:344-353`, `WishlistItemModal.tsx:265-268` | Inconsistent error contract: `updateItem` rethrows, `removeItem` swallows → "Removed from wishlist" toast even on rollback; unhandled rejections on `updateItem` callers without try/catch. | open |
-| B6 | med | `wishlistStore.ts:175,245,317`, `collectionStore.ts:289,406,520` vs `storeUtils.ts:60-72` | LWW `clientTimestamp` is raw `Date.now()` in wishlist/collection while binder/profile use `nextMonotonicTimestamp` — client clock behind server gets edits ignored then reverted. | open |
-| B7 | med | `collectionRouter.ts:262-385` vs `wishlistRouter.ts:131-136` | `addToCollection` has no idempotency guard; replayed offline ADD whose response was lost hits P2002 and `addEntry`'s catch removes the optimistic row though the server row exists. | open |
-| B8 | med | `profileStore.ts:324-340`, `SettingsClient.tsx:329-332,372-377` | LWW-ignored writes return `true`; Settings toasts "saved" though the change was discarded. | open |
-| B9 | low | `collectionStore.ts:786-788` vs `wishlistStore.ts:392-394` | `processQueue` drops logic errors without triggering `needsPull` (wishlist store does). | open |
-| B10 | med | `src/components/portfolio/AddToCollectionModal.tsx:200-229`, `CardCollectionActionsShared.tsx:114-116` | Same fire-and-forget "success before confirm" class as A1 for other add-entry call sites (see A1 fix pattern: gate dependent actions on `collectionCreateBarrier.waitFor`). | open |
+| B1 | high | `src/lib/store/binderStore.ts:1004-1012`, `:1184-1193` + callers `BinderSpreadEditor.tsx:870-885`, `BinderSlotModal.tsx:130-145` | `removeEntry`/`moveEntry` swallow non-network failures without rethrow while callers unconditionally toast success → success toast (plus double toast) on failure. | fixed (#193) |
+| B2 | high | `binderStore.ts:834`, `:1011`, `:1137`, `:1191`, `:581`, `:683` (pattern in all stores) | Rollback restores a snapshot captured at mutation start; a failing older mutation reverts a concurrent newer one's successful changes (no `pullChanges` on that path). | fixed (#193) |
+| B3 | med | `profileStore.ts:540-592` (same shape in collection/binder/wishlist `processQueue`) | `processQueue` iterates a snapshot then `set({ offline_mutations: remaining })`, overwriting mutations enqueued during its awaits → lost offline edits. | fixed (#193) |
+| B4 | med | `binderStore.ts:1276-1284`, `:1292-1362` | `processQueue` drops permanently-failed CREATE/ADD but leaves optimistic rows in state; `pullChanges` only merges server rows and never deletes local ghosts. | fixed (#193) |
+| B5 | med | `wishlistStore.ts:310` vs `:344-353`, `WishlistItemModal.tsx:265-268` | Inconsistent error contract: `updateItem` rethrows, `removeItem` swallows → "Removed from wishlist" toast even on rollback; unhandled rejections on `updateItem` callers without try/catch. | fixed (#193) |
+| B6 | med | `wishlistStore.ts:175,245,317`, `collectionStore.ts:289,406,520` vs `storeUtils.ts:60-72` | LWW `clientTimestamp` is raw `Date.now()` in wishlist/collection while binder/profile use `nextMonotonicTimestamp` — client clock behind server gets edits ignored then reverted. | fixed (#193) |
+| B7 | med | `collectionRouter.ts:262-385` vs `wishlistRouter.ts:131-136` | `addToCollection` has no idempotency guard; replayed offline ADD whose response was lost hits P2002 and `addEntry`'s catch removes the optimistic row though the server row exists. | fixed (#193) |
+| B8 | med | `profileStore.ts:324-340`, `SettingsClient.tsx:329-332,372-377` | LWW-ignored writes return `true`; Settings toasts "saved" though the change was discarded. | fixed (#193) |
+| B9 | low | `collectionStore.ts:786-788` vs `wishlistStore.ts:392-394` | `processQueue` drops logic errors without triggering `needsPull` (wishlist store does). | fixed (#193) |
+| B10 | med | `src/components/portfolio/AddToCollectionModal.tsx:200-229`, `CardCollectionActionsShared.tsx:114-116` | Same fire-and-forget "success before confirm" class as A1 for other add-entry call sites (see A1 fix pattern: gate dependent actions on `collectionCreateBarrier.waitFor`). | fixed (#193) |
+| B11 | high | `src/lib/store/storeUtils.ts` (`isClientNetworkError`) | Found while testing B1–B10: transient 5xx server failures are classified as *permanent* rejections, so `flushOutbox` drops the queued mutation and removes its optimistic row — a server restart/migration window during reconnect silently discards offline edits. 5xx must stay queued and retry. | fixed (#193) |
 
 ---
 
@@ -131,6 +132,7 @@ The optimistic-update/outbox/rollback engine is copy-pasted across `wishlistStor
 | G17 | low | `Columns.tsx` vs `PublicPortfolioColumns.tsx` | ~120 identical stripped lines between private/public portfolio tables — share cell renderers. | open |
 | G18 | low | admin analytics `_components/` | Percent formatter (`rate.toFixed(...)`) ×3 (`AdminAnalyticsClient.tsx:53`, `ActivationFunnelCard.tsx:11`, `EngagementFrequencyCard.tsx:16`) + hand-rolled UTC `Intl.DateTimeFormat` ×4 → `formatPercent` + `utcDayFormatters` module. | open |
 | G19 | low | `PublicCollectionTab.tsx` + siblings | `mapToDetailItem`/`useCollectionEntryDetail`/`toggleTradeHighlight` verified genuinely reused (not dead abstractions) — no action. | not-a-bug (confirmed shared) |
+| G20 | med | dev migration workflow / AGENTS.md | Found while testing A/B: a migration file can exist without its changes applied to a dev DB (hand-written migration.sql bypasses migrate dev create-AND-apply; consumers pulling the file are also exposed) -> 500s on every full-row query. Fix: hard rules in AGENTS.md + vendored prisma/skills so agents follow pnpm db:migrate (PR #195). PR #194 (auto-migrate on pnpm dev) closed as superseded per author workflow preference. | fixed (#195) |
 
 ---
 

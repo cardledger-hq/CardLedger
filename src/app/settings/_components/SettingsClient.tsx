@@ -322,14 +322,16 @@ function SettingsContent({
         if (!isAvatarDirty) return;
         setSavingAvatar(true);
         try {
-            const ok = await updateDisplay({
+            const outcome = await updateDisplay({
                 avatarCardId,
                 avatarCrop: avatarCardId ? avatarCrop : null
             });
-            if (ok) {
-                toast.success(
-                    isOffline ? 'Avatar saved locally — reconnect to sync' : 'Avatar saved'
-                );
+            if (outcome === 'saved') {
+                toast.success('Avatar saved');
+            } else if (outcome === 'queued') {
+                toast.success('Avatar saved locally — reconnect to sync');
+            } else if (outcome === 'ignored') {
+                toast.info('Your profile changed elsewhere — showing the latest version.');
             }
         } finally {
             setSavingAvatar(false);
@@ -360,7 +362,7 @@ function SettingsContent({
         if (!isInfoDirty) return;
         setSavingInfo(true);
         try {
-            const ok = await updateDisplay({
+            const outcome = await updateDisplay({
                 bio: bio.trim() || null,
                 socialHandles: {
                     reddit: socials.reddit.trim() || null,
@@ -369,12 +371,12 @@ function SettingsContent({
                     x: socials.x.trim() || null
                 }
             });
-            if (ok) {
-                toast.success(
-                    isOffline
-                        ? 'Profile info saved locally — reconnect to sync'
-                        : 'Profile info saved'
-                );
+            if (outcome === 'saved') {
+                toast.success('Profile info saved');
+            } else if (outcome === 'queued') {
+                toast.success('Profile info saved locally — reconnect to sync');
+            } else if (outcome === 'ignored') {
+                toast.info('Your profile changed elsewhere — showing the latest version.');
             }
         } finally {
             setSavingInfo(false);
