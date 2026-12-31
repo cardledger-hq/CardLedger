@@ -83,18 +83,18 @@ The optimistic-update/outbox/rollback engine is copy-pasted across `wishlistStor
 
 | ID | Sev | Location | Issue | Status |
 |----|-----|----------|-------|--------|
-| E1 | med | `CollectionEntryDetailModal.tsx:630-666`, `CollectionEntryEditModal.tsx:57-84`, `ShowcaseEditor.tsx:724-842` | Identical isDesktop→Dialog else Drawer shell (header/body/footer) copy-pasted 3× → `ResponsiveModal`. | open |
-| E2 | med | `ProfileHeaderShell.tsx:214-250` vs `CollectionEntryDetailModal.tsx:485-524` | Social chip row (Discord copy-button vs `<a>` with `buildUrl`) duplicated verbatim → `SocialHandleChips`. | open |
-| E3 | med | `PublicTradeListTab.tsx:158-159,240-273` vs `CollectionEntryDetailModal.tsx:276-282,606-628` | Highlight-star button + `toggleTradeHighlight` wiring duplicated. | open |
-| E4 | med | `profileService.ts:755-786,788-816,853-915` | Three near-identical collectionEntry→public-row mappers (spotlight/trade/holdings) with the same `resolveEntryMarketValue` glue. | open |
-| E5 | low-med | `ProfileCollectionRoute.tsx:8-24`, `ProfileTradeRoute.tsx:8-24`, `ProfileWishlistRoute.tsx:8-23`, `ProfilePortfolioRoute.tsx:8-23` | Visibility-guard block repeated 4× → `ProfileSectionRoute(visibilityKey, privacyKey, label, tab)`. | open |
-| E6 | low | `PublicTradeListTab.tsx:367-406`, `PublicWishlistTab.tsx:225-261`, `PublicCollectionTab.tsx:180-229` | Filter-pill groups + count badge duplicated → `<ChipGroup>`. | open |
-| E7 | low | `PublicTradeListTab.tsx:117-147` vs `PublicCollectionTab.tsx:99-107` | Sort comparators (value-desc/name-asc/newest) duplicated. | open |
-| E8 | low | `PublicTradeListTab.tsx:322-330`, `PublicCollectionTab.tsx:249-258`, `PublicWishlistTab.tsx:358-368`, `CollectionEntryDetailModal.tsx:386-396` | `marketPrice !== null ? formatPrice : getMarketValueFallbackLabel` tile ×4 → `PriceWithFallback`. | open |
-| E9 | low | `ProfileOverviewView.tsx:155-172,175-192`, `ShowcaseEditor.tsx:406-417,774-779` | Showcase `ProfileCardTile` block duplicated between owner/visitor branches. | open |
-| E10 | low-med | `ShowcaseEditor.tsx:391-399,440-447`, `profileRouter.ts:631-660`, `ProfileOverviewView.tsx:88-95` | Showcase data-loss: `setShowcaseSlots` is a destructive full-replace (`deleteMany`+recreate) and the editor opens right after fire-and-forget `initialize()` — unhydrated store + one edit silently unpins the rest. | open |
-| E11 | low | `profileRouter.ts:580-620` | LWW check + entry-ownership check run outside the `631-660` transaction (TOCTOU under concurrent full-replaces). | open |
-| E12 | low | `profileRouter.ts:399-473` | Mutation with only `clientTimestamp` runs `user.update({ data: {} })`, bumping `@updatedAt` and polluting LWW with a no-op write. | open |
+| E1 | med | `CollectionEntryDetailModal.tsx:630-666`, `CollectionEntryEditModal.tsx:57-84`, `ShowcaseEditor.tsx:724-842` | Identical isDesktop→Dialog else Drawer shell (header/body/footer) copy-pasted 3× → `ResponsiveModal`. | fixed (#197) |
+| E2 | med | `ProfileHeaderShell.tsx:214-250` vs `CollectionEntryDetailModal.tsx:485-524` | Social chip row (Discord copy-button vs `<a>` with `buildUrl`) duplicated verbatim → `SocialHandleChips`. | fixed (#197) |
+| E3 | med | `PublicTradeListTab.tsx:158-159,240-273` vs `CollectionEntryDetailModal.tsx:276-282,606-628` | Highlight-star button + `toggleTradeHighlight` wiring duplicated. | fixed (#197) |
+| E4 | med | `profileService.ts:755-786,788-816,853-915` | Three near-identical collectionEntry→public-row mappers (spotlight/trade/holdings) with the same `resolveEntryMarketValue` glue. | fixed (#197) |
+| E5 | low-med | `ProfileCollectionRoute.tsx:8-24`, `ProfileTradeRoute.tsx:8-24`, `ProfileWishlistRoute.tsx:8-23`, `ProfilePortfolioRoute.tsx:8-23` | Visibility-guard block repeated 4× → `ProfileSectionRoute(visibilityKey, privacyKey, label, tab)`. | fixed (#197) |
+| E6 | low | `PublicTradeListTab.tsx:367-406`, `PublicWishlistTab.tsx:225-261`, `PublicCollectionTab.tsx:180-229` | Filter-pill groups + count badge duplicated → `<ChipGroup>`. | fixed (#197) |
+| E7 | low | `PublicTradeListTab.tsx:117-147` vs `PublicCollectionTab.tsx:99-107` | Sort comparators (value-desc/name-asc/newest) duplicated. | fixed (#197) |
+| E8 | low | `PublicTradeListTab.tsx:322-330`, `PublicCollectionTab.tsx:249-258`, `PublicWishlistTab.tsx:358-368`, `CollectionEntryDetailModal.tsx:386-396` | `marketPrice !== null ? formatPrice : getMarketValueFallbackLabel` tile ×4 → `PriceWithFallback`. | fixed (#197) |
+| E9 | low | `ProfileOverviewView.tsx:155-172,175-192`, `ShowcaseEditor.tsx:406-417,774-779` | Showcase `ProfileCardTile` block duplicated between owner/visitor branches. | fixed (#197) |
+| E10 | low-med | `ShowcaseEditor.tsx:391-399,440-447`, `profileRouter.ts:631-660`, `ProfileOverviewView.tsx:88-95` | Showcase data-loss: `setShowcaseSlots` is a destructive full-replace (`deleteMany`+recreate) and the editor opens right after fire-and-forget `initialize()` — unhydrated store + one edit silently unpins the rest. | fixed (#197) |
+| E11 | low | `profileRouter.ts:580-620` | LWW check + entry-ownership check run outside the `631-660` transaction (TOCTOU under concurrent full-replaces). | fixed (#197) |
+| E12 | low | `profileRouter.ts:399-473` | Mutation with only `clientTimestamp` runs `user.update({ data: {} })`, bumping `@updatedAt` and polluting LWW with a no-op write. | fixed (#197) |
 | E13 | low | `EditableVariantSelect.tsx:24` | `useState(initialVariant)` never resyncs when the prop changes without remount (stale Select inside `CollectionEntryEditPanel`). | open |
 
 ---
