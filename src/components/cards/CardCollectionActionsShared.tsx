@@ -24,6 +24,7 @@ import {
 } from '@/src/components/ui/dropdown-menu';
 import { useAuthSession } from '@/src/providers/SessionProvider';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
+import { collectionCreateBarrier } from '@/src/lib/store/storeUtils';
 import { useWishlistStore } from '@/src/lib/store/wishlistStore';
 import { getCurrentSignInHref } from '@/src/lib/authRedirect';
 import { CollectionManagerModal } from '@/src/components/portfolio/CollectionManagerModal';
@@ -111,12 +112,13 @@ export function useCardCollectionActions({
     const handleQuickAddVariant = async (variant: CardVariant) => {
         if (!requireAuth()) return;
         const variantPrice = resolveVariantRawPrice(variant, variants, fallbackPrice) ?? 0;
+        const created = await addEntry({ cardId, variant, purchasePrice: variantPrice });
+        if (!created) return;
+        // addEntry resolves optimistically at 0ms; only announce success once
+        // the background create lands or is durably queued offline (audit B10).
+        const outcome = await collectionCreateBarrier.waitFor(created.id);
+        if (outcome === 'aborted') return;
         toast.success(`Added ${VARIANT_DISPLAY_LABELS[variant]} to collection`);
-        try {
-            await addEntry({ cardId, variant, purchasePrice: variantPrice });
-        } catch {
-            // Store rolls back and displays error toast
-        }
     };
 
     const handleMinusClick = async () => {
@@ -132,11 +134,11 @@ export function useCardCollectionActions({
         if (!candidate) return;
 
         pendingDeletesRef.current.add(candidate.id);
-        toast.success('Removed from collection');
         try {
             await removeEntry(candidate.id);
+            toast.success('Removed from collection');
         } catch {
-            // Store handles rollback
+            // Store rolls back and displays error toast
         } finally {
             pendingDeletesRef.current.delete(candidate.id);
         }
