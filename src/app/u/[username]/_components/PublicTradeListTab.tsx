@@ -33,7 +33,7 @@ import {
     TradeHighlightReorder,
     HighlightReorderRow
 } from '@/src/components/profile/TradeHighlightReorder';
-import { CollectionEntryEditPanel } from '@/src/components/cards/CollectionEntryEditPanel';
+import { CollectionEntryEditModal } from '@/src/components/cards/CollectionEntryEditModal';
 import {
     Select,
     SelectContent,
@@ -73,7 +73,7 @@ export function PublicTradeListTab({
     const [filter, setFilter] = useState<'ALL' | TradeStatus>('ALL');
     const [sort, setSort] = useState<TradeSort>('newest');
     const [matchesOnly, setMatchesOnly] = useState(false);
-    const [expandedEditId, setExpandedEditId] = useState<string | null>(null);
+    const [editingItem, setEditingItem] = useState<CollectionEntryDetailItem | null>(null);
     const formatPrice = useFormatPrice();
     const router = useRouter();
     const { data: session } = useAuthSession();
@@ -191,7 +191,6 @@ export function PublicTradeListTab({
         const isHighlighted = item.highlightRank != null;
         const canStar = isOwner && item.tradeStatus !== TradeStatus.NONE;
         const canEdit = isOwner && item.isChase !== true;
-        const isEditingThis = expandedEditId === item.id;
 
         const openDetail = (event: React.MouseEvent<HTMLAnchorElement>) => {
             event.preventDefault();
@@ -207,7 +206,7 @@ export function PublicTradeListTab({
                         : isHighlighted
                           ? 'border-amber-500/45'
                           : 'border-border'
-                } ${isEditingThis ? 'sm:col-span-2 lg:col-span-4' : ''}`}
+                }`}
             >
                 <div className='flex gap-3'>
                 <Link
@@ -238,12 +237,9 @@ export function PublicTradeListTab({
                             {canEdit && (
                                 <button
                                     type='button'
-                                    onClick={() =>
-                                        setExpandedEditId(isEditingThis ? null : item.id)
-                                    }
-                                    aria-expanded={isEditingThis}
+                                    onClick={() => setEditingItem(item)}
                                     aria-label={`Edit ${item.cardName} listing`}
-                                    title='Edit listing inline'
+                                    title='Edit listing'
                                     className='rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
                                 >
                                     <Pencil className='h-3.5 w-3.5' aria-hidden='true' />
@@ -345,24 +341,6 @@ export function PublicTradeListTab({
                     </div>
                 </div>
                 </div>
-
-                {canEdit && isEditingThis && (
-                    <div className='mt-3 border-t border-border/60 pt-2'>
-                        <CollectionEntryEditPanel key={item.id} item={item} />
-                        <div className='mt-2 flex justify-end'>
-                            <button
-                                type='button'
-                                onClick={() => {
-                                    setExpandedEditId(null);
-                                    router.refresh();
-                                }}
-                                className='rounded-md border border-border bg-card px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted'
-                            >
-                                Done
-                            </button>
-                        </div>
-                    </div>
-                )}
             </article>
         );
     };
@@ -469,11 +447,6 @@ export function PublicTradeListTab({
                                             entryId={item.id}
                                             label={item.cardName}
                                             disabled={!isOwner}
-                                            className={
-                                                expandedEditId === item.id
-                                                    ? 'sm:col-span-2 lg:col-span-4'
-                                                    : undefined
-                                            }
                                         >
                                             {renderRow(item)}
                                         </HighlightReorderRow>
@@ -507,6 +480,15 @@ export function PublicTradeListTab({
                     )}
                 </>
             )}
+
+            <CollectionEntryEditModal
+                isOpen={Boolean(editingItem)}
+                item={editingItem}
+                onClose={() => {
+                    setEditingItem(null);
+                    router.refresh();
+                }}
+            />
 
             <CollectionEntryDetailModal
                 isOpen={detail.isOpen}

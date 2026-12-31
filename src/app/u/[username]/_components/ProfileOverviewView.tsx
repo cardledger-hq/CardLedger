@@ -133,7 +133,7 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                 )}
                             </div>
 
-                            <div className='grid grid-cols-2 gap-2.5 sm:grid-cols-4'>
+                            <div className='grid grid-cols-4 gap-2.5'>
                                 {data.isOwner
                                     ? Array.from({ length: MAX_SHOWCASE_SLOTS }).map(
                                           (_, slotIndex) => {
@@ -231,7 +231,7 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                     No cards listed For Trade or For Sale yet.
                                 </div>
                             ) : (
-                                <div className='grid grid-cols-2 gap-2.5 sm:grid-cols-4'>
+                                <div className='grid grid-cols-4 gap-2.5'>
                                     {previewTradeItems.map((item) => (
                                         <ProfileCardTile
                                             key={item.id}
@@ -348,10 +348,16 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                             </div>
                             {previewWishlistItems.length === 0 ? (
                                 <div className='rounded-xl border border-dashed border-border bg-card/40 px-4 py-8 text-center text-xs text-muted-foreground'>
-                                    No wishlist items yet.
+                                    No wishlist items yet.{' '}
+                                    <Link
+                                        href='/cards'
+                                        className='font-medium text-primary hover:underline'
+                                    >
+                                        Browse the cards catalog
+                                    </Link>
                                 </div>
                             ) : (
-                                <div className='grid grid-cols-2 gap-2.5 sm:grid-cols-4'>
+                                <div className='grid grid-cols-4 gap-2.5'>
                                     {previewWishlistItems.map((item) => (
                                         <ProfileCardTile
                                             key={item.id}

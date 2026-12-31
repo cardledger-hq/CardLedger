@@ -153,12 +153,17 @@ export function HighlightReorderRow({
         disabled
     });
 
+    // Both sides of a pending swap dim together so it's obvious the two cards
+    // will trade places when the pointer is released.
+    const isSwapTarget = isOver && !isDragging;
+    const dimmed = isDragging || isSwapTarget;
+
     return (
         <div
             ref={setDropRef}
             className={cn(
                 'relative flex items-stretch gap-1.5',
-                isOver && 'rounded-xl',
+                isSwapTarget && 'rounded-xl ring-2 ring-primary ring-offset-2 ring-offset-card',
                 className
             )}
         >
@@ -169,14 +174,20 @@ export function HighlightReorderRow({
                     {...attributes}
                     type='button'
                     aria-label={`Reorder ${label}. Drag or press Space to move it in the Highlights row.`}
-                    className={`flex w-5 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                        isDragging ? 'opacity-40' : ''
-                    } ${isOver ? 'text-primary' : ''}`}
+                    className={`flex w-5 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground transition-opacity hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                        dimmed ? 'opacity-50 grayscale-[0.35]' : ''
+                    } ${isSwapTarget ? 'text-primary' : ''}`}
                 >
                     <GripVertical className='h-4 w-4' aria-hidden='true' />
                 </button>
             )}
-            <div className={`min-w-0 flex-1 ${isDragging ? 'opacity-40' : ''}`}>{children}</div>
+            <div
+                className={`min-w-0 flex-1 transition-opacity ${
+                    dimmed ? 'opacity-50 grayscale-[0.35]' : ''
+                }`}
+            >
+                {children}
+            </div>
         </div>
     );
 }

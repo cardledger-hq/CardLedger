@@ -195,6 +195,12 @@ export function PublicWishlistTab({
         return (
             <div className='rounded-xl border border-dashed border-border bg-card/40 px-6 py-12 text-center'>
                 <p className='text-sm text-muted-foreground'>No wishlist items yet.</p>
+                <Link
+                    href='/cards'
+                    className='mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline'
+                >
+                    Browse the cards catalog
+                </Link>
             </div>
         );
     }
