@@ -747,6 +747,7 @@ describe('ShowcaseEditor (DnD, Tooltips, A11y & Dark-Mode Contrast)', () => {
         useBinderStore.setState({ binders: [] });
 
         useCollectionStore.setState({
+            status: 'ready_from_network',
             entries: [
                 {
                     id: 'ce_1',
@@ -967,6 +968,7 @@ describe('ShowcaseEditor (DnD, Tooltips, A11y & Dark-Mode Contrast)', () => {
             showcaseCards: []
         });
         useCollectionStore.setState({
+            status: 'ready_from_network',
             entries: [
                 {
                     id: 'ce_1',

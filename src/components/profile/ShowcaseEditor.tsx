@@ -347,6 +347,7 @@ export function ShowcaseEditor({
 
     const binders = useBinderStore((s) => s.binders);
     const collectionEntries = useCollectionStore((s) => s.entries);
+    const collectionStatus = useCollectionStore((s) => s.status);
     const cardMap = useCardStore((s) => s.cardMap);
     const names = useCardStore((s) => s.names);
     const sets = useCardStore((s) => s.sets);
@@ -382,15 +383,21 @@ export function ShowcaseEditor({
         [binders, selectedBinderId]
     );
 
+    // Until the collection store is hydrated, entries missing from
+    // `collectionById` are NOT stale pins — persisting that view would
+    // silently drop the rest of the showcase (full-replace semantics).
+    const collectionHydrated = collectionStatus.startsWith('ready');
+
     const slotAssignments = useMemo(() => {
         const bySlot = new Map<number, string>();
         for (const item of showcaseCards) {
-            if (collectionById.has(item.collectionEntryId)) {
-                bySlot.set(item.slotIndex, item.collectionEntryId);
+            if (collectionHydrated && !collectionById.has(item.collectionEntryId)) {
+                continue;
             }
+            bySlot.set(item.slotIndex, item.collectionEntryId);
         }
         return bySlot;
-    }, [showcaseCards, collectionById]);
+    }, [showcaseCards, collectionById, collectionHydrated]);
 
     const pinnedEntryIds = useMemo(
         () => new Set(Array.from(slotAssignments.values())),
@@ -431,6 +438,10 @@ export function ShowcaseEditor({
         successMessage: string,
         announcement?: string
     ) => {
+        if (!collectionHydrated) {
+            toast.error('Still loading your collection — try again in a moment.');
+            return;
+        }
         const payload: ShowcaseSlotInput[] = [];
         for (let i = 0; i < MAX_SHOWCASE_SLOTS; i += 1) {
             const entryId = nextMap.get(i);
@@ -767,12 +778,9 @@ export function ShowcaseEditor({
                         ) : (
                             <div className='grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4'>
                                 {pickerEntries.slice(0, 120).map((entry) => {
-                                    const idx = cardMap.get(entry.cardId);
-                                    const setMeta = idx ? sets[idx.s] : null;
-                                    const cardName =
-                                        (idx ? names[idx.n] : undefined) ?? entry.cardId;
-                                    const setName = setMeta?.name ?? 'Unknown Set';
-                                    const imageKey = idx?.img ?? null;
+                                    // Same meta resolution as the slot cells.
+                                    const meta = resolveCollectionMeta(entry.id)!;
+                                    const { cardName, setName, imageKey } = meta;
                                     const isCurrentSlot =
                                         pickerSlotIndex !== null &&
                                         slotAssignments.get(pickerSlotIndex) === entry.id;
