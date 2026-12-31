@@ -27,9 +27,10 @@ const NON_NETWORK_TRPC_CODES = new Set([
 ]);
 
 /**
- * Classifies whether a tRPC mutation failure was caused by offline / transport
- * failure (should enqueue in `offline_mutations`) vs a server 4xx rejection
- * (should roll back optimistic state and surface the error).
+ * Classifies whether a tRPC mutation failure should be retried later (offline
+ * / transport failure, or transient 5xx server errors — enqueue in
+ * `offline_mutations` and keep optimistic state) vs a permanent 4xx rejection
+ * (roll back optimistic state and surface the error).
  */
 export function isClientNetworkError(error: unknown): boolean {
     const err = error as {
@@ -40,6 +41,13 @@ export function isClientNetworkError(error: unknown): boolean {
     const code = err?.data?.code;
     if (code && NON_NETWORK_TRPC_CODES.has(code)) {
         return false;
+    }
+    // Transient server failures (5xx — restarts, deploys, migrations, DB
+    // hiccups) must stay queued and retried; treating them as permanent
+    // silently discards the user's outbox mutation.
+    const httpStatus = err?.data?.httpStatus;
+    if (typeof httpStatus === 'number' && httpStatus >= 500) {
+        return true;
     }
     const msg = err?.message?.toLowerCase() ?? '';
     return (

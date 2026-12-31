@@ -1,5 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
-import { dropOutboxMutation, flushOutbox, revertEntities } from '../storeUtils';
+import {
+    dropOutboxMutation,
+    flushOutbox,
+    isClientNetworkError,
+    revertEntities
+} from '../storeUtils';
 
 interface Row {
     id: string;
@@ -41,6 +46,24 @@ describe('revertEntities', () => {
         const next = revertEntities(current, previous, ['a']);
 
         expect(next.find((r) => r.id === 'b')?.value).toBe(200);
+    });
+});
+
+describe('isClientNetworkError', () => {
+    const trpcError = (code: string, httpStatus: number) =>
+        Object.assign(new Error(code), {
+            name: 'TRPCClientError',
+            data: { code, httpStatus }
+        });
+
+    it('treats transient 5xx failures as retryable, not permanent', () => {
+        expect(isClientNetworkError(trpcError('INTERNAL_SERVER_ERROR', 500))).toBe(true);
+        expect(isClientNetworkError(trpcError('INTERNAL_SERVER_ERROR', 503))).toBe(true);
+    });
+
+    it('treats 4xx business rejections as permanent', () => {
+        expect(isClientNetworkError(trpcError('BAD_REQUEST', 400))).toBe(false);
+        expect(isClientNetworkError(trpcError('NOT_FOUND', 404))).toBe(false);
     });
 });
 
@@ -103,6 +126,34 @@ describe('flushOutbox', () => {
         // second one must not be attempted out of order.
         expect(queue).toEqual([m1, m2]);
         expect(replay).toHaveBeenCalledTimes(1);
+        expect(report.needsPull).toBe(false);
+    });
+
+    it('keeps the pending mutation and stops the flush on transient 5xx errors', async () => {
+        const serverError = Object.assign(new Error('Internal Server Error'), {
+            name: 'TRPCClientError',
+            data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500 }
+        });
+        const m1: Queued = { id: '1' };
+        const m2: Queued = { id: '2' };
+        let queue = [m1, m2];
+        const dropped: Queued[] = [];
+
+        const report = await flushOutbox(
+            () => ({ offline_mutations: queue }),
+            (partial) => {
+                queue = partial.offline_mutations ?? queue;
+            },
+            async () => {
+                throw serverError;
+            },
+            (mutation) => dropped.push(mutation)
+        );
+
+        // 5xx is transient: nothing is dropped or reported permanent, the
+        // flush pauses and the outbox is retried later.
+        expect(queue).toEqual([m1, m2]);
+        expect(dropped).toEqual([]);
         expect(report.needsPull).toBe(false);
     });
 

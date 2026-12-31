@@ -39,6 +39,7 @@ The optimistic-update/outbox/rollback engine is copy-pasted across `wishlistStor
 | B8 | med | `profileStore.ts:324-340`, `SettingsClient.tsx:329-332,372-377` | LWW-ignored writes return `true`; Settings toasts "saved" though the change was discarded. | fixed (#193) |
 | B9 | low | `collectionStore.ts:786-788` vs `wishlistStore.ts:392-394` | `processQueue` drops logic errors without triggering `needsPull` (wishlist store does). | fixed (#193) |
 | B10 | med | `src/components/portfolio/AddToCollectionModal.tsx:200-229`, `CardCollectionActionsShared.tsx:114-116` | Same fire-and-forget "success before confirm" class as A1 for other add-entry call sites (see A1 fix pattern: gate dependent actions on `collectionCreateBarrier.waitFor`). | fixed (#193) |
+| B11 | high | `src/lib/store/storeUtils.ts` (`isClientNetworkError`) | Found while testing B1–B10: transient 5xx server failures are classified as *permanent* rejections, so `flushOutbox` drops the queued mutation and removes its optimistic row — a server restart/migration window during reconnect silently discards offline edits. 5xx must stay queued and retry. | fixed (#193) |
 
 ---
 
