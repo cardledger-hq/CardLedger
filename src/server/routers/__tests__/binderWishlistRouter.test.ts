@@ -492,6 +492,9 @@ describe('binderRouter, wishlistRouter & collectionRouter integrity', () => {
             hasReverse: false,
             hasFirstEdition: false
         });
+        // No existing row with this id (idempotent-retry guard must pass
+        // through to validation).
+        mockPrisma.collectionEntry.findFirst.mockResolvedValueOnce(null);
 
         await expect(
             caller.collection.addToCollection({
