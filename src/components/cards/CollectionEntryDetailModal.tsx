@@ -10,7 +10,6 @@ import {
     ExternalLink,
     Pencil,
     Sparkles,
-    Star,
     StickyNote,
     Tag
 } from 'lucide-react';
@@ -43,7 +42,7 @@ import {
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import { CollectionEntryEditPanel } from '@/src/components/cards/CollectionEntryEditPanel';
-import { toggleTradeHighlight } from '@/src/components/cards/useCollectionEntryDetail';
+import { HighlightStarButton } from '@/src/components/profile/HighlightStarButton';
 import r2ImageLoader from '@/src/lib/loader';
 
 export interface CollectionEntryDetailItem {
@@ -249,14 +248,6 @@ export function CollectionEntryDetailModal({
     ]
         .filter(Boolean)
         .join(' · ');
-
-    const handleToggleHighlight = () =>
-        toggleTradeHighlight(
-            item.id,
-            !isHighlighted,
-            (id, patch) => onItemPatched?.(id, patch),
-            onEdited
-        );
 
     const bodyContent = (
         <div className='space-y-4'>
@@ -544,27 +535,13 @@ export function CollectionEntryDetailModal({
     );
 
     const headerStar = showHighlightStar ? (
-        <button
-            type='button'
-            onClick={() => void handleToggleHighlight()}
-            aria-pressed={isHighlighted}
-            aria-label={
-                isHighlighted
-                    ? 'Remove from highlighted Trade cards'
-                    : 'Highlight to top of Trade list'
-            }
-            title={
-                isHighlighted
-                    ? 'Highlighted — shows first on your Trade list'
-                    : 'Highlight to show first on your Trade list'
-            }
-            className='shrink-0 rounded-md p-1 transition-colors hover:bg-muted'
-        >
-            <Star
-                className={`h-4 w-4 ${isHighlighted ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'}`}
-                aria-hidden='true'
-            />
-        </button>
+        <HighlightStarButton
+            entryId={item.id}
+            isHighlighted={isHighlighted}
+            onPatched={(id, patch) => onItemPatched?.(id, patch)}
+            onEdited={onEdited}
+            size='md'
+        />
     ) : null;
 
     return (

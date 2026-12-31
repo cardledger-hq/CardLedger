@@ -28,7 +28,11 @@ import {
 import { CollectionEntryDetailModal } from '@/src/components/cards/CollectionEntryDetailModal';
 import type { CollectionEntryDetailItem } from '@/src/components/cards/CollectionEntryDetailModal';
 import { toDetailItem } from '@/src/components/cards/mapToDetailItem';
-import { useCollectionEntryDetail, toggleTradeHighlight } from '@/src/components/cards/useCollectionEntryDetail';
+import { useCollectionEntryDetail } from '@/src/components/cards/useCollectionEntryDetail';
+import {
+    HighlightStarButton,
+    OwnerHighlightedStar
+} from '@/src/components/profile/HighlightStarButton';
 import {
     TradeHighlightReorder,
     HighlightReorderRow
@@ -155,9 +159,6 @@ export function PublicTradeListTab({
         };
     }, [detail.items]);
 
-    const handleToggleStar = (entryId: string, highlighted: boolean) =>
-        toggleTradeHighlight(entryId, highlighted, detail.patchItem, () => router.refresh());
-
     const handleSwapHighlights = async (entryId: string, otherEntryId: string) => {
         try {
             await useCollectionStore.getState().swapTradeHighlights(entryId, otherEntryId);
@@ -238,39 +239,14 @@ export function PublicTradeListTab({
                                 </button>
                             )}
                             {canStar && (
-                            <button
-                                type='button'
-                                onClick={() => void handleToggleStar(item.id, !isHighlighted)}
-                                aria-pressed={isHighlighted}
-                                aria-label={
-                                    isHighlighted
-                                        ? 'Remove from highlighted Trade cards'
-                                        : 'Highlight to top of Trade list'
-                                }
-                                title={
-                                    isHighlighted
-                                        ? 'Highlighted — shows first on your Trade list'
-                                        : 'Highlight to show first on your Trade list'
-                                }
-                                className='shrink-0 rounded p-0.5 transition-colors hover:bg-muted'
-                            >
-                                <Star
-                                    className={`h-3.5 w-3.5 ${
-                                        isHighlighted
-                                            ? 'fill-amber-400 text-amber-500'
-                                            : 'text-muted-foreground'
-                                    }`}
-                                    aria-hidden='true'
+                                <HighlightStarButton
+                                    entryId={item.id}
+                                    isHighlighted={isHighlighted}
+                                    onPatched={detail.patchItem}
+                                    onEdited={() => router.refresh()}
                                 />
-                            </button>
-                        )}
-                        {!canStar && isHighlighted && (
-                            <Star
-                                role='img'
-                                aria-label='Highlighted by owner'
-                                className='h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-500'
-                            />
-                        )}
+                            )}
+                            {!canStar && isHighlighted && <OwnerHighlightedStar />}
                         </div>
                     </div>
                     <p className='truncate text-xs text-muted-foreground'>
