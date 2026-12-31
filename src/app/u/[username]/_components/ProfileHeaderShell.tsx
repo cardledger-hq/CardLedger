@@ -8,8 +8,6 @@ import {
     Bookmark,
     BookOpen,
     Calendar,
-    Copy,
-    ExternalLink,
     LayoutGrid,
     LineChart,
     Lock,
@@ -20,11 +18,13 @@ import {
 } from 'lucide-react';
 import { ProfileSectionVisibility } from '@/prisma/generated/enums';
 import type { PublicProfileFull } from '@/src/services/profileService';
-import { SOCIAL_PLATFORMS } from '@/src/shared-types/profile';
 import { UserAvatar } from '@/src/components/profile/UserAvatar';
+import {
+    hasActiveSocials,
+    SocialHandleChips
+} from '@/src/components/profile/SocialHandleChips';
 import { SectionSubNav, type SectionSubNavItem } from '@/src/components/layout/SectionSubNav';
 import { Button } from '@/src/components/ui/button';
-import { toast } from 'sonner';
 import { sharePublicLink } from '@/src/lib/shareLink';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useLiveOwnerProfile, useOptionalPublicProfileData } from './ProfileDataContext';
@@ -48,10 +48,6 @@ export function ProfileHeaderShell({ data: propData }: { data: PublicProfileFull
         const d = new Date(data.createdAt);
         return Number.isNaN(d.getTime()) ? '' : format(d, 'MMM yyyy');
     })();
-
-    const activeSocials = SOCIAL_PLATFORMS.filter((platform) =>
-        Boolean(data.socialHandles[platform.key])
-    );
 
     const showTradeTab =
         data.visibility.tradeList && (data.tradeItems.length > 0 || data.isOwner);
@@ -78,15 +74,6 @@ export function ProfileHeaderShell({ data: propData }: { data: PublicProfileFull
                 : null,
             successMessage: 'Profile link copied'
         });
-    };
-
-    const handleCopyDiscord = async (handle: string) => {
-        try {
-            await navigator.clipboard.writeText(handle);
-            toast.success(`Copied Discord handle: ${handle}`);
-        } catch {
-            toast.error('Could not copy handle');
-        }
     };
 
     const navItems: SectionSubNavItem[] = [
@@ -210,49 +197,12 @@ export function ProfileHeaderShell({ data: propData }: { data: PublicProfileFull
                             )}
 
                             {/* Social handles (future #153 clickable Followers · Following links slot directly here) */}
-                            {activeSocials.length > 0 ? (
-                                <div className='flex flex-wrap items-center gap-2 pt-0.5'>
-                                    {activeSocials.map((platform) => {
-                                        const handle = data.socialHandles[platform.key]!;
-                                        const href = platform.buildUrl?.(handle) ?? null;
-
-                                        if (!href) {
-                                            return (
-                                                <button
-                                                    key={platform.key}
-                                                    type='button'
-                                                    onClick={() => void handleCopyDiscord(handle)}
-                                                    className='inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted'
-                                                >
-                                                    <span className='text-muted-foreground'>
-                                                        {platform.label}:
-                                                    </span>
-                                                    <span>{handle}</span>
-                                                    <Copy className='h-3 w-3 text-muted-foreground' />
-                                                </button>
-                                            );
-                                        }
-
-                                        return (
-                                            <a
-                                                key={platform.key}
-                                                href={href}
-                                                target='_blank'
-                                                rel='noopener noreferrer nofollow'
-                                                className='inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted'
-                                            >
-                                                <span className='text-muted-foreground'>
-                                                    {platform.label}:
-                                                </span>
-                                                <span>
-                                                    {platform.prefix}
-                                                    {handle}
-                                                </span>
-                                                <ExternalLink className='h-3 w-3 text-muted-foreground' />
-                                            </a>
-                                        );
-                                    })}
-                                </div>
+                            {hasActiveSocials(data.socialHandles) ? (
+                                <SocialHandleChips
+                                    socialHandles={data.socialHandles}
+                                    className='gap-2 pt-0.5'
+                                    chipClassName='text-xs'
+                                />
                             ) : data.isOwner ? (
                                 <div className='pt-0.5'>
                                     <Link

@@ -7,7 +7,6 @@ import {
     ChevronLeft,
     ChevronRight,
     Clock,
-    Copy,
     ExternalLink,
     Pencil,
     Sparkles,
@@ -29,7 +28,11 @@ import {
     getGradePillClassName,
     getMarketValueFallbackLabel
 } from '@/src/shared-types/grading';
-import { SOCIAL_PLATFORMS, type SocialHandles } from '@/src/shared-types/profile';
+import type { SocialHandles } from '@/src/shared-types/profile';
+import {
+    hasActiveSocials,
+    SocialHandleChips
+} from '@/src/components/profile/SocialHandleChips';
 import type { TradeMatchQuality } from '@/src/shared-types/tradeMatch';
 import {
     formatWishlistSpecLabel,
@@ -42,7 +45,6 @@ import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import { CollectionEntryEditPanel } from '@/src/components/cards/CollectionEntryEditPanel';
 import { toggleTradeHighlight } from '@/src/components/cards/useCollectionEntryDetail';
 import r2ImageLoader from '@/src/lib/loader';
-import { toast } from 'sonner';
 
 export interface CollectionEntryDetailItem {
     id: string;
@@ -234,10 +236,11 @@ export function CollectionEntryDetailModal({
     const isHighlighted = item.highlightRank != null;
     const showHighlightStar = isOwner && isTradeOrSale;
 
-    const activeSocials =
-        owner?.socialHandles && (isTradeOrSale || isChase)
-            ? SOCIAL_PLATFORMS.filter((p) => Boolean(owner.socialHandles?.[p.key]))
-            : [];
+    const showSocials = Boolean(
+        owner?.socialHandles &&
+            (isTradeOrSale || isChase) &&
+            hasActiveSocials(owner.socialHandles)
+    );
 
     const subtitle = [
         item.section,
@@ -246,15 +249,6 @@ export function CollectionEntryDetailModal({
     ]
         .filter(Boolean)
         .join(' · ');
-
-    const handleCopyDiscord = async (handle: string) => {
-        try {
-            await navigator.clipboard.writeText(handle);
-            toast.success(`Copied Discord handle: ${handle}`);
-        } catch {
-            toast.error('Could not copy handle');
-        }
-    };
 
     const handleToggleHighlight = () =>
         toggleTradeHighlight(
@@ -459,53 +453,16 @@ export function CollectionEntryDetailModal({
                     )}
 
                     {/* Owner social quick-contact on FT/FS or Chase items */}
-                    {activeSocials.length > 0 && owner && (
+                    {showSocials && owner?.socialHandles && (
                         <div className='space-y-1.5 pt-0.5'>
                             <span className='block text-[11px] font-medium text-muted-foreground'>
                                 Reach @{owner.displayUsername} off-site
                             </span>
-                            <div className='flex flex-wrap items-center gap-1.5'>
-                                {activeSocials.map((platform) => {
-                                    const handle = owner.socialHandles![platform.key]!;
-                                    const href = platform.buildUrl?.(handle) ?? null;
-
-                                    if (!href) {
-                                        return (
-                                            <button
-                                                key={platform.key}
-                                                type='button'
-                                                onClick={() => void handleCopyDiscord(handle)}
-                                                className='inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted'
-                                            >
-                                                <span className='text-muted-foreground'>
-                                                    {platform.label}:
-                                                </span>
-                                                <span>{handle}</span>
-                                                <Copy className='h-3 w-3 text-muted-foreground' />
-                                            </button>
-                                        );
-                                    }
-
-                                    return (
-                                        <a
-                                            key={platform.key}
-                                            href={href}
-                                            target='_blank'
-                                            rel='noopener noreferrer nofollow'
-                                            className='inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted'
-                                        >
-                                            <span className='text-muted-foreground'>
-                                                {platform.label}:
-                                            </span>
-                                            <span>
-                                                {platform.prefix}
-                                                {handle}
-                                            </span>
-                                            <ExternalLink className='h-3 w-3 text-muted-foreground' />
-                                        </a>
-                                    );
-                                })}
-                            </div>
+                            <SocialHandleChips
+                                socialHandles={owner.socialHandles}
+                                className='gap-1.5'
+                                chipClassName='text-[11px]'
+                            />
                         </div>
                     )}
                 </div>
