@@ -17,13 +17,7 @@ import {
     type DragEndEvent,
     type DragStartEvent
 } from '@dnd-kit/core';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogHeader,
-    DialogTitle
-} from '@/src/components/ui/dialog';
+import { ResponsiveModal } from '@/src/components/ui/responsive-modal';
 import {
     Select,
     SelectContent,
@@ -726,22 +720,19 @@ export function ShowcaseEditor({
             </div>
 
             {/* Collection Copy Picker Modal */}
-            <Dialog
+            <ResponsiveModal
                 open={pickerSlotIndex !== null}
                 onOpenChange={(open) => !open && setPickerSlotIndex(null)}
+                title={
+                    <>
+                        Pick spotlight card
+                        {pickerSlotIndex !== null ? ` (Slot ${pickerSlotIndex + 1})` : ''}
+                    </>
+                }
+                description='Choose an owned card copy from your collection to pin to your profile showcase.'
+                contentClassName='max-h-[85vh] overflow-hidden sm:max-w-2xl'
+                dialogOnly
             >
-                <DialogContent className='max-h-[85vh] overflow-hidden sm:max-w-2xl'>
-                    <DialogHeader>
-                        <DialogTitle>
-                            Pick spotlight card
-                            {pickerSlotIndex !== null ? ` (Slot ${pickerSlotIndex + 1})` : ''}
-                        </DialogTitle>
-                        <DialogDescription>
-                            Choose an owned card copy from your collection to pin to your profile
-                            showcase.
-                        </DialogDescription>
-                    </DialogHeader>
-
                     <div className='flex flex-wrap items-center gap-2'>
                         <div className='relative flex-1'>
                             <Search className='pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground' />
@@ -843,8 +834,7 @@ export function ShowcaseEditor({
                             </div>
                         )}
                     </div>
-                </DialogContent>
-            </Dialog>
+            </ResponsiveModal>
         </div>
     );
 }

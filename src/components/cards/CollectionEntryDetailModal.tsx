@@ -15,22 +15,7 @@ import {
     StickyNote,
     Tag
 } from 'lucide-react';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle
-} from '@/src/components/ui/dialog';
-import {
-    Drawer,
-    DrawerContent,
-    DrawerDescription,
-    DrawerFooter,
-    DrawerHeader,
-    DrawerTitle
-} from '@/src/components/ui/drawer';
+import { ResponsiveModal } from '@/src/components/ui/responsive-modal';
 import { Button } from '@/src/components/ui/button';
 import {
     CardCondition,
@@ -57,7 +42,6 @@ import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import { CollectionEntryEditPanel } from '@/src/components/cards/CollectionEntryEditPanel';
 import { toggleTradeHighlight } from '@/src/components/cards/useCollectionEntryDetail';
 import r2ImageLoader from '@/src/lib/loader';
-import { useIsSmUp } from '@/hooks/useMediaQuery';
 import { toast } from 'sonner';
 
 export interface CollectionEntryDetailItem {
@@ -170,7 +154,6 @@ export function CollectionEntryDetailModal({
     position = null,
     count = 0
 }: CollectionEntryDetailModalProps) {
-    const isDesktop = useIsSmUp();
     const formatPrice = useFormatPrice();
     const [isEditing, setIsEditing] = useState(false);
     // Tracks whether the owner opened the inline editor so a refresh
@@ -627,41 +610,22 @@ export function CollectionEntryDetailModal({
         </button>
     ) : null;
 
-    if (isDesktop) {
-        return (
-            <Dialog open={isOpen} onOpenChange={(open) => !open && requestClose()}>
-                <DialogContent className='max-h-[90vh] overflow-y-auto sm:max-w-lg'>
-                    <DialogHeader>
-                        <DialogTitle className='flex items-center gap-2 pr-6'>
-                            <span className='truncate'>{item.cardName}</span>
-                            {headerStar}
-                        </DialogTitle>
-                        <DialogDescription>{subtitle}</DialogDescription>
-                    </DialogHeader>
-                    {displayBody}
-                    <DialogFooter className='border-t border-border/60 pt-3 sm:justify-between'>
-                        {footerActions}
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-        );
-    }
-
     return (
-        <Drawer open={isOpen} onOpenChange={(open) => !open && requestClose()}>
-            <DrawerContent className='max-h-[88dvh]'>
-                <DrawerHeader className='text-left'>
-                    <DrawerTitle className='flex items-center gap-2'>
-                        <span className='truncate'>{item.cardName}</span>
-                        {headerStar}
-                    </DrawerTitle>
-                    <DrawerDescription>{subtitle}</DrawerDescription>
-                </DrawerHeader>
-                <div className='overflow-y-auto px-4 pb-2'>{displayBody}</div>
-                <DrawerFooter className='border-t border-border/60 pt-3'>
-                    {footerActions}
-                </DrawerFooter>
-            </DrawerContent>
-        </Drawer>
+        <ResponsiveModal
+            open={isOpen}
+            onOpenChange={(open) => !open && requestClose()}
+            title={
+                <>
+                    <span className='truncate'>{item.cardName}</span>
+                    {headerStar}
+                </>
+            }
+            description={subtitle}
+            contentClassName='max-h-[90vh] overflow-y-auto sm:max-w-lg'
+            footerClassName='border-t border-border/60 pt-3 sm:justify-between'
+            footer={footerActions}
+        >
+            {displayBody}
+        </ResponsiveModal>
     );
 }
