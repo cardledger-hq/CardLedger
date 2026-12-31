@@ -8,7 +8,6 @@ import { WishlistIntent } from '@/prisma/generated/enums';
 import type { PublicWishlistItem } from '@/src/services/profileService';
 import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
-import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import {
     useWishlistStore,
@@ -27,6 +26,8 @@ import {
 } from '@/src/shared-types/wishlist';
 import { Button } from '@/src/components/ui/button';
 import { sharePublicLink } from '@/src/lib/shareLink';
+import { ChipGroup, FilterCountBadge } from '@/src/components/profile/ChipGroup';
+import { PriceWithFallback } from '@/src/components/profile/PriceWithFallback';
 import { WishlistItemModal } from '@/src/components/wishlist/WishlistItemModal';
 import { toast } from 'sonner';
 
@@ -94,7 +95,6 @@ export function PublicWishlistTab({
     const [filter, setFilter] = useState<'ALL' | WishlistIntent>('ALL');
     const [matchesOnly, setMatchesOnly] = useState(false);
     const [editing, setEditing] = useState<PublicWishlistItem | null>(null);
-    const formatPrice = useFormatPrice();
     const router = useRouter();
     const { data: session } = useAuthSession();
     const viewerCollectionEntries = useCollectionStore((s) => s.entries);
@@ -228,43 +228,29 @@ export function PublicWishlistTab({
                 />
             )}
 
-            <div className='flex flex-wrap items-center gap-2' role='group' aria-label='Filter wishlist'>
-                {INTENT_FILTERS.map((opt) => {
-                    const active = filter === opt.value;
-                    return (
-                        <button
-                            key={opt.value}
-                            type='button'
-                            aria-pressed={active}
-                            onClick={() => setFilter(opt.value)}
-                            className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                                active
-                                    ? 'border-primary bg-primary text-primary-foreground'
-                                    : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                            }`}
-                        >
-                            {opt.label}
-                        </button>
-                    );
-                })}
-                <div className='ml-auto flex items-center gap-2'>
-                    <span className='text-xs tabular-nums text-muted-foreground'>
-                        {filtered.length} {filtered.length === 1 ? 'item' : 'items'}
-                    </span>
-                    {ownerUsername && (
-                        <Button
-                            type='button'
-                            variant='outline'
-                            size='sm'
-                            onClick={() => void handleShareWishlist()}
-                            className='h-7 gap-1 px-2.5 text-xs'
-                        >
-                            <Share2 className='h-3 w-3' aria-hidden='true' />
-                            <span>Share wishlist</span>
-                        </Button>
-                    )}
-                </div>
-            </div>
+            <ChipGroup
+                label='Filter wishlist'
+                options={INTENT_FILTERS}
+                value={filter}
+                onChange={setFilter}
+                trailing={
+                    <div className='ml-auto flex items-center gap-2'>
+                        <FilterCountBadge value={filtered.length} unit='item' />
+                        {ownerUsername && (
+                            <Button
+                                type='button'
+                                variant='outline'
+                                size='sm'
+                                onClick={() => void handleShareWishlist()}
+                                className='h-7 gap-1 px-2.5 text-xs'
+                            >
+                                <Share2 className='h-3 w-3' aria-hidden='true' />
+                                <span>Share wishlist</span>
+                            </Button>
+                        )}
+                    </div>
+                }
+            />
 
             {filtered.length === 0 ? (
                 <p className='py-8 text-center text-sm text-muted-foreground'>
@@ -362,15 +348,11 @@ export function PublicWishlistTab({
                                         </p>
                                     )}
                                     <div className='mt-auto pt-1 text-xs'>
-                                        {item.marketValue !== null ? (
-                                            <span className='font-semibold tabular-nums text-foreground'>
-                                                {formatPrice(item.marketValue)}
-                                            </span>
-                                        ) : (
-                                            <span className='text-[11px] text-muted-foreground'>
-                                                Graded comp
-                                            </span>
-                                        )}
+                                        <PriceWithFallback
+                                            marketPrice={item.marketValue}
+                                            className='font-semibold text-foreground'
+                                            fallbackLabel='Graded comp'
+                                        />
                                     </div>
                                 </div>
                             </article>

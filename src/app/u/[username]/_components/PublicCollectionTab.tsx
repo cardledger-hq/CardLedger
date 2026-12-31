@@ -15,12 +15,17 @@ import {
     SelectTrigger,
     SelectValue
 } from '@/src/components/ui/select';
-import { useFormatPrice } from '@/src/lib/store/currencyStore';
-import { getMarketValueFallbackLabel } from '@/src/shared-types/grading';
 import { matchesAvailabilityFilter, VARIANT_SHORT_LABELS } from '@/src/shared-types/wishlist';
 import { CollectionEntryDetailModal } from '@/src/components/cards/CollectionEntryDetailModal';
 import { toDetailItem } from '@/src/components/cards/mapToDetailItem';
 import { useCollectionEntryDetail } from '@/src/components/cards/useCollectionEntryDetail';
+import { ChipGroup, FilterCountBadge } from '@/src/components/profile/ChipGroup';
+import {
+    compareNameAsc,
+    compareNewest,
+    compareValueDesc
+} from '@/src/components/profile/sortComparators';
+import { PriceWithFallback } from '@/src/components/profile/PriceWithFallback';
 
 type ConditionFilter = 'ALL' | 'RAW' | 'GRADED';
 type AvailabilityFilter = 'ALL' | 'FOR_TRADE' | 'FOR_SALE';
@@ -53,7 +58,6 @@ export function PublicCollectionTab({
     ownerDisplayUsername?: string;
     ownerSocialHandles?: SocialHandles;
 }) {
-    const formatPrice = useFormatPrice();
     const router = useRouter();
     const [search, setSearch] = useState('');
     const [setFilter, setSetFilter] = useState('ALL');
@@ -98,12 +102,12 @@ export function PublicCollectionTab({
 
         return [...list].sort((a, b) => {
             if (sortBy === 'value-desc') {
-                return (b.marketValue ?? -1) - (a.marketValue ?? -1);
+                return compareValueDesc(a.marketValue, b.marketValue);
             }
             if (sortBy === 'name-asc') {
-                return a.cardName.localeCompare(b.cardName);
+                return compareNameAsc(a.cardName, b.cardName);
             }
-            return new Date(b.acquiredAt).getTime() - new Date(a.acquiredAt).getTime();
+            return compareNewest(a.acquiredAt, b.acquiredAt);
         });
     }, [holdings, search, setFilter, conditionFilter, availabilityFilter, sortBy]);
 
@@ -178,54 +182,26 @@ export function PublicCollectionTab({
                 </div>
 
                 <div className='flex flex-wrap items-center gap-2'>
-                    <div
-                        role='group'
-                        aria-label='Filter by condition'
-                        className='inline-flex rounded-full border border-border bg-muted/40 p-0.5'
-                    >
-                        {CONDITION_FILTERS.map((opt) => (
-                            <button
-                                key={opt.value}
-                                type='button'
-                                aria-pressed={conditionFilter === opt.value}
-                                onClick={() => setConditionFilter(opt.value)}
-                                className={`rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors ${
-                                    conditionFilter === opt.value
-                                        ? 'bg-card text-foreground shadow-sm'
-                                        : 'text-muted-foreground hover:text-foreground'
-                                }`}
-                            >
-                                {opt.label}
-                            </button>
-                        ))}
-                    </div>
-
-                    <div
-                        role='group'
-                        aria-label='Filter by availability'
-                        className='inline-flex rounded-full border border-border bg-muted/40 p-0.5'
-                    >
-                        {AVAILABILITY_FILTERS.map((opt) => (
-                            <button
-                                key={opt.value}
-                                type='button'
-                                aria-pressed={availabilityFilter === opt.value}
-                                onClick={() => setAvailabilityFilter(opt.value)}
-                                className={`rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors ${
-                                    availabilityFilter === opt.value
-                                        ? 'bg-card text-foreground shadow-sm'
-                                        : 'text-muted-foreground hover:text-foreground'
-                                }`}
-                            >
-                                {opt.label}
-                            </button>
-                        ))}
-                    </div>
-
-                    <span className='ml-auto text-xs tabular-nums text-muted-foreground'>
-                        {filtered.length.toLocaleString()}{' '}
-                        {filtered.length === 1 ? 'card' : 'cards'}
-                    </span>
+                    <ChipGroup
+                        label='Filter by condition'
+                        variant='segmented'
+                        options={CONDITION_FILTERS}
+                        value={conditionFilter}
+                        onChange={setConditionFilter}
+                    />
+                    <ChipGroup
+                        label='Filter by availability'
+                        variant='segmented'
+                        options={AVAILABILITY_FILTERS}
+                        value={availabilityFilter}
+                        onChange={setAvailabilityFilter}
+                    />
+                    <FilterCountBadge
+                        value={filtered.length}
+                        unit='card'
+                        locale
+                        className='ml-auto'
+                    />
                 </div>
             </div>
 
@@ -246,15 +222,12 @@ export function PublicCollectionTab({
                             subtitle={`${item.setName} #${item.cardNumber}`}
                             footerLeft={VARIANT_SHORT_LABELS[item.variant ?? CardVariant.Normal]}
                             footerRight={
-                                item.marketPrice !== null ? (
-                                    <span className='font-semibold tabular-nums text-foreground'>
-                                        {formatPrice(item.marketPrice)}
-                                    </span>
-                                ) : (
-                                    <span className='text-[10px] text-muted-foreground'>
-                                        {getMarketValueFallbackLabel(item.condition)}
-                                    </span>
-                                )
+                                <PriceWithFallback
+                                    marketPrice={item.marketPrice}
+                                    condition={item.condition}
+                                    className='font-semibold text-foreground'
+                                    fallbackClassName='text-[10px] text-muted-foreground'
+                                />
                             }
                             tradeStatus={item.tradeStatus}
                             condition={item.condition ?? undefined}

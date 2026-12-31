@@ -22,11 +22,7 @@ import {
     TradeStatus
 } from '@/prisma/generated/enums';
 import { formatBinderDate } from '@/src/shared-types/binderView';
-import {
-    formatGradeBadge,
-    getGradePillClassName,
-    getMarketValueFallbackLabel
-} from '@/src/shared-types/grading';
+import { formatGradeBadge, getGradePillClassName } from '@/src/shared-types/grading';
 import type { SocialHandles } from '@/src/shared-types/profile';
 import {
     hasActiveSocials,
@@ -43,6 +39,7 @@ import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import { CollectionEntryEditPanel } from '@/src/components/cards/CollectionEntryEditPanel';
 import { HighlightStarButton } from '@/src/components/profile/HighlightStarButton';
+import { PriceWithFallback } from '@/src/components/profile/PriceWithFallback';
 import r2ImageLoader from '@/src/lib/loader';
 
 export interface CollectionEntryDetailItem {
@@ -356,11 +353,12 @@ export function CollectionEntryDetailModal({
                                             <span className='block text-[10px] text-muted-foreground'>
                                                 Market value
                                             </span>
-                                            <span className='text-sm font-semibold tabular-nums text-foreground'>
-                                                {item.marketPrice !== null
-                                                    ? formatPrice(item.marketPrice)
-                                                    : getMarketValueFallbackLabel(item.condition)}
-                                            </span>
+                                            <PriceWithFallback
+                                                marketPrice={item.marketPrice}
+                                                condition={item.condition}
+                                                className='text-sm font-semibold text-foreground'
+                                                fallbackClassName='text-sm font-semibold tabular-nums text-foreground'
+                                            />
                                         </div>
                                     )}
                                 </div>
