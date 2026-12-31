@@ -101,7 +101,7 @@ describe('profileStore', () => {
             .getState()
             .setShowcaseSlots([{ slotIndex: 0, collectionEntryId: 'ce_2' }]);
 
-        expect(displayOk).toBe(true);
+        expect(displayOk).toBe('queued');
         expect(slotsOk).toBe(true);
         expect(useProfileStore.getState().profile?.bio).toBe('Offline bio');
         expect(useProfileStore.getState().offline_mutations).toHaveLength(2);
@@ -129,8 +129,17 @@ describe('profileStore', () => {
         });
 
         const ok = await useProfileStore.getState().updateDisplay({ bio: 'Bad update' });
-        expect(ok).toBe(false);
+        expect(ok).toBe('failed');
         expect(useProfileStore.getState().profile?.bio).toBe('Original bio');
+    });
+
+    it('reports LWW-ignored writes as ignored and pulls the winning state (B8)', async () => {
+        mockUpdateDisplayMutate.mockResolvedValueOnce({ ignored: true });
+        mockPullChangesQuery.mockResolvedValueOnce({ changed: false, timestamp: Date.now() });
+
+        const outcome = await useProfileStore.getState().updateDisplay({ bio: 'Stale edit' });
+        expect(outcome).toBe('ignored');
+        expect(mockPullChangesQuery).toHaveBeenCalled();
     });
 
     it('removes showcase card and clears featured binder locally on delete', () => {
