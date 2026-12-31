@@ -22,7 +22,9 @@ let pendingPull = false;
 
 export type FrontendCollectionEntry = Omit<
     CollectionEntry,
-    'purchasePrice' | 'customMarketValue' | 'askingPrice'
+    // `syncedAt` is a server-side delta-sync cursor only; the client tracks
+    // sync progress via `lastSynced` instead. (A3)
+    'purchasePrice' | 'customMarketValue' | 'askingPrice' | 'syncedAt'
 > & {
     purchasePrice: number;
     customMarketValue: number | null;

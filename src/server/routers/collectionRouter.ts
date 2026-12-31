@@ -757,10 +757,13 @@ export const collectionRouter = router({
     pullChanges: protectedProcedure
         .input(z.object({ lastSynced: z.number() }))
         .query(async ({ input, ctx }) => {
+            // `syncedAt` (not `updatedAt`) is the delta-sync cursor: `updatedAt`
+            // is frozen for curation/private edits because it doubles as the
+            // public listing-recency signal, so it cannot key incremental pulls. (A3)
             const changes = await prisma.collectionEntry.findMany({
                 where: {
                     userId: ctx.user.id,
-                    updatedAt: { gt: new Date(input.lastSynced) }
+                    syncedAt: { gt: new Date(input.lastSynced) }
                 },
                 include: {
                     card: {
@@ -779,10 +782,10 @@ export const collectionRouter = router({
             });
 
             // Find the exact highest DB timestamp in the returned rows
-            // We strictly use the DB's timestamps instead of Date.now() to prevent 
+            // We strictly use the DB's timestamps instead of Date.now() to prevent
             // clock-drift issues between the Node server and Postgres.
-            const newTimestamp = changes.length > 0 
-                ? Math.max(...changes.map(c => c.updatedAt.getTime()))
+            const newTimestamp = changes.length > 0
+                ? Math.max(...changes.map(c => c.syncedAt.getTime()))
                 : input.lastSynced; // If no changes, keep the cursor where it is
 
             return {

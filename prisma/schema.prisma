@@ -434,6 +434,10 @@ model CollectionEntry {
     createdAt DateTime @default(now())
 
     updatedAt DateTime @default(now()) @updatedAt
+    // Sync cursor for delta pulls (`pullChanges`). Auto-advances on every write,
+    // unlike `updatedAt`, which is deliberately frozen for curation/private edits
+    // because it doubles as the public listing-recency signal ("Updated 3d ago").
+    syncedAt  DateTime @default(now()) @updatedAt
     deletedAt DateTime?
 
     userId String
@@ -462,6 +466,7 @@ model CollectionEntry {
 
     @@index([userId])
     @@index([userId, tradeStatus])
+    @@index([userId, syncedAt])
     @@index([cardId])
     @@index([updatedAt])
 }
