@@ -183,7 +183,7 @@ flowchart LR
 
 Open [http://localhost:3000](http://localhost:3000) to view the app.
 
-> **Database migration workflow:** Use `pnpm run db:migrate` (`prisma migrate dev`) **only** against local Docker Postgres to create and test new migrations. Merging migrations to `main` automatically applies them to production via [`.github/workflows/deploy-migrations.yml`](.github/workflows/deploy-migrations.yml) (and VPS container changes auto-deploy via [`.github/workflows/deploy-vps.yml`](.github/workflows/deploy-vps.yml); see **[DEPLOY.md](DEPLOY.md)** for one-time setup and secrets). Use `pnpm run db:down` to stop containers or `pnpm run db:reset` to wipe and recreate the local dev volume.
+> **Database migration workflow:** Use `pnpm run db:migrate` (`prisma migrate dev`) **only** against local Docker Postgres to create and test new migrations. Merging migrations to `main` automatically applies them to production via [`.github/workflows/deploy-migrations.yml`](.github/workflows/deploy-migrations.yml) (and VPS container changes auto-deploy via [`.github/workflows/deploy-vps.yml`](.github/workflows/deploy-vps.yml); see **[DEPLOY.md](DEPLOY.md)** for one-time setup and secrets). After pulling a branch that adds `prisma/migrations/**`, bring your local DB up to date with `pnpm run db:migrate:deploy` — or simply start `pnpm run dev`, which applies pending migrations before booting. Use `pnpm run db:down` to stop containers or `pnpm run db:reset` to wipe and recreate the local dev volume.
 
 ### Production Operations & Runbook
 
