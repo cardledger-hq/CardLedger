@@ -2,7 +2,29 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import type { CollectionEntryDetailItem } from './CollectionEntryDetailModal';
+
+/**
+ * Shared FT/FS highlight star handler: persists via the collection store,
+ * overlays the resulting rank onto the row, and notifies the caller so lists
+ * can re-sort. The store surfaces its own error toast and rolls back.
+ */
+export async function toggleTradeHighlight(
+    entryId: string,
+    highlighted: boolean,
+    onPatched: (id: string, patch: Partial<CollectionEntryDetailItem>) => void,
+    onEdited?: () => void
+): Promise<void> {
+    try {
+        await useCollectionStore.getState().setTradeHighlight(entryId, highlighted);
+        const updated = useCollectionStore.getState().entries.find((e) => e.id === entryId);
+        onPatched(entryId, { highlightRank: updated?.tradeHighlightRank ?? null });
+        onEdited?.();
+    } catch {
+        // Store displays its own error toast and rolls back.
+    }
+}
 
 /** Active selection: `section: null` matches any occurrence (deep links). */
 type ActiveSelection = { id: string; section: string | null };

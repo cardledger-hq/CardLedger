@@ -13,7 +13,7 @@ import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useWishlistStore } from '@/src/lib/store/wishlistStore';
 import { useAuthSession } from '@/src/providers/SessionProvider';
-import { formatGradeBadge, getGradePillClassName } from '@/src/shared-types/grading';
+import { formatGradeBadge, getGradePillClassName, getMarketValueFallbackLabel } from '@/src/shared-types/grading';
 import { computeTradeListMatches } from '@/src/shared-types/tradeMatch';
 import {
     TradeMatchBadge,
@@ -28,7 +28,7 @@ import {
 import { CollectionEntryDetailModal } from '@/src/components/cards/CollectionEntryDetailModal';
 import type { CollectionEntryDetailItem } from '@/src/components/cards/CollectionEntryDetailModal';
 import { toDetailItem } from '@/src/components/cards/mapToDetailItem';
-import { useCollectionEntryDetail } from '@/src/components/cards/useCollectionEntryDetail';
+import { useCollectionEntryDetail, toggleTradeHighlight } from '@/src/components/cards/useCollectionEntryDetail';
 import {
     TradeHighlightReorder,
     HighlightReorderRow
@@ -155,18 +155,8 @@ export function PublicTradeListTab({
         };
     }, [detail.items]);
 
-    const handleToggleStar = async (entryId: string, highlighted: boolean) => {
-        try {
-            await useCollectionStore.getState().setTradeHighlight(entryId, highlighted);
-            const updated = useCollectionStore.getState().entries.find((e) => e.id === entryId);
-            detail.patchItem(entryId, {
-                highlightRank: updated?.tradeHighlightRank ?? null
-            });
-            router.refresh();
-        } catch {
-            // Store displays its own error toast and rolls back.
-        }
-    };
+    const handleToggleStar = (entryId: string, highlighted: boolean) =>
+        toggleTradeHighlight(entryId, highlighted, detail.patchItem, () => router.refresh());
 
     const handleSwapHighlights = async (entryId: string, otherEntryId: string) => {
         try {
@@ -212,6 +202,8 @@ export function PublicTradeListTab({
                 <Link
                     href={`/cards/${encodeURIComponent(item.cardId)}`}
                     onClick={openDetail}
+                    tabIndex={-1}
+                    aria-hidden='true'
                     className='relative aspect-[2.5/3.5] h-24 w-auto shrink-0 overflow-hidden rounded border border-border bg-muted'
                 >
                     <ResilientImage
@@ -333,9 +325,7 @@ export function PublicTradeListTab({
                             </span>
                         ) : (
                             <span className='text-[11px] text-muted-foreground'>
-                                {item.condition === CardCondition.graded
-                                    ? 'Unpriced slab'
-                                    : 'No market data'}
+                                {getMarketValueFallbackLabel(item.condition)}
                             </span>
                         )}
                     </div>

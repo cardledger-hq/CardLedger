@@ -29,8 +29,7 @@ const mockPrisma = {
         findMany: vi.fn()
     },
     collectionEntry: {
-        findMany: vi.fn(),
-        groupBy: vi.fn()
+        findMany: vi.fn()
     },
     wishlistItem: {
         findMany: vi.fn()
@@ -72,7 +71,6 @@ describe('profileService privacy guarantees', () => {
         mockPrisma.binder.findFirst.mockResolvedValue(null);
         mockPrisma.showcaseCard.findMany.mockResolvedValue([]);
         mockPrisma.collectionEntry.findMany.mockResolvedValue([]);
-        mockPrisma.collectionEntry.groupBy.mockResolvedValue([]);
         mockPrisma.wishlistItem.findMany.mockResolvedValue([]);
         mockPrisma.priceHistory.findMany.mockResolvedValue([]);
     });

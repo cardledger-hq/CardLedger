@@ -279,6 +279,8 @@ export function PublicWishlistTab({
                             >
                                 <Link
                                     href={`/cards/${encodeURIComponent(item.cardId)}`}
+                                    tabIndex={-1}
+                                    aria-hidden='true'
                                     className='relative aspect-[2.5/3.5] h-24 w-auto shrink-0 overflow-hidden rounded border border-border bg-muted'
                                 >
                                     <ResilientImage

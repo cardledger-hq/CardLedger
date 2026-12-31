@@ -39,7 +39,11 @@ import {
     TradeStatus
 } from '@/prisma/generated/enums';
 import { formatBinderDate } from '@/src/shared-types/binderView';
-import { formatGradeBadge, getGradePillClassName } from '@/src/shared-types/grading';
+import {
+    formatGradeBadge,
+    getGradePillClassName,
+    getMarketValueFallbackLabel
+} from '@/src/shared-types/grading';
 import { SOCIAL_PLATFORMS, type SocialHandles } from '@/src/shared-types/profile';
 import type { TradeMatchQuality } from '@/src/shared-types/tradeMatch';
 import {
@@ -49,9 +53,9 @@ import {
     VARIANT_DISPLAY_LABELS
 } from '@/src/shared-types/wishlist';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
-import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import { CollectionEntryEditPanel } from '@/src/components/cards/CollectionEntryEditPanel';
+import { toggleTradeHighlight } from '@/src/components/cards/useCollectionEntryDetail';
 import r2ImageLoader from '@/src/lib/loader';
 import { useIsSmUp } from '@/hooks/useMediaQuery';
 import { toast } from 'sonner';
@@ -269,21 +273,13 @@ export function CollectionEntryDetailModal({
         }
     };
 
-    const handleToggleHighlight = async () => {
-        if (!isOwner) return;
-        try {
-            await useCollectionStore.getState().setTradeHighlight(item.id, !isHighlighted);
-            const updated = useCollectionStore
-                .getState()
-                .entries.find((e) => e.id === item.id);
-            onItemPatched?.(item.id, {
-                highlightRank: updated?.tradeHighlightRank ?? null
-            });
-            onEdited?.();
-        } catch {
-            // Store displays its own error toast and rolls back.
-        }
-    };
+    const handleToggleHighlight = () =>
+        toggleTradeHighlight(
+            item.id,
+            !isHighlighted,
+            (id, patch) => onItemPatched?.(id, patch),
+            onEdited
+        );
 
     const bodyContent = (
         <div className='space-y-4'>
@@ -395,9 +391,7 @@ export function CollectionEntryDetailModal({
                                             <span className='text-sm font-semibold tabular-nums text-foreground'>
                                                 {item.marketPrice !== null
                                                     ? formatPrice(item.marketPrice)
-                                                    : item.condition === CardCondition.graded
-                                                      ? 'Unpriced slab'
-                                                      : 'No market data'}
+                                                    : getMarketValueFallbackLabel(item.condition)}
                                             </span>
                                         </div>
                                     )}

@@ -39,7 +39,10 @@ export function EditableVariantSelect({
 
     return (
         <Select value={val} onValueChange={handleChange}>
-            <SelectTrigger className='h-8 w-[140px] border-border bg-card'>
+            <SelectTrigger
+                aria-label='Variant'
+                className='h-8 w-[140px] border-border bg-card'
+            >
                 <SelectValue />
             </SelectTrigger>
             <SelectContent>

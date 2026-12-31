@@ -96,12 +96,14 @@ export function TradeHighlightReorder({
                     },
                     onDragOver({ active, over }) {
                         const target = labelFor(over?.id);
-                        if (!parseEntryId(over?.id)) return `${labelFor(active.id)} is not over a listing.`;
+                        if (!parseEntryId(over?.id))
+                            return `${labelFor(active.id)} is not over a listing.`;
                         return `${labelFor(active.id)} is over ${target}.`;
                     },
                     onDragEnd({ active, over }) {
                         const target = labelFor(over?.id);
-                        if (!parseEntryId(over?.id)) return `Stopped dragging ${labelFor(active.id)}.`;
+                        if (!parseEntryId(over?.id))
+                            return `Stopped dragging ${labelFor(active.id)}.`;
                         return `Swapped ${labelFor(active.id)} with ${target}.`;
                     },
                     onDragCancel({ active }) {
@@ -147,7 +149,12 @@ export function HighlightReorderRow({
         id: `trade-highlight-${entryId}`,
         data: { entryId, label }
     });
-    const { setNodeRef: setDragRef, listeners, attributes, isDragging } = useDraggable({
+    const {
+        setNodeRef: setDragRef,
+        listeners,
+        attributes,
+        isDragging
+    } = useDraggable({
         id: `trade-highlight-${entryId}`,
         data: { type: 'trade-highlight', entryId, label } satisfies HighlightDragData,
         disabled

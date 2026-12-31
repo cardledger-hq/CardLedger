@@ -29,7 +29,6 @@ export interface DetailItemSource {
     updatedAt?: string | null;
     highlightRank?: number | null;
     availableVariants?: CardVariant[];
-    section?: string;
 }
 
 export function toDetailItem(

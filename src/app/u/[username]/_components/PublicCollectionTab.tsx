@@ -16,6 +16,7 @@ import {
     SelectValue
 } from '@/src/components/ui/select';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
+import { getMarketValueFallbackLabel } from '@/src/shared-types/grading';
 import { matchesAvailabilityFilter, VARIANT_SHORT_LABELS } from '@/src/shared-types/wishlist';
 import { CollectionEntryDetailModal } from '@/src/components/cards/CollectionEntryDetailModal';
 import { toDetailItem } from '@/src/components/cards/mapToDetailItem';
@@ -251,9 +252,7 @@ export function PublicCollectionTab({
                                     </span>
                                 ) : (
                                     <span className='text-[10px] text-muted-foreground'>
-                                        {item.condition === CardCondition.graded
-                                            ? 'Unpriced slab'
-                                            : 'No market data'}
+                                        {getMarketValueFallbackLabel(item.condition)}
                                     </span>
                                 )
                             }
