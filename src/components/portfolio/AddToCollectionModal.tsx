@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo } from 'react';
 import {
     Dialog,
     DialogContent,
@@ -35,6 +35,7 @@ import {
     useConvertToUsd,
     useCurrencyStore
 } from '@/src/lib/store/currencyStore';
+import { useUsdToLocalInputString } from '@/src/lib/store/currencyConverters';
 import {
     DEFAULT_GRADE,
     GRADER_SCALES,
@@ -106,20 +107,7 @@ function AddToCollectionModalContent({
 
     const availableVariants = useMemo(() => getAvailableCardVariants(localCard), [localCard]);
 
-    const toLocalInputString = useCallback(
-        (usdAmount: number | null | undefined): string => {
-            if (usdAmount === null || usdAmount === undefined || !Number.isFinite(usdAmount)) {
-                return '';
-            }
-            const rate = useCurrencyStore.getState().rates[currency] ?? 1;
-            const decimals = new Intl.NumberFormat(CURRENCIES[currency].locale, {
-                style: 'currency',
-                currency
-            }).resolvedOptions().maximumFractionDigits;
-            return (usdAmount * rate).toFixed(decimals);
-        },
-        [currency]
-    );
+    const toLocalInputString = useUsdToLocalInputString();
 
     const defaultVariant =
         initialVariant && availableVariants.includes(initialVariant)
