@@ -131,7 +131,7 @@ describe('CollectionManagerModal (Availability / Trade Controls)', () => {
         });
     });
 
-    it('shows Asking / TV and Note inline editors when marked For Trade or For Sale and saves updates', async () => {
+    it('shows Asking / Trade value and Note inline editors when marked For Trade or For Sale and saves updates', async () => {
         mockEntries = [
             {
                 ...mockEntries[0],
@@ -153,7 +153,7 @@ describe('CollectionManagerModal (Availability / Trade Controls)', () => {
             </TooltipProvider>
         );
 
-        // Edit Asking / TV
+        // Edit Asking / Trade value
         const askingButtons = screen.getAllByRole('button', { name: /Edit asking price/i });
         fireEvent.click(askingButtons[0]);
 

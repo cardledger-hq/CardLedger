@@ -35,7 +35,8 @@ let mockAuthUserId: string | null = null;
 
 vi.mock('next/navigation', () => ({
     useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
-    usePathname: () => mockPathname
+    usePathname: () => mockPathname,
+    useSearchParams: () => new URLSearchParams()
 }));
 
 vi.mock('idb-keyval', () => ({
@@ -112,6 +113,12 @@ function makePublicProfile(overrides: Partial<PublicProfileFull> = {}): PublicPr
                     grade: '10',
                     tradeStatus: TradeStatus.FOR_TRADE,
                     askingPrice: 150,
+                    tradeNote: null,
+                    acquiredAt: '2026-01-01T00:00:00Z',
+                    updatedAt: '2026-01-01T00:00:00Z',
+                    highlightRank: null,
+
+                    availableVariants: [CardVariant.Holo],
                     marketValue: 180
                 }
             ]
@@ -154,7 +161,11 @@ function makePublicProfile(overrides: Partial<PublicProfileFull> = {}): PublicPr
                 tradeStatus: TradeStatus.FOR_TRADE,
                 askingPrice: null,
                 tradeNote: 'LP-NM',
-                marketValue: 85
+                marketValue: 85,
+                highlightRank: null,
+                updatedAt: '2026-02-01T00:00:00Z',
+
+                availableVariants: [CardVariant.Holo]
             },
             {
                 id: 't_2',
@@ -170,7 +181,11 @@ function makePublicProfile(overrides: Partial<PublicProfileFull> = {}): PublicPr
                 tradeStatus: TradeStatus.FOR_SALE,
                 askingPrice: 300,
                 tradeNote: null,
-                marketValue: 320
+                marketValue: 320,
+                highlightRank: 0,
+                updatedAt: '2026-02-02T00:00:00Z',
+
+                availableVariants: [CardVariant.Holo]
             }
         ],
         wishlistItems: [
@@ -218,7 +233,12 @@ function makePublicProfile(overrides: Partial<PublicProfileFull> = {}): PublicPr
                     grade: '10',
                     tradeStatus: TradeStatus.NONE,
                     askingPrice: null,
+                    tradeNote: null,
                     acquiredAt: '2026-01-01T00:00:00Z',
+                    updatedAt: '2026-01-01T00:00:00Z',
+                    highlightRank: null,
+
+                    availableVariants: [CardVariant.Holo],
                     marketValue: 500
                 }
             ]
@@ -361,6 +381,7 @@ describe('UserAvatar & Profile Subpage Components', () => {
                     tradeStatus: TradeStatus.FOR_TRADE,
                     askingPrice: 80,
                     tradeNote: null,
+                    tradeHighlightRank: null,
                     createdAt: new Date(),
                     updatedAt: new Date(),
                     deletedAt: null
@@ -503,6 +524,41 @@ describe('UserAvatar & Profile Subpage Components', () => {
         expect(screen.getByText(/No cards match your current filters/i)).toBeTruthy();
     });
 
+    it('opens the copy-detail modal from a trade row instead of navigating to /cards', () => {
+        const profile = makePublicProfile();
+        render(<PublicTradeListTab items={profile.tradeItems} />);
+
+        fireEvent.click(screen.getByText('Blastoise'));
+        expect(screen.getByRole('dialog')).toBeTruthy();
+        // Copy-specific context that /cards/[cardId] would lose:
+        expect(screen.getByText('Trade note')).toBeTruthy();
+        expect(screen.getAllByText('LP-NM').length).toBeGreaterThanOrEqual(2);
+        // Scan counter follows visual order — Charizard (highlighted) is row 1:
+        expect(screen.getByText('2 / 2')).toBeTruthy();
+    });
+
+    it('surfaces the owner highlight star on trade rows (pinned state from data)', () => {
+        const profile = makePublicProfile({ isOwner: true });
+        render(<PublicTradeListTab items={profile.tradeItems} isOwner={true} />);
+
+        expect(
+            screen.getByRole('button', { name: 'Remove from highlighted Trade cards' })
+        ).toBeTruthy();
+        expect(
+            screen.getByRole('button', { name: 'Highlight to top of Trade list' })
+        ).toBeTruthy();
+    });
+
+    it('splits the trade list into a Highlights row and More listings with explicit sort control', () => {
+        const profile = makePublicProfile();
+        render(<PublicTradeListTab items={profile.tradeItems} />);
+
+        // t_2 (Charizard) is highlighted in the fixture → own row above the separator.
+        expect(screen.getByRole('heading', { name: /Highlights/i })).toBeTruthy();
+        expect(screen.getByRole('heading', { name: /More listings/i })).toBeTruthy();
+        expect(screen.getByRole('combobox', { name: /Sort trade list/i })).toBeTruthy();
+    });
+
     it('hides Cost / Gain columns in PublicPortfolioTab when spending toggle is OFF and shows them when ON', () => {
         const profileOff = makePublicProfile({ isOwner: true });
         const { rerender } = render(
@@ -544,7 +600,12 @@ describe('UserAvatar & Profile Subpage Components', () => {
                     grade: '10',
                     tradeStatus: TradeStatus.NONE,
                     askingPrice: null,
+                    tradeNote: null,
                     acquiredAt: '2026-01-01T00:00:00Z',
+                    updatedAt: '2026-01-01T00:00:00Z',
+                    highlightRank: null,
+
+                    availableVariants: [CardVariant.Holo],
                     marketValue: 500,
                     purchasePrice: 300,
                     gain: 200,
@@ -701,6 +762,7 @@ describe('ShowcaseEditor (DnD, Tooltips, A11y & Dark-Mode Contrast)', () => {
                     tradeStatus: TradeStatus.NONE,
                     askingPrice: null,
                     tradeNote: null,
+                    tradeHighlightRank: null,
                     createdAt: new Date('2026-01-01T00:00:00Z'),
                     updatedAt: new Date('2026-01-01T00:00:00Z'),
                     deletedAt: null
@@ -719,6 +781,7 @@ describe('ShowcaseEditor (DnD, Tooltips, A11y & Dark-Mode Contrast)', () => {
                     tradeStatus: TradeStatus.NONE,
                     askingPrice: null,
                     tradeNote: null,
+                    tradeHighlightRank: null,
                     createdAt: new Date('2026-01-01T00:00:00Z'),
                     updatedAt: new Date('2026-01-01T00:00:00Z'),
                     deletedAt: null
@@ -919,6 +982,7 @@ describe('ShowcaseEditor (DnD, Tooltips, A11y & Dark-Mode Contrast)', () => {
                     tradeStatus: TradeStatus.NONE,
                     askingPrice: null,
                     tradeNote: null,
+                    tradeHighlightRank: null,
                     createdAt: new Date('2026-01-01T00:00:00Z'),
                     updatedAt: new Date('2026-01-01T00:00:00Z'),
                     deletedAt: null

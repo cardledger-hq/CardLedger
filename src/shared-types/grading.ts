@@ -303,3 +303,13 @@ export function matchesConditionFilter(
     }
     return true;
 }
+
+/**
+ * Honest placeholder when a copy has no market value: raw cards without market
+ * stats vs. graded slabs (which only price from a custom slab estimate).
+ */
+export function getMarketValueFallbackLabel(
+    condition: CardCondition | null | undefined
+): string {
+    return condition === CardCondition.graded ? 'Unpriced slab' : 'No market data';
+}

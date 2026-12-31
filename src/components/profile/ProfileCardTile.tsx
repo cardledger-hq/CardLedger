@@ -31,6 +31,11 @@ export interface ProfileCardTileProps {
     density?: 'compact' | 'comfortable';
     variant?: 'default' | 'artwork-only';
     sizes?: string;
+    /**
+     * Opens the copy-detail modal instead of navigating to /cards/[cardId].
+     * Middle-click / cmd-click still deep-links to the card page.
+     */
+    onOpen?: () => void;
 }
 
 function getWishlistIntentOverlayClasses(intent: WishlistIntent): string {
@@ -66,7 +71,8 @@ export function ProfileCardTile({
     grade,
     density = 'compact',
     variant = 'default',
-    sizes = '192px'
+    sizes = '192px',
+    onOpen
 }: ProfileCardTileProps) {
     const isGraded = condition === CardCondition.graded && Boolean(gradingCompany) && Boolean(grade);
     const isComfortable = density === 'comfortable';
@@ -74,10 +80,17 @@ export function ProfileCardTile({
     const showTradeBadge = tradeStatus !== TradeStatus.NONE;
     const showWishlistBadge = !showTradeBadge && wishlistIntent !== WishlistIntent.NONE;
 
+    const handleClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+        if (!onOpen) return;
+        event.preventDefault();
+        onOpen();
+    };
+
     if (variant === 'artwork-only') {
         return (
             <Link
                 href={`/cards/${encodeURIComponent(cardId)}`}
+                onClick={handleClick}
                 className='group relative block aspect-[2.5/3.5] w-full overflow-hidden rounded-lg border border-border bg-muted shadow-sm transition-colors hover:border-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
             >
                 <ResilientImage
@@ -126,6 +139,7 @@ export function ProfileCardTile({
     return (
         <Link
             href={`/cards/${encodeURIComponent(cardId)}`}
+            onClick={handleClick}
             className={`group flex flex-col overflow-hidden border border-border bg-card shadow-sm transition-colors hover:border-foreground/30 ${
                 isComfortable ? 'rounded-xl' : 'rounded-lg'
             }`}

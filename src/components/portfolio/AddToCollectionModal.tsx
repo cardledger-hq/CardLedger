@@ -426,7 +426,7 @@ function AddToCollectionModalContent({
                         <div className='grid grid-cols-1 gap-3 rounded-lg border border-border bg-muted/30 p-3 sm:grid-cols-2'>
                             <div className='space-y-1.5'>
                                 <Label htmlFor='add-col-asking'>
-                                    Asking / TV ({currency}, optional)
+                                    Asking / Trade value ({currency}, optional)
                                 </Label>
                                 <div className='relative'>
                                     <span className='pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground'>

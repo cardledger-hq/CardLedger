@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect } from 'react';
 import { format } from 'date-fns';
 import {
     ArrowLeftRight,
@@ -25,12 +26,21 @@ import { SectionSubNav, type SectionSubNavItem } from '@/src/components/layout/S
 import { Button } from '@/src/components/ui/button';
 import { toast } from 'sonner';
 import { sharePublicLink } from '@/src/lib/shareLink';
+import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useLiveOwnerProfile, useOptionalPublicProfileData } from './ProfileDataContext';
 
 export function ProfileHeaderShell({ data: propData }: { data: PublicProfileFull }) {
     const contextData = useOptionalPublicProfileData();
     const liveStandalone = useLiveOwnerProfile(propData);
     const data = contextData ?? liveStandalone;
+
+    // Hydrate the owner's own collection store so the highlight star and inline
+    // listing editor work directly from profile pages.
+    useEffect(() => {
+        if (data.isOwner) {
+            void useCollectionStore.getState().initialize(data.userId);
+        }
+    }, [data.isOwner, data.userId]);
     const encodedUsername = encodeURIComponent(data.username);
     const baseHref = `/u/${encodedUsername}`;
 
@@ -108,6 +118,16 @@ export function ProfileHeaderShell({ data: propData }: { data: PublicProfileFull
         count: data.binders.length
     });
 
+    if (showPortfolioTab) {
+        navItems.push({
+            id: 'portfolio',
+            href: `${baseHref}/portfolio`,
+            label: 'Portfolio',
+            icon: LineChart,
+            locked: isPortfolioPrivate
+        });
+    }
+
     if (showTradeTab) {
         navItems.push({
             id: 'trade',
@@ -127,16 +147,6 @@ export function ProfileHeaderShell({ data: propData }: { data: PublicProfileFull
             icon: Bookmark,
             count: data.wishlistItems.length,
             locked: isWishlistPrivate
-        });
-    }
-
-    if (showPortfolioTab) {
-        navItems.push({
-            id: 'portfolio',
-            href: `${baseHref}/portfolio`,
-            label: 'Portfolio',
-            icon: LineChart,
-            locked: isPortfolioPrivate
         });
     }
 

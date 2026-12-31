@@ -28,6 +28,7 @@ export function ProfileTradeRoute() {
             <PublicTradeListTab
                 items={profile.tradeItems}
                 ownerDisplayUsername={profile.displayUsername}
+                ownerSocialHandles={profile.socialHandles}
                 isOwner={profile.isOwner}
             />
         </div>

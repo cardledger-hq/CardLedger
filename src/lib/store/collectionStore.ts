@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 import { cardIdRedirects } from '@/src/lib/cardRedirects';
 import { normalizeCertNumber } from '@/src/shared-types/grading';
 import { normalizeOptionalText } from '@/src/shared-types/binder';
+import { MAX_TRADE_HIGHLIGHTS } from '@/src/shared-types/wishlist';
 import { useBinderStore } from './binderStore';
 import { useProfileStore } from './profileStore';
 
@@ -79,7 +80,11 @@ function normalizeEntry(raw: Partial<FrontendCollectionEntry> & { id: string; ca
             raw.askingPrice !== undefined
                 ? Number(raw.askingPrice)
                 : null,
-        tradeNote: normalizeOptionalText(raw.tradeNote)
+        tradeNote: normalizeOptionalText(raw.tradeNote),
+        tradeHighlightRank:
+            tradeStatus !== TradeStatus.NONE && raw.tradeHighlightRank != null
+                ? raw.tradeHighlightRank
+                : null
     };
 }
 
@@ -88,6 +93,8 @@ export type CollectionStoreState = PersistedState & {
     initialize: (userId: string) => Promise<void>;
     addEntry: (entry: CollectionEntryInput) => Promise<FrontendCollectionEntry | null>;
     updateEntry: (entryId: string, updates: Partial<FrontendCollectionEntry>) => Promise<void>;
+    setTradeHighlight: (entryId: string, highlighted: boolean) => Promise<void>;
+    swapTradeHighlights: (entryId: string, otherEntryId: string) => Promise<void>;
     removeEntry: (entryId: string) => Promise<void>;
     setEntries: (entries: FrontendCollectionEntry[]) => void;
     clearStore: () => void;
@@ -250,6 +257,7 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     tradeStatus,
                     askingPrice: cleanAskingPrice,
                     tradeNote: cleanTradeNote,
+                    tradeHighlightRank: null,
                     createdAt: new Date(), // Pretend it happened right now,
                     updatedAt: new Date(),
                     deletedAt: null
@@ -372,6 +380,10 @@ export const useCollectionStore = create<CollectionStoreState>()(
                 if (updates.tradeNote !== undefined) {
                     cleanUpdates.tradeNote = normalizeOptionalText(updates.tradeNote);
                 }
+                if (updates.tradeHighlightRank !== undefined) {
+                    cleanUpdates.tradeHighlightRank =
+                        updates.tradeHighlightRank === null ? null : Number(updates.tradeHighlightRank);
+                }
 
                 // Switching to raw nearMint clears all slab-only fields atomically
                 if (cleanUpdates.condition === CardCondition.nearMint) {
@@ -381,9 +393,10 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     cleanUpdates.customMarketValue = null;
                 }
 
-                // Switching availability back to Personal Collection clears askingPrice atomically
+                // Switching availability back to Personal Collection clears askingPrice + highlight atomically
                 if (cleanUpdates.tradeStatus === TradeStatus.NONE) {
                     cleanUpdates.askingPrice = null;
+                    cleanUpdates.tradeHighlightRank = null;
                 }
 
                 const mutationRecord: OfflineMutation = {
@@ -433,7 +446,8 @@ export const useCollectionStore = create<CollectionStoreState>()(
                         customMarketValue,
                         tradeStatus,
                         askingPrice,
-                        tradeNote
+                        tradeNote,
+                        tradeHighlightRank
                     } = cleanUpdates;
 
                     await trpcClient.collection.updateEntry.mutate({
@@ -449,6 +463,7 @@ export const useCollectionStore = create<CollectionStoreState>()(
                         tradeStatus,
                         askingPrice,
                         tradeNote,
+                        tradeHighlightRank,
                         clientTimestamp: mutationRecord.timestamp
                     });
 
@@ -464,6 +479,154 @@ export const useCollectionStore = create<CollectionStoreState>()(
                         set({ entries: previousEntries });
                         throw error;
                     }
+                }
+            },
+
+            setTradeHighlight: async (entryId, highlighted) => {
+                const previousEntries = get().entries;
+                // Local copy may be absent when the profile page never hydrated the
+                // store — the server call below remains authoritative.
+                const target = previousEntries.find((e) => e.id === entryId);
+                if (target && highlighted && target.tradeStatus === TradeStatus.NONE) {
+                    toast.error('Mark the card For Trade or For Sale before highlighting it.');
+                    return;
+                }
+                if (highlighted) {
+                    const highlightedCount = previousEntries.filter(
+                        (e) => e.id !== entryId && e.tradeHighlightRank != null
+                    ).length;
+                    if (highlightedCount >= MAX_TRADE_HIGHLIGHTS) {
+                        toast.error(
+                            `You can highlight up to ${MAX_TRADE_HIGHLIGHTS} Trade cards. Unhighlight one first.`
+                        );
+                        return;
+                    }
+                }
+
+                const nextRank = highlighted
+                    ? previousEntries.reduce(
+                          (max, e) =>
+                              e.tradeHighlightRank != null && e.tradeHighlightRank > max
+                                  ? e.tradeHighlightRank
+                                  : max,
+                          -1
+                      ) + 1
+                    : null;
+
+                const mutationRecord: OfflineMutation = {
+                    type: 'UPDATE',
+                    entryId,
+                    payload: { tradeHighlightRank: nextRank },
+                    timestamp: Date.now()
+                };
+
+                if (target) {
+                    set((state: CollectionStoreState) => ({
+                        entries: state.entries.map((e) =>
+                            e.id === entryId ? { ...e, tradeHighlightRank: nextRank } : e
+                        )
+                    }));
+                }
+
+                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                    set((state) => ({
+                        offline_mutations: [...state.offline_mutations, mutationRecord]
+                    }));
+                    toast.success(
+                        highlighted
+                            ? 'Highlight saved — will sync when you are back online.'
+                            : 'Highlight removed — will sync when you are back online.'
+                    );
+                    return;
+                }
+
+                try {
+                    const result = await trpcClient.collection.setTradeHighlight.mutate({
+                        entryId,
+                        highlighted
+                    });
+                    const serverRank = result.tradeHighlightRank;
+                    if (serverRank !== nextRank) {
+                        set((state: CollectionStoreState) => ({
+                            entries: state.entries.map((e) =>
+                                e.id === entryId ? { ...e, tradeHighlightRank: serverRank } : e
+                            )
+                        }));
+                    }
+                    toast.success(
+                        highlighted
+                            ? 'Pinned to the top of your Trade list.'
+                            : 'Removed from highlighted Trade cards.'
+                    );
+                } catch (error: any) {
+                    if (isClientNetworkError(error)) {
+                        set((state) => ({
+                            offline_mutations: [...state.offline_mutations, mutationRecord]
+                        }));
+                        return;
+                    }
+                    toast.error(error?.message || 'Could not update highlight.');
+                    set({ entries: previousEntries });
+                }
+            },
+
+            swapTradeHighlights: async (entryId, otherEntryId) => {
+                if (entryId === otherEntryId) return;
+                const previousEntries = get().entries;
+                const a = previousEntries.find((e) => e.id === entryId);
+                const b = previousEntries.find((e) => e.id === otherEntryId);
+                if (!a || !b || a.tradeHighlightRank == null || b.tradeHighlightRank == null) {
+                    return;
+                }
+
+                const swapRanks = (rows: FrontendCollectionEntry[]): FrontendCollectionEntry[] =>
+                    rows.map((e) => {
+                        if (e.id === entryId) return { ...e, tradeHighlightRank: b.tradeHighlightRank };
+                        if (e.id === otherEntryId)
+                            return { ...e, tradeHighlightRank: a.tradeHighlightRank };
+                        return e;
+                    });
+
+                set((state: CollectionStoreState) => ({ entries: swapRanks(state.entries) }));
+
+                const mutations: OfflineMutation[] = [
+                    {
+                        type: 'UPDATE',
+                        entryId,
+                        payload: { tradeHighlightRank: b.tradeHighlightRank },
+                        timestamp: Date.now()
+                    },
+                    {
+                        type: 'UPDATE',
+                        entryId: otherEntryId,
+                        payload: { tradeHighlightRank: a.tradeHighlightRank },
+                        timestamp: Date.now()
+                    }
+                ];
+
+                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                    set((state) => ({
+                        offline_mutations: [...state.offline_mutations, ...mutations]
+                    }));
+                    toast.success('Highlight order saved — will sync when you are back online.');
+                    return;
+                }
+
+                try {
+                    await trpcClient.collection.swapTradeHighlights.mutate({
+                        entryId,
+                        otherEntryId
+                    });
+                    toast.success('Highlight order updated.');
+                } catch (error: any) {
+                    if (isClientNetworkError(error)) {
+                        set((state) => ({
+                            offline_mutations: [...state.offline_mutations, ...mutations]
+                        }));
+                        return;
+                    }
+                    toast.error(error?.message || 'Could not update highlight order.');
+                    set({ entries: previousEntries });
                 }
             },
 

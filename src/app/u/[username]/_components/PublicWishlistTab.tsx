@@ -1,14 +1,20 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Share2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Pencil, Share2, Trash2 } from 'lucide-react';
 import { WishlistIntent } from '@/prisma/generated/enums';
 import type { PublicWishlistItem } from '@/src/services/profileService';
 import { ResilientImage } from '@/src/components/cards/ResilientImage';
 import r2ImageLoader from '@/src/lib/loader';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
+import {
+    useWishlistStore,
+    type AddWishlistItemInput,
+    type FrontendWishlistItem
+} from '@/src/lib/store/wishlistStore';
 import { useAuthSession } from '@/src/providers/SessionProvider';
 import { computeWishlistTradeMatches } from '@/src/shared-types/tradeMatch';
 import {
@@ -21,6 +27,8 @@ import {
 } from '@/src/shared-types/wishlist';
 import { Button } from '@/src/components/ui/button';
 import { sharePublicLink } from '@/src/lib/shareLink';
+import { WishlistItemModal } from '@/src/components/wishlist/WishlistItemModal';
+import { toast } from 'sonner';
 
 const INTENT_FILTERS: readonly { label: string; value: 'ALL' | WishlistIntent }[] = [
     { label: 'All', value: 'ALL' },
@@ -42,6 +50,30 @@ function getIntentClasses(intent: WishlistIntent): string {
     }
 }
 
+/** Fallback shape for `WishlistItemModal` when the owner's store row is not loaded yet. */
+function toEditableWishlistItem(
+    item: PublicWishlistItem,
+    userId: string
+): FrontendWishlistItem {
+    return {
+        id: item.id,
+        userId,
+        cardId: item.cardId,
+        desiredVariant: item.desiredVariant,
+        desiredCondition: item.desiredCondition,
+        desiredGradingCompany: item.desiredGradingCompany,
+        desiredGrade: item.desiredGrade,
+        intent: item.intent,
+        note: item.note,
+        targetPrice: null,
+        notifyEmail: false,
+        lastNotifiedAt: null,
+        createdAt: new Date(item.createdAt),
+        updatedAt: new Date(item.createdAt),
+        deletedAt: null
+    };
+}
+
 export interface PublicWishlistTabProps {
     items: PublicWishlistItem[];
     ownerUserId?: string;
@@ -61,10 +93,57 @@ export function PublicWishlistTab({
 }: PublicWishlistTabProps) {
     const [filter, setFilter] = useState<'ALL' | WishlistIntent>('ALL');
     const [matchesOnly, setMatchesOnly] = useState(false);
+    const [editing, setEditing] = useState<PublicWishlistItem | null>(null);
     const formatPrice = useFormatPrice();
+    const router = useRouter();
     const { data: session } = useAuthSession();
     const viewerCollectionEntries = useCollectionStore((s) => s.entries);
     const collectionStatus = useCollectionStore((s) => s.status);
+    const storeItems = useWishlistStore((s) => s.items);
+    const removeItem = useWishlistStore((s) => s.removeItem);
+    const addItem = useWishlistStore((s) => s.addItem);
+
+    // Owners edit through their own wishlist store (same surface as /wishlist),
+    // so hydrate it when viewing your own profile.
+    useEffect(() => {
+        if (isOwner && ownerUserId) {
+            void useWishlistStore.getState().initialize(ownerUserId);
+        }
+    }, [isOwner, ownerUserId]);
+
+    const handleEdit = (item: PublicWishlistItem) => setEditing(item);
+
+    const handleCloseEditor = () => {
+        setEditing(null);
+        router.refresh();
+    };
+
+    const handleRemove = async (item: PublicWishlistItem) => {
+        const live = storeItems.find((i) => i.id === item.id);
+        // Snapshot before removal so the toast can restore the exact spec.
+        const snapshot: AddWishlistItemInput = {
+            cardId: item.cardId,
+            desiredVariant: live?.desiredVariant ?? item.desiredVariant,
+            desiredCondition: live?.desiredCondition ?? item.desiredCondition,
+            desiredGradingCompany: live?.desiredGradingCompany ?? item.desiredGradingCompany,
+            desiredGrade: live?.desiredGrade ?? item.desiredGrade,
+            intent: item.intent,
+            note: item.note,
+            targetPrice: live?.targetPrice ?? null,
+            notifyEmail: live?.notifyEmail ?? false
+        };
+        await removeItem(item.id);
+        toast.success('Removed from wishlist', {
+            action: {
+                label: 'Undo',
+                onClick: () => {
+                    void addItem(snapshot).then(() => router.refresh());
+                }
+            },
+            duration: 8000
+        });
+        router.refresh();
+    };
 
     const isSignedInVisitor = Boolean(session?.user?.id) && !isOwner;
 
@@ -116,6 +195,12 @@ export function PublicWishlistTab({
         return (
             <div className='rounded-xl border border-dashed border-border bg-card/40 px-6 py-12 text-center'>
                 <p className='text-sm text-muted-foreground'>No wishlist items yet.</p>
+                <Link
+                    href='/cards'
+                    className='mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline'
+                >
+                    Browse the cards catalog
+                </Link>
             </div>
         );
     }
@@ -194,6 +279,8 @@ export function PublicWishlistTab({
                             >
                                 <Link
                                     href={`/cards/${encodeURIComponent(item.cardId)}`}
+                                    tabIndex={-1}
+                                    aria-hidden='true'
                                     className='relative aspect-[2.5/3.5] h-24 w-auto shrink-0 overflow-hidden rounded border border-border bg-muted'
                                 >
                                     <ResilientImage
@@ -207,12 +294,36 @@ export function PublicWishlistTab({
                                 </Link>
 
                                 <div className='flex min-w-0 flex-1 flex-col gap-1'>
-                                    <Link
-                                        href={`/cards/${encodeURIComponent(item.cardId)}`}
-                                        className='truncate text-sm font-semibold text-foreground hover:underline'
-                                    >
-                                        {item.cardName}
-                                    </Link>
+                                    <div className='flex items-start justify-between gap-1'>
+                                        <Link
+                                            href={`/cards/${encodeURIComponent(item.cardId)}`}
+                                            className='truncate text-sm font-semibold text-foreground hover:underline'
+                                        >
+                                            {item.cardName}
+                                        </Link>
+                                        {isOwner && (
+                                            <div className='flex shrink-0 items-center gap-0.5'>
+                                                <button
+                                                    type='button'
+                                                    onClick={() => handleEdit(item)}
+                                                    aria-label={`Edit ${item.cardName} wishlist entry`}
+                                                    title='Edit wishlist entry'
+                                                    className='rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
+                                                >
+                                                    <Pencil className='h-3.5 w-3.5' aria-hidden='true' />
+                                                </button>
+                                                <button
+                                                    type='button'
+                                                    onClick={() => void handleRemove(item)}
+                                                    aria-label={`Remove ${item.cardName} from wishlist`}
+                                                    title='Remove from wishlist'
+                                                    className='rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-destructive'
+                                                >
+                                                    <Trash2 className='h-3.5 w-3.5' aria-hidden='true' />
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
                                     <p className='truncate text-xs text-muted-foreground'>
                                         {item.setName} #{item.cardNumber}
                                     </p>
@@ -260,6 +371,20 @@ export function PublicWishlistTab({
                         );
                     })}
                 </div>
+            )}
+
+            {editing && (
+                <WishlistItemModal
+                    isOpen
+                    onClose={handleCloseEditor}
+                    cardId={editing.cardId}
+                    cardName={editing.cardName}
+                    mode='edit'
+                    editingItem={
+                        storeItems.find((i) => i.id === editing.id) ??
+                        toEditableWishlistItem(editing, ownerUserId ?? '')
+                    }
+                />
             )}
         </div>
     );

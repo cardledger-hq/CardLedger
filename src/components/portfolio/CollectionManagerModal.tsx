@@ -180,7 +180,7 @@ export function CollectionManagerModal({
                                     {isAvailableForTradeOrSale && (
                                         <>
                                             <div className='flex items-center justify-between py-2.5 md:hidden'>
-                                                <MobileLabel>Asking / TV</MobileLabel>
+                                                <MobileLabel>Asking / Trade value</MobileLabel>
                                                 <EditableAskingPriceInput
                                                     id={entry.id}
                                                     initialValue={entry.askingPrice ?? null}
@@ -268,7 +268,7 @@ export function CollectionManagerModal({
                                                 <span aria-hidden='true'>·</span>
                                                 <div className='inline-flex items-center gap-1'>
                                                     <span className='font-medium'>
-                                                        Asking / TV:
+                                                        Asking / Trade value:
                                                     </span>
                                                     <EditableAskingPriceInput
                                                         id={entry.id}

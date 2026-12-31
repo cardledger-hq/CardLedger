@@ -273,7 +273,7 @@ function BinderSlotModalContent({
 
                                         {slot.askingPrice !== null && (
                                             <p className='text-muted-foreground'>
-                                                Asking / TV:{' '}
+                                                Asking / Trade value:{' '}
                                                 <strong className='tabular-nums text-foreground'>
                                                     {formatPrice(slot.askingPrice)}
                                                 </strong>

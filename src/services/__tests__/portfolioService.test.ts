@@ -23,6 +23,8 @@ vi.mock('../../lib/prisma', () => ({
 }));
 
 describe('getPortfolioValue', () => {
+    const TODAY = new Date().toISOString().split('T')[0];
+
     beforeEach(() => {
         vi.clearAllMocks();
     });
@@ -66,7 +68,7 @@ describe('getPortfolioValue', () => {
 
         const result = await getPortfolioValue('user-123');
 
-        expect(result).toHaveLength(2);
+        expect(result).toHaveLength(3);
         expect(result[0]).toEqual({
             date: '2025-01-01',
             price: 100,
@@ -74,6 +76,13 @@ describe('getPortfolioValue', () => {
         });
         expect(result[1]).toEqual({
             date: '2025-01-02',
+            price: 110,
+            costBasis: 50
+        });
+        // Today is always plotted (last-known price) so newly added copies
+        // show up in the chart immediately.
+        expect(result[2]).toEqual({
+            date: TODAY,
             price: 110,
             costBasis: 50
         });
@@ -119,9 +128,10 @@ describe('getPortfolioValue', () => {
 
         const result: PortfolioChartPoint[] = await getPortfolioValue('user-123');
 
-        expect(result).toHaveLength(2);
+        expect(result).toHaveLength(3);
         expect(result[0].price).toBe(200);
         expect(result[1].price).toBe(210);
+        expect(result[2]).toEqual({ date: TODAY, price: 210, costBasis: 20 });
     });
 
     it('Isolates last-known prices per (cardId, variant) when owning multiple variants', async () => {
@@ -159,11 +169,12 @@ describe('getPortfolioValue', () => {
         ]);
 
         const result = await getPortfolioValue('user-123');
-        expect(result).toHaveLength(2);
+        expect(result).toHaveLength(3);
         // Day 1: 100 (Normal) + 500 (1st Ed) = 600
         expect(result[0]).toEqual({ date: '2025-01-01', price: 600, costBasis: 450 });
         // Day 2: forward-filled independently -> still 100 + 500 = 600 (not 500 + 500)
         expect(result[1]).toEqual({ date: '2025-01-02', price: 600, costBasis: 450 });
+        expect(result[2]).toEqual({ date: TODAY, price: 600, costBasis: 450 });
     });
 
     it('Plots priced graded slabs at customMarketValue and excludes unpriced slabs from totals', async () => {
@@ -220,7 +231,9 @@ describe('getPortfolioValue', () => {
             // Day 1: only Pikachu raw (unpriced Mewtwo slab excluded from BOTH price and costBasis)
             { date: '2025-01-01', price: 30, costBasis: 20 },
             // Day 2: Pikachu raw (40 / 20) + Charizard PSA 10 (500 / 300)
-            { date: '2025-01-02', price: 540, costBasis: 320 }
+            { date: '2025-01-02', price: 540, costBasis: 320 },
+            // Today: same holdings at last-known prices
+            { date: TODAY, price: 540, costBasis: 320 }
         ]);
     });
 
@@ -303,9 +316,11 @@ describe('getPortfolioValue', () => {
 
         expect(result).toEqual([
             { date: '2025-01-01', price: 30 },
-            { date: '2025-01-02', price: 540 }
+            { date: '2025-01-02', price: 540 },
+            { date: TODAY, price: 540 }
         ]);
         expect('costBasis' in result[0]).toBe(false);
         expect('costBasis' in result[1]).toBe(false);
+        expect('costBasis' in result[2]).toBe(false);
     });
 });

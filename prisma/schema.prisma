@@ -454,6 +454,8 @@ model CollectionEntry {
     tradeStatus TradeStatus @default(NONE)
     askingPrice Decimal?    @db.Decimal(12, 6)
     tradeNote   String?
+    // Owner-curated FT/FS ordering: null = not highlighted; lower shows first.
+    tradeHighlightRank Int?
 
     binderEntries BinderEntry[]
     showcaseCards ShowcaseCard[]
