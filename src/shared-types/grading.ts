@@ -255,6 +255,12 @@ export interface EntryValuationInput {
  * Single source of truth for resolving an entry's current market value (USD).
  * - Graded entries ONLY use customMarketValue (returns null when unset — never raw NM).
  * - Raw (nearMint) entries use variant-specific TCGdex/TCGplayer pricing with NM fallback.
+ *
+ * Intentionally separate from wishlist.ts resolveVariantRawPrice and
+ * portfolioService getPriceForVariant (D4 semantic split): entry valuation
+ * ends in `fallbackRawPrice ?? 0` (portfolio totals treat unpriced as 0) and
+ * counts a null variant as Normal; the wishlist resolver returns null when
+ * unpriced and rejects non-finite/<=0 fallbacks.
  */
 export function resolveEntryMarketValue(
     entry: EntryValuationInput,

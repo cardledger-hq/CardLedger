@@ -12,6 +12,11 @@ type PriceRow = {
     tcgFirstEdition: number | null;
 };
 
+// Intentionally separate from shared-types' resolveEntryMarketValue /
+// resolveVariantRawPrice (D4 semantic split): price-history rows fall back
+// only to tcgNearMint and then to 0 — chart series need concrete numbers —
+// while the shared resolvers walk the full variant chain and end in
+// fallbackRawPrice / null.
 function getPriceForVariant(row: PriceRow, variant: CardVariant) {
     let specificPrice: number | null = null;
 
