@@ -324,6 +324,11 @@ export interface BinderSummarySlot {
     isChase: boolean;
     marketPrice: number | null;
     condition: CardCondition | null;
+    /**
+     * Un-rounded market value. Summary totals accumulate this when present so
+     * per-slot display rounding of `marketPrice` cannot drift the aggregate.
+     */
+    rawMarketPrice?: number | null;
 }
 
 export function computeBinderSummary(slots: readonly BinderSummarySlot[]): BinderSummary {
@@ -339,7 +344,7 @@ export function computeBinderSummary(slots: readonly BinderSummarySlot[]): Binde
         }
         ownedCount += 1;
         if (slot.marketPrice !== null && Number.isFinite(slot.marketPrice)) {
-            totalMarketValue += slot.marketPrice;
+            totalMarketValue += slot.rawMarketPrice ?? slot.marketPrice;
         } else if (slot.condition === CardCondition.graded) {
             unpricedGradedCount += 1;
         }

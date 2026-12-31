@@ -13,7 +13,8 @@ import type { Decimal } from '@prisma/client/runtime/client';
 import { resolveEntryMarketValue } from '@/src/shared-types/grading';
 import {
     computeBinderSummary,
-    getBinderCoverPreviewCards
+    getBinderCoverPreviewCards,
+    type BinderSummarySlot
 } from '@/src/shared-types/binderView';
 import {
     CardArtCrop,
@@ -358,6 +359,9 @@ function buildPublicBinderPayload(
     const hidePrices = Boolean(binder.hidePrices);
 
     const slots: PublicBinderSlot[] = [];
+    // Summary inputs carry the un-rounded value so `computeBinderSummary`
+    // totals match pre-conflation behavior (sum raw, round once). (review fix)
+    const summaryInputs: BinderSummarySlot[] = [];
 
     for (const entry of binder.entries) {
         if (entry.collectionEntry && entry.collectionEntry.deletedAt === null) {
@@ -365,6 +369,7 @@ function buildPublicBinderPayload(
 
             const isTradeOrSale = ce.tradeStatus !== TradeStatus.NONE;
             let marketPrice: number | null = null;
+            let rawMarketPrice: number | null = null;
             if (!hidePrices) {
                 const mv = resolveEntryMarketValue(
                     {
@@ -375,9 +380,16 @@ function buildPublicBinderPayload(
                     mapMarketStats(ce.card.marketStats)
                 );
                 if (mv !== null && Number.isFinite(mv)) {
+                    rawMarketPrice = mv;
                     marketPrice = Number(mv.toFixed(2));
                 }
             }
+            summaryInputs.push({
+                isChase: false,
+                marketPrice,
+                condition: ce.condition,
+                rawMarketPrice
+            });
 
             const imageKey = ce.card.imageKey ?? null;
             slots.push({
@@ -404,6 +416,7 @@ function buildPublicBinderPayload(
                 note: entry.note ?? null
             });
         } else if (entry.card) {
+            summaryInputs.push({ isChase: true, marketPrice: null, condition: null });
             const imageKey = entry.card.imageKey ?? null;
             slots.push({
                 id: entry.id,
@@ -431,7 +444,7 @@ function buildPublicBinderPayload(
         }
     }
 
-    const stats = computeBinderSummary(slots);
+    const stats = computeBinderSummary(summaryInputs);
     const previewCards: PublicBinderFull['previewCards'] = getBinderCoverPreviewCards(slots).map(
         (slot) => ({
             id: slot.id,
