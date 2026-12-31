@@ -20,11 +20,14 @@ import {
 } from './EditableTradeControls';
 import { EditableDate } from './EditableDate';
 import { SafeDeleteButton } from './SafeDeleteButton';
-import { CardCondition, CardVariant, TradeStatus } from '@/prisma/generated/enums';
+import { CardCondition, TradeStatus } from '@/prisma/generated/enums';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { useCardStore } from '@/src/lib/store/cardStore';
 import { getEbaySoldUrl } from '@/src/shared-types/grading';
-import { getTradeStatusAccentBorderClass } from '@/src/shared-types/wishlist';
+import {
+    getAvailableCardVariants,
+    getTradeStatusAccentBorderClass
+} from '@/src/shared-types/wishlist';
 import { trpc } from '@/src/utils/trpc';
 
 interface CollectionManagerModalProps {
@@ -72,14 +75,7 @@ export function CollectionManagerModal({
         }
     }, [invalidatePortfolioHistory, entryId, onClose]);
 
-    const validVariants: CardVariant[] = [];
-    if (localCardInfo) {
-        if (localCardInfo.hasNormal) validVariants.push(CardVariant.Normal);
-        if (localCardInfo.hasHolo) validVariants.push(CardVariant.Holo);
-        if (localCardInfo.hasReverse) validVariants.push(CardVariant.Reverse);
-        if (localCardInfo.hasFirstEdition) validVariants.push(CardVariant.FirstEdition);
-    }
-    if (validVariants.length === 0) validVariants.push(CardVariant.Normal);
+    const validVariants = getAvailableCardVariants(localCardInfo);
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>

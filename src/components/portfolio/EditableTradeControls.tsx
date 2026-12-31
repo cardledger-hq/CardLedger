@@ -10,16 +10,10 @@ import {
 import { toast } from 'sonner';
 import { TradeStatus } from '@/prisma/generated/enums';
 import { TRADE_STATUS_LABELS } from '@/src/shared-types/wishlist';
+import { TRADE_STATUSES } from '@/src/shared-types/binder';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { EditableCurrencyField } from '@/src/components/portfolio/EditableCurrencyField';
 import { EditableTextField } from '@/src/components/portfolio/EditableTextField';
-
-const ALL_TRADE_STATUSES: readonly TradeStatus[] = [
-    TradeStatus.NONE,
-    TradeStatus.FOR_TRADE,
-    TradeStatus.FOR_SALE,
-    TradeStatus.FOR_TRADE_OR_SALE
-];
 
 export function EditableTradeStatusSelect({
     id,
@@ -55,7 +49,7 @@ export function EditableTradeStatusSelect({
                 <SelectValue />
             </SelectTrigger>
             <SelectContent>
-                {ALL_TRADE_STATUSES.map((status) => (
+                {TRADE_STATUSES.map((status) => (
                     <SelectItem key={status} value={status} className='text-xs'>
                         {TRADE_STATUS_LABELS[status]}
                     </SelectItem>

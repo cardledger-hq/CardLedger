@@ -14,12 +14,14 @@ import {
 import { CardCondition, GradingCompany } from '@/prisma/generated/enums';
 import {
     DEFAULT_GRADE,
-    GRADER_SCALES,
-    GRADING_COMPANIES,
     formatGradeBadge,
     isGradingCompany,
     resolveGradeForCompany
 } from '@/src/shared-types/grading';
+import {
+    GradeSelect,
+    GradingCompanyOptions
+} from '@/src/components/portfolio/GradingSelects';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
 import { toast } from 'sonner';
 
@@ -58,7 +60,6 @@ export function EditableConditionSelect({
     const isGraded = condition === CardCondition.graded && gradingCompany !== null;
     const primaryValue = isGraded ? gradingCompany : RAW_VALUE;
     const activeGrade = isGraded ? (grade ?? DEFAULT_GRADE) : DEFAULT_GRADE;
-    const gradeOptions = isGraded ? GRADER_SCALES[gradingCompany] : [];
 
     const handlePrimaryChange = async (value: string) => {
         if (value === primaryValue) return;
@@ -171,31 +172,20 @@ export function EditableConditionSelect({
                     <SelectSeparator />
                     <SelectGroup>
                         <SelectLabel>Graded</SelectLabel>
-                        {GRADING_COMPANIES.map((company) => (
-                            <SelectItem key={company} value={company}>
-                                {company}
-                            </SelectItem>
-                        ))}
+                        <GradingCompanyOptions />
                     </SelectGroup>
                 </SelectContent>
             </Select>
 
             {isGraded && (
-                <Select value={activeGrade} onValueChange={handleGradeChange}>
-                    <SelectTrigger
-                        aria-label='Slab grade'
-                        className='h-8 min-w-[76px] max-w-[148px] border-border bg-card px-2'
-                    >
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className='max-h-72'>
-                        {gradeOptions.map((option) => (
-                            <SelectItem key={option.code} value={option.code}>
-                                {option.label}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
+                <GradeSelect
+                    gradingCompany={gradingCompany}
+                    grade={activeGrade}
+                    onGradeChange={(next) => handleGradeChange(next ?? DEFAULT_GRADE)}
+                    ariaLabel='Slab grade'
+                    triggerClassName='h-8 min-w-[76px] max-w-[148px] border-border bg-card px-2'
+                    contentClassName='max-h-72'
+                />
             )}
         </div>
     );
