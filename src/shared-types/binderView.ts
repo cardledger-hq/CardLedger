@@ -319,7 +319,14 @@ export interface BinderSummary {
     unpricedGradedCount: number;
 }
 
-export function computeBinderSummary(slots: readonly ResolvedBinderSlot[]): BinderSummary {
+/** Minimal slot shape needed to roll up binder summary stats. */
+export interface BinderSummarySlot {
+    isChase: boolean;
+    marketPrice: number | null;
+    condition: CardCondition | null;
+}
+
+export function computeBinderSummary(slots: readonly BinderSummarySlot[]): BinderSummary {
     let ownedCount = 0;
     let chaseCount = 0;
     let totalMarketValue = 0;
@@ -368,6 +375,72 @@ export function getBinderPageCount(
     return Math.max(minPages, basePages, Math.max(0, requestedMinPages));
 }
 
+/** A slot is "graded" only when it is an owned copy with both company and grade set. */
+export function isGradedSlot(slot: {
+    isChase: boolean;
+    condition: CardCondition | null;
+    gradingCompany: GradingCompany | null;
+    grade: string | null;
+}): boolean {
+    return (
+        !slot.isChase &&
+        slot.condition === CardCondition.graded &&
+        Boolean(slot.gradingCompany) &&
+        Boolean(slot.grade)
+    );
+}
+
+export interface BinderPaginationState {
+    isTwoPageSpread: boolean;
+    pageStep: number;
+    displayTotalPages: number;
+    maxStartPage: number;
+    safeStartPage: number;
+    rightPageIndex: number;
+    isOnLastPage: boolean;
+    minRequiredPages: number;
+    canRemoveTrailingPage: boolean;
+}
+
+/**
+ * Shared page-window math for the binder editor & public viewer pagination
+ * stacks (spread mode steps two pages and always shows an even page count).
+ */
+export function computeBinderPagination(params: {
+    entries: readonly { slotIndex: number }[];
+    cols: number;
+    rows: number;
+    currentPage: number;
+    isTwoPageSpread: boolean;
+    requestedPages?: number;
+}): BinderPaginationState {
+    const { entries, cols, rows, currentPage, isTwoPageSpread, requestedPages = 0 } = params;
+    const minPages = isTwoPageSpread ? 2 : 1;
+    const basePages = getBinderPageCount(entries, cols, rows, 0, minPages);
+    const minRequiredPages = isTwoPageSpread ? Math.ceil(basePages / 2) * 2 : basePages;
+    const totalPages = getBinderPageCount(entries, cols, rows, requestedPages, minPages);
+    const pageStep = isTwoPageSpread ? 2 : 1;
+    const displayTotalPages = isTwoPageSpread ? Math.ceil(totalPages / 2) * 2 : totalPages;
+    const maxStartPage = isTwoPageSpread
+        ? Math.max(0, displayTotalPages - 2)
+        : Math.max(0, displayTotalPages - 1);
+    const safeStartPage = isTwoPageSpread
+        ? Math.min(Math.floor(currentPage / 2) * 2, maxStartPage)
+        : Math.min(currentPage, Math.max(0, displayTotalPages - 1));
+
+    return {
+        isTwoPageSpread,
+        pageStep,
+        displayTotalPages,
+        maxStartPage,
+        safeStartPage,
+        rightPageIndex: safeStartPage + 1,
+        isOnLastPage: safeStartPage >= maxStartPage,
+        minRequiredPages,
+        canRemoveTrailingPage: displayTotalPages > minRequiredPages
+    };
+}
+
 export interface BinderPocketCell {
     slotIndex: number;
     row: number;
@@ -399,10 +472,45 @@ export function buildBinderPageSlots(
     return pockets;
 }
 
-export function getBinderCoverPreviewCards(
-    slots: readonly ResolvedBinderSlot[]
-): ResolvedBinderSlot[] {
-    return [...slots].sort((a, b) => a.slotIndex - b.slotIndex).slice(0, 4);
+export function getBinderCoverPreviewCards<T extends { slotIndex: number }>(
+    slots: readonly T[],
+    limit = 4
+): T[] {
+    return [...slots].sort((a, b) => a.slotIndex - b.slotIndex).slice(0, limit);
+}
+
+export interface BinderPreviewCard {
+    imageKey: string | null;
+    isChase: boolean;
+}
+
+/** Raw binder-entry shape used to classify owned vs chase pockets for preview strips. */
+export interface BinderPreviewEntryLike {
+    collectionEntry: { deletedAt: Date | string | null; card: { imageKey: string | null } } | null;
+    card: { imageKey: string | null } | null;
+}
+
+/**
+ * First `limit` fillable pockets in slot order for cover/OG preview strips,
+ * skipping entries whose owned copy was soft-deleted.
+ */
+export function collectBinderPreviewCards(
+    entries: readonly BinderPreviewEntryLike[],
+    limit = 4
+): BinderPreviewCard[] {
+    const previewCards: BinderPreviewCard[] = [];
+    for (const entry of entries) {
+        if (previewCards.length >= limit) break;
+        if (entry.collectionEntry && entry.collectionEntry.deletedAt === null) {
+            previewCards.push({
+                imageKey: entry.collectionEntry.card.imageKey ?? null,
+                isChase: false
+            });
+        } else if (entry.card) {
+            previewCards.push({ imageKey: entry.card.imageKey ?? null, isChase: true });
+        }
+    }
+    return previewCards;
 }
 
 export function getFulfillableCollectionCopies<T extends { id: string; cardId: string }>(

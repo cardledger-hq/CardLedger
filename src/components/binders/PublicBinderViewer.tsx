@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -9,8 +9,6 @@ import {
     BookOpen,
     ChevronLeft,
     ChevronRight,
-    ChevronsLeft,
-    ChevronsRight,
     Copy,
     Globe,
     LayoutGrid,
@@ -28,10 +26,11 @@ import type { PublicBinderFull, PublicBinderSlot } from '@/src/services/publicBi
 import { buildWishlistSpecDedupKey, getSlotCoordinates } from '@/src/shared-types/binder';
 import { buildSignInHref } from '@/src/lib/authRedirect';
 import {
-    buildBinderPageSlots,
+    computeBinderPagination,
     formatBinderDate,
-    getBinderPageCount,
+    isGradedSlot,
     resolveBinderColorStyle,
+    type BinderPocketCell,
     type ResolvedBinderSlot
 } from '@/src/shared-types/binderView';
 import { formatGradeBadge, getGradePillClassName } from '@/src/shared-types/grading';
@@ -43,7 +42,6 @@ import {
 import {
     formatWishlistSpecLabel,
     getTradeStatusOverlayClasses,
-    getTradeStatusPillClasses,
     matchesAvailabilityFilter,
     TRADE_STATUS_BADGE_LABELS,
     VARIANT_SHORT_LABELS
@@ -57,13 +55,19 @@ import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { trpcClient } from '@/src/utils/trpc';
 import { BinderCard } from '@/src/components/binders/BinderCard';
 import {
-    BinderPageSheet,
+    BinderPageGrid,
+    BinderPagination,
     BinderSlotListRow,
     BinderSpineGutter,
-    BinderSpreadShell
+    BinderSpreadShell,
+    BinderSummaryStats,
+    type BinderViewModeOption,
+    SlotBadges,
+    ViewModeToggle
 } from '@/src/components/binders/BinderShell';
 import { PublicBinderCoverCard } from '@/src/components/binders/PublicBinderCoverCard';
 import { BinderVisibilityToggle } from '@/src/components/binders/BinderVisibilityToggle';
+import { useBinderKeyboardNav } from '@/src/components/binders/useBinderKeyboardNav';
 import { ClaimUsernameModal } from '@/src/components/profile/ClaimUsernameModal';
 import { useIsDesktopLg } from '@/hooks/useMediaQuery';
 import { sharePublicLink } from '@/src/lib/shareLink';
@@ -162,117 +166,15 @@ function toDetailItem(
     };
 }
 
-function PublicBinderPageGrid({
-    pageIndex,
-    cols,
-    rows,
-    slots,
-    activeFilter,
-    matchingSlotIds,
-    wantMatches,
-    haveMatches,
-    onSelectSlot
-}: {
-    pageIndex: number;
-    cols: number;
-    rows: number;
-    slots: readonly ResolvedBinderSlot[];
-    activeFilter: boolean;
-    matchingSlotIds: ReadonlySet<string>;
-    wantMatches: ReadonlyMap<string, TradeCardMatch>;
-    haveMatches: ReadonlyMap<string, WishlistCardMatch>;
-    onSelectSlot: (slotId: string) => void;
-}) {
-    const pockets = useMemo(
-        () => buildBinderPageSlots(slots, pageIndex, cols, rows),
-        [slots, pageIndex, cols, rows]
-    );
-    const filledCount = pockets.filter((p) => p.entry !== null).length;
-
-    return (
-        <BinderPageSheet
-            pageNumber={pageIndex + 1}
-            filledCount={filledCount}
-            capacity={cols * rows}
-        >
-            {/* Strict non-collapsing fixed-pocket grid across all screen sizes */}
-            <div
-                data-testid={`public-binder-page-grid-${pageIndex}`}
-                className='grid gap-1.5 sm:gap-2'
-                style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
-            >
-                {pockets.map((pocket) => {
-                    const entry = pocket.entry;
-                    if (!entry) {
-                        return (
-                            <div
-                                key={pocket.slotIndex}
-                                aria-hidden='true'
-                                className='aspect-[2.5/3.5] rounded-[6px] border border-dashed border-border/55 bg-muted/15'
-                            />
-                        );
-                    }
-
-                    const isMatchedByFilter = !activeFilter || matchingSlotIds.has(entry.id);
-                    const wantMatch = wantMatches.get(entry.id);
-                    const haveMatch = haveMatches.get(entry.id);
-                    const hasTradeMatch = Boolean(wantMatch || haveMatch);
-                    const showFtBadge =
-                        !entry.isChase && entry.tradeStatus !== TradeStatus.NONE && activeFilter;
-
-                    return (
-                        <button
-                            key={pocket.slotIndex}
-                            type='button'
-                            data-testid={`public-binder-pocket-${pocket.slotIndex}`}
-                            aria-label={`${entry.cardName}${entry.isChase ? ' (Chase)' : ''}, page ${pageIndex + 1} pocket ${pocket.slotIndex + 1}`}
-                            onClick={() => onSelectSlot(entry.id)}
-                            className={`group relative aspect-[2.5/3.5] w-full rounded-[7px] text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                                !isMatchedByFilter
-                                    ? 'opacity-25 hover:opacity-75'
-                                    : wantMatch
-                                      ? 'ring-2 ring-emerald-500 ring-offset-1 ring-offset-card'
-                                      : haveMatch
-                                        ? 'ring-2 ring-sky-500 ring-offset-1 ring-offset-card'
-                                        : ''
-                            }`}
-                        >
-                            <BinderCard slot={entry} />
-
-                            {hasTradeMatch && isMatchedByFilter && (
-                                <span
-                                    aria-label={
-                                        wantMatch
-                                            ? 'On your wishlist'
-                                            : 'You have this chase card marked For Trade / Sale'
-                                    }
-                                    className={`pointer-events-none absolute left-1 top-1 z-10 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold shadow-sm ${
-                                        wantMatch
-                                            ? 'bg-emerald-600 text-white'
-                                            : 'bg-sky-600 text-white'
-                                    }`}
-                                >
-                                    <Sparkles className='h-2.5 w-2.5' aria-hidden='true' />
-                                    <span className='hidden sm:inline'>
-                                        {wantMatch ? 'Want' : 'FT/FS'}
-                                    </span>
-                                </span>
-                            )}
-
-                            {showFtBadge && isMatchedByFilter && !hasTradeMatch && (
-                                <span
-                                    className={`pointer-events-none absolute left-1 top-1 z-10 rounded border px-1 py-0.5 text-[9px] font-semibold leading-none backdrop-blur-sm ${getTradeStatusOverlayClasses(entry.tradeStatus)}`}
-                                >
-                                    {TRADE_STATUS_BADGE_LABELS[entry.tradeStatus]}
-                                </span>
-                            )}
-                        </button>
-                    );
-                })}
-            </div>
-        </BinderPageSheet>
-    );
-}
+const VIEWER_VIEW_MODE_OPTIONS: readonly BinderViewModeOption<
+    PublicBinderViewMode
+>[] = [
+    { value: 'cover', label: 'Cover', icon: SquareLibrary },
+    { value: 'spread', label: 'Spread', icon: BookOpen, desktopOnly: true },
+    { value: 'single', label: 'Page', icon: RectangleVertical },
+    { value: 'grid', label: 'Grid', icon: LayoutGrid },
+    { value: 'list', label: 'List', icon: List }
+];
 
 export interface PublicBinderViewerProps {
     data: PublicBinderFull;
@@ -308,7 +210,6 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
 
     const [viewMode, setViewMode] = useState<PublicBinderViewMode>('spread');
     const [currentPage, setCurrentPage] = useState(0); // 0-based spread/page index
-    const [pageInputDraft, setPageInputDraft] = useState<string | null>(null);
     const [availabilityFilter, setAvailabilityFilter] = useState<AvailabilityFilter>('ALL');
     const [matchesOnly, setMatchesOnly] = useState(false);
     const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
@@ -445,18 +346,21 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
     const isTwoPageSpread = isDesktop && effectiveViewMode === 'spread';
     const isPageView = effectiveViewMode === 'spread' || effectiveViewMode === 'single';
 
-    const minPages = isTwoPageSpread ? 2 : 1;
-    const rawPages = getBinderPageCount(slots, binder.cols, binder.rows, 0, minPages);
-    const displayTotalPages = isTwoPageSpread ? Math.ceil(rawPages / 2) * 2 : rawPages;
-    const pageStep = isTwoPageSpread ? 2 : 1;
-    const maxStartPage = isTwoPageSpread
-        ? Math.max(0, displayTotalPages - 2)
-        : Math.max(0, displayTotalPages - 1);
-    const safeStartPage = isTwoPageSpread
-        ? Math.min(Math.floor(currentPage / 2) * 2, maxStartPage)
-        : Math.min(currentPage, Math.max(0, displayTotalPages - 1));
-    const rightPageIndex = safeStartPage + 1;
-    const isOnLastPage = safeStartPage >= maxStartPage;
+    const pagination = computeBinderPagination({
+        entries: slots,
+        cols: binder.cols,
+        rows: binder.rows,
+        currentPage,
+        isTwoPageSpread
+    });
+    const {
+        pageStep,
+        displayTotalPages,
+        maxStartPage,
+        safeStartPage,
+        rightPageIndex,
+        isOnLastPage
+    } = pagination;
 
     const matchingPageIndices = useMemo(() => {
         if (!hasActiveFilter) return [];
@@ -483,74 +387,26 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
     }, [safeStartPage, pageStep]);
 
     // Keyboard ArrowLeft / ArrowRight navigation (including Page 0 Cover <-> Page 1)
-    useEffect(() => {
-        if (!isPageView && effectiveViewMode !== 'cover') return;
-
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-            if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-            if (selectedSlotId || forkDialogOpen || wishlistDialogOpen || claimUsernameOpen) return;
-            if (
-                document.querySelector(
-                    '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]'
-                )
-            ) {
-                return;
-            }
-            const target = e.target;
-            if (
-                target instanceof HTMLElement &&
-                (target.isContentEditable ||
-                    ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-            ) {
-                return;
-            }
-
+    useBinderKeyboardNav({
+        enabled: isPageView || effectiveViewMode === 'cover',
+        blocked: Boolean(selectedSlotId) || forkDialogOpen || wishlistDialogOpen || claimUsernameOpen,
+        onPrev: (e) => {
+            if (effectiveViewMode === 'cover') return;
+            e.preventDefault();
+            handlePrevFromPage();
+        },
+        onNext: (e) => {
             if (effectiveViewMode === 'cover') {
-                if (e.key === 'ArrowRight') {
-                    e.preventDefault();
-                    openFromCover();
-                }
+                e.preventDefault();
+                openFromCover();
                 return;
             }
-
-            if (e.key === 'ArrowLeft') {
-                e.preventDefault();
-                handlePrevFromPage();
-            } else if (e.key === 'ArrowRight' && safeStartPage < maxStartPage) {
+            if (safeStartPage < maxStartPage) {
                 e.preventDefault();
                 setCurrentPage((p) => Math.min(maxStartPage, p + pageStep));
             }
-        };
-
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [
-        isPageView,
-        effectiveViewMode,
-        selectedSlotId,
-        forkDialogOpen,
-        wishlistDialogOpen,
-        claimUsernameOpen,
-        openFromCover,
-        handlePrevFromPage,
-        safeStartPage,
-        maxStartPage,
-        pageStep
-    ]);
-
-    const commitPageInput = () => {
-        if (pageInputDraft === null) return;
-        const parsed = Number.parseInt(pageInputDraft, 10);
-        if (Number.isFinite(parsed)) {
-            const clamped = Math.min(displayTotalPages, Math.max(1, parsed));
-            const targetStart = isTwoPageSpread
-                ? Math.min(Math.floor((clamped - 1) / 2) * 2, maxStartPage)
-                : Math.min(clamped - 1, maxStartPage);
-            setCurrentPage(targetStart);
         }
-        setPageInputDraft(null);
-    };
+    });
 
     const handleShare = async () => {
         await sharePublicLink({
@@ -703,104 +559,84 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                 </>
             )}
             <span aria-hidden='true'>·</span>
-            <span>
-                <strong className='text-foreground'>{summary.ownedCount}</strong> owned
-            </span>
-            {summary.chaseCount > 0 && (
-                <span>
-                    <strong className='text-foreground'>{summary.chaseCount}</strong> chase (
-                    {summary.completionPercent}%)
-                </span>
-            )}
-            {summary.totalMarketValue !== null && (
-                <span>
-                    Value:{' '}
-                    <strong className='text-foreground'>
-                        {formatPrice(summary.totalMarketValue)}
-                    </strong>
-                    {summary.unpricedGradedCount > 0
-                        ? ` (+ ${summary.unpricedGradedCount} unpriced)`
-                        : ''}
-                </span>
-            )}
+            <BinderSummaryStats summary={summary} formatPrice={formatPrice} />
         </div>
     );
 
     const viewModeToggle = (
-        <div
-            role='group'
-            aria-label='Binder view mode'
-            className='inline-flex items-center rounded-lg border border-border bg-background p-0.5'
-        >
-            <button
-                type='button'
-                aria-pressed={effectiveViewMode === 'cover'}
-                onClick={() => setViewMode('cover')}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    effectiveViewMode === 'cover'
-                        ? 'bg-primary text-primary-foreground'
-                        : 'text-muted-foreground hover:text-foreground'
-                }`}
-            >
-                <SquareLibrary className='h-3.5 w-3.5' aria-hidden='true' />
-                <span>Cover</span>
-            </button>
-            {isDesktop && (
-                <button
-                    type='button'
-                    aria-pressed={effectiveViewMode === 'spread'}
-                    onClick={() => setViewMode('spread')}
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                        effectiveViewMode === 'spread'
-                            ? 'bg-primary text-primary-foreground'
-                            : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                >
-                    <BookOpen className='h-3.5 w-3.5' aria-hidden='true' />
-                    <span>Spread</span>
-                </button>
-            )}
-            <button
-                type='button'
-                aria-pressed={effectiveViewMode === 'single'}
-                onClick={() => setViewMode('single')}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    effectiveViewMode === 'single'
-                        ? 'bg-primary text-primary-foreground'
-                        : 'text-muted-foreground hover:text-foreground'
-                }`}
-            >
-                <RectangleVertical className='h-3.5 w-3.5' aria-hidden='true' />
-                <span>Page</span>
-            </button>
-            <button
-                type='button'
-                aria-pressed={effectiveViewMode === 'grid'}
-                onClick={() => setViewMode('grid')}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    effectiveViewMode === 'grid'
-                        ? 'bg-primary text-primary-foreground'
-                        : 'text-muted-foreground hover:text-foreground'
-                }`}
-            >
-                <LayoutGrid className='h-3.5 w-3.5' aria-hidden='true' />
-                <span>Grid</span>
-            </button>
-            <button
-                type='button'
-                aria-pressed={effectiveViewMode === 'list'}
-                onClick={() => setViewMode('list')}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    effectiveViewMode === 'list'
-                        ? 'bg-primary text-primary-foreground'
-                        : 'text-muted-foreground hover:text-foreground'
-                }`}
-            >
-                <List className='h-3.5 w-3.5' aria-hidden='true' />
-                <span>List</span>
-            </button>
-        </div>
+        <ViewModeToggle
+            ariaLabel='Binder view mode'
+            options={VIEWER_VIEW_MODE_OPTIONS}
+            value={effectiveViewMode}
+            onChange={setViewMode}
+            isDesktop={isDesktop}
+        />
     );
+
+    const renderPocketCell = (pocket: BinderPocketCell, pageIndex: number) => {
+        const entry = pocket.entry;
+        if (!entry) {
+            return (
+                <div
+                    aria-hidden='true'
+                    className='aspect-[2.5/3.5] rounded-[6px] border border-dashed border-border/55 bg-muted/15'
+                />
+            );
+        }
+
+        const isMatchedByFilter = !hasActiveFilter || matchingSlotIds.has(entry.id);
+        const wantMatch = tradeMatchResult.wantMatchesBySlotId.get(entry.id);
+        const haveMatch = tradeMatchResult.haveMatchesBySlotId.get(entry.id);
+        const hasTradeMatch = Boolean(wantMatch || haveMatch);
+        const showFtBadge =
+            !entry.isChase && entry.tradeStatus !== TradeStatus.NONE && hasActiveFilter;
+
+        return (
+            <button
+                type='button'
+                data-testid={`public-binder-pocket-${pocket.slotIndex}`}
+                aria-label={`${entry.cardName}${entry.isChase ? ' (Chase)' : ''}, page ${pageIndex + 1} pocket ${pocket.slotIndex + 1}`}
+                onClick={() => setSelectedSlotId(entry.id)}
+                className={`group relative aspect-[2.5/3.5] w-full rounded-[7px] text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    !isMatchedByFilter
+                        ? 'opacity-25 hover:opacity-75'
+                        : wantMatch
+                          ? 'ring-2 ring-emerald-500 ring-offset-1 ring-offset-card'
+                          : haveMatch
+                            ? 'ring-2 ring-sky-500 ring-offset-1 ring-offset-card'
+                            : ''
+                }`}
+            >
+                <BinderCard slot={entry} />
+
+                {hasTradeMatch && isMatchedByFilter && (
+                    <span
+                        aria-label={
+                            wantMatch
+                                ? 'On your wishlist'
+                                : 'You have this chase card marked For Trade / Sale'
+                        }
+                        className={`pointer-events-none absolute left-1 top-1 z-10 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold shadow-sm ${
+                            wantMatch
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-sky-600 text-white'
+                        }`}
+                    >
+                        <Sparkles className='h-2.5 w-2.5' aria-hidden='true' />
+                        <span className='hidden sm:inline'>{wantMatch ? 'Want' : 'FT/FS'}</span>
+                    </span>
+                )}
+
+                {showFtBadge && isMatchedByFilter && !hasTradeMatch && (
+                    <span
+                        className={`pointer-events-none absolute left-1 top-1 z-10 rounded border px-1 py-0.5 text-[9px] font-semibold leading-none backdrop-blur-sm ${getTradeStatusOverlayClasses(entry.tradeStatus)}`}
+                    >
+                        {TRADE_STATUS_BADGE_LABELS[entry.tradeStatus]}
+                    </span>
+                )}
+            </button>
+        );
+    };
 
     const jumpToNextMatchPage = () => {
         if (matchingPageIndices.length === 0) return;
@@ -1081,31 +917,25 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                             colorStyle={colorStyle}
                             showRightCoverEdge={isTwoPageSpread}
                         >
-                            <PublicBinderPageGrid
+                            <BinderPageGrid
                                 pageIndex={safeStartPage}
                                 cols={binder.cols}
                                 rows={binder.rows}
                                 slots={resolvedSlots}
-                                activeFilter={hasActiveFilter}
-                                matchingSlotIds={matchingSlotIds}
-                                wantMatches={tradeMatchResult.wantMatchesBySlotId}
-                                haveMatches={tradeMatchResult.haveMatchesBySlotId}
-                                onSelectSlot={setSelectedSlotId}
+                                testId={`public-binder-page-grid-${safeStartPage}`}
+                                renderCell={renderPocketCell}
                             />
 
                             {isTwoPageSpread && (
                                 <>
                                     <BinderSpineGutter />
-                                    <PublicBinderPageGrid
+                                    <BinderPageGrid
                                         pageIndex={rightPageIndex}
                                         cols={binder.cols}
                                         rows={binder.rows}
                                         slots={resolvedSlots}
-                                        activeFilter={hasActiveFilter}
-                                        matchingSlotIds={matchingSlotIds}
-                                        wantMatches={tradeMatchResult.wantMatchesBySlotId}
-                                        haveMatches={tradeMatchResult.haveMatchesBySlotId}
-                                        onSelectSlot={setSelectedSlotId}
+                                        testId={`public-binder-page-grid-${rightPageIndex}`}
+                                        renderCell={renderPocketCell}
                                     />
                                 </>
                             )}
@@ -1144,89 +974,14 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                             <SquareLibrary className='h-3.5 w-3.5' aria-hidden='true' />
                             <span>Cover</span>
                         </Button>
-
-                        <Button
-                            type='button'
-                            variant='outline'
-                            size='icon'
-                            aria-label='First page'
-                            disabled={safeStartPage === 0}
-                            onClick={() => setCurrentPage(0)}
-                            className='h-8 w-8 shrink-0'
-                        >
-                            <ChevronsLeft className='h-3.5 w-3.5' aria-hidden='true' />
-                        </Button>
-
-                        <Button
-                            type='button'
-                            variant='outline'
-                            size='icon'
-                            aria-label={safeStartPage === 0 ? 'View closed cover' : 'Previous page'}
-                            onClick={handlePrevFromPage}
-                            className='h-8 w-8 shrink-0'
-                        >
-                            <ChevronLeft className='h-3.5 w-3.5' aria-hidden='true' />
-                        </Button>
-
-                        <div className='flex items-center gap-1.5 px-1'>
-                            <span className='text-muted-foreground'>Page</span>
-                            <Input
-                                type='text'
-                                inputMode='numeric'
-                                pattern='[0-9]*'
-                                aria-label='Go to page'
-                                value={pageInputDraft ?? String(safeStartPage + 1)}
-                                onFocus={(e) => {
-                                    setPageInputDraft(String(safeStartPage + 1));
-                                    e.currentTarget.select();
-                                }}
-                                onChange={(e) =>
-                                    setPageInputDraft(e.target.value.replace(/[^0-9]/g, ''))
-                                }
-                                onBlur={commitPageInput}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                        e.preventDefault();
-                                        commitPageInput();
-                                        e.currentTarget.blur();
-                                    } else if (e.key === 'Escape') {
-                                        e.preventDefault();
-                                        setPageInputDraft(null);
-                                        e.currentTarget.blur();
-                                    }
-                                }}
-                                className='h-8 w-11 bg-background px-1.5 text-center text-xs font-medium tabular-nums'
-                            />
-                            <span className='whitespace-nowrap tabular-nums text-muted-foreground'>
-                                of {displayTotalPages}
-                            </span>
-                        </div>
-
-                        <Button
-                            type='button'
-                            variant='outline'
-                            size='icon'
-                            aria-label='Next page'
-                            disabled={isOnLastPage}
-                            onClick={() =>
-                                setCurrentPage((p) => Math.min(maxStartPage, p + pageStep))
-                            }
-                            className='h-8 w-8 shrink-0'
-                        >
-                            <ChevronRight className='h-3.5 w-3.5' aria-hidden='true' />
-                        </Button>
-
-                        <Button
-                            type='button'
-                            variant='outline'
-                            size='icon'
-                            aria-label='Last page'
-                            disabled={isOnLastPage}
-                            onClick={() => setCurrentPage(maxStartPage)}
-                            className='h-8 w-8 shrink-0'
-                        >
-                            <ChevronsRight className='h-3.5 w-3.5' aria-hidden='true' />
-                        </Button>
+                        <BinderPagination
+                            pagination={pagination}
+                            onSetCurrentPage={setCurrentPage}
+                            onPrev={handlePrevFromPage}
+                            prevLabel={safeStartPage === 0 ? 'View closed cover' : 'Previous page'}
+                            prevDisabled={false}
+                            inputGroupClassName='flex items-center gap-1.5 px-1'
+                        />
                     </nav>
                 </div>
             ) : effectiveViewMode === 'grid' ? (
@@ -1243,11 +998,7 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                         className='grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5'
                     >
                         {matchingSlots.map((slot) => {
-                            const isGraded =
-                                !slot.isChase &&
-                                slot.condition === CardCondition.graded &&
-                                slot.gradingCompany &&
-                                slot.grade;
+                            const isGraded = isGradedSlot(slot);
                             const wantMatch = tradeMatchResult.wantMatchesBySlotId.get(slot.id);
                             const haveMatch = tradeMatchResult.haveMatchesBySlotId.get(slot.id);
 
@@ -1387,11 +1138,6 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                                     binder.cols,
                                     binder.rows
                                 );
-                                const isGraded =
-                                    !slot.isChase &&
-                                    slot.condition === CardCondition.graded &&
-                                    slot.gradingCompany &&
-                                    slot.grade;
                                 const wantMatch =
                                     tradeMatchResult.wantMatchesBySlotId.get(slot.id);
                                 const haveMatch =
@@ -1406,69 +1152,46 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
                                         isChase={slot.isChase}
                                         onClick={() => setSelectedSlotId(slot.id)}
                                         trailing={
-                                            <div className='flex shrink-0 flex-wrap items-center justify-end gap-1.5 text-xs'>
-                                                {wantMatch && (
-                                                    <TradeMatchBadge
-                                                        kind='want'
-                                                        quality={wantMatch.quality}
-                                                        compact
-                                                    />
-                                                )}
-                                                {haveMatch && (
-                                                    <TradeMatchBadge
-                                                        kind='have'
-                                                        quality={haveMatch.quality}
-                                                        ownedCount={haveMatch.ownedCount}
-                                                        forTradeOrSaleCount={
-                                                            haveMatch.forTradeOrSaleCount
-                                                        }
-                                                        compact
-                                                    />
-                                                )}
-
-                                                {slot.isChase ? (
-                                                    <span className='rounded border border-border bg-muted px-2 py-0.5 font-medium text-muted-foreground'>
-                                                        Chase
-                                                    </span>
-                                                ) : (
+                                            <SlotBadges
+                                                slot={slot}
+                                                formatPrice={formatPrice}
+                                                className='flex shrink-0 flex-wrap items-center justify-end gap-1.5 text-xs'
+                                                leading={
                                                     <>
-                                                        <span className='hidden rounded border border-border bg-muted/40 px-2 py-0.5 text-muted-foreground sm:inline-flex'>
-                                                            {isGraded
-                                                                ? formatGradeBadge(
-                                                                      slot.gradingCompany!,
-                                                                      slot.grade!
-                                                                  )
-                                                                : slot.variant
-                                                                  ? VARIANT_SHORT_LABELS[
-                                                                        slot.variant
-                                                                    ]
-                                                                  : 'Raw'}
-                                                        </span>
-                                                        {slot.tradeStatus !== TradeStatus.NONE && (
-                                                            <span
-                                                                className={`rounded border px-2 py-0.5 font-semibold ${getTradeStatusPillClasses(slot.tradeStatus)}`}
-                                                            >
-                                                                {
-                                                                    TRADE_STATUS_BADGE_LABELS[
-                                                                        slot.tradeStatus
-                                                                    ]
-                                                                }
-                                                            </span>
+                                                        {wantMatch && (
+                                                            <TradeMatchBadge
+                                                                kind='want'
+                                                                quality={wantMatch.quality}
+                                                                compact
+                                                            />
                                                         )}
-                                                        {slot.askingPrice !== null ? (
-                                                            <span className='min-w-[68px] text-right font-semibold tabular-nums text-foreground'>
-                                                                Ask {formatPrice(slot.askingPrice)}
-                                                            </span>
-                                                        ) : !binder.hidePrices ? (
-                                                            <span className='min-w-[60px] text-right font-semibold tabular-nums text-foreground'>
-                                                                {slot.marketPrice !== null
-                                                                    ? formatPrice(slot.marketPrice)
-                                                                    : '—'}
-                                                            </span>
-                                                        ) : null}
+                                                        {haveMatch && (
+                                                            <TradeMatchBadge
+                                                                kind='have'
+                                                                quality={haveMatch.quality}
+                                                                ownedCount={haveMatch.ownedCount}
+                                                                forTradeOrSaleCount={
+                                                                    haveMatch.forTradeOrSaleCount
+                                                                }
+                                                                compact
+                                                            />
+                                                        )}
                                                     </>
-                                                )}
-                                            </div>
+                                                }
+                                                price={
+                                                    slot.askingPrice !== null ? (
+                                                        <span className='min-w-[68px] text-right font-semibold tabular-nums text-foreground'>
+                                                            Ask {formatPrice(slot.askingPrice)}
+                                                        </span>
+                                                    ) : !binder.hidePrices ? (
+                                                        <span className='min-w-[60px] text-right font-semibold tabular-nums text-foreground'>
+                                                            {slot.marketPrice !== null
+                                                                ? formatPrice(slot.marketPrice)
+                                                                : '—'}
+                                                        </span>
+                                                    ) : null
+                                                }
+                                            />
                                         }
                                     />
                                 );
