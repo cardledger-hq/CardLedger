@@ -103,9 +103,9 @@ The optimistic-update/outbox/rollback engine is copy-pasted across `wishlistStor
 
 | ID | Sev | Location | Issue | Status |
 |----|-----|----------|-------|--------|
-| F1 | med | `src/app/page.tsx:80-97,100-118,121-186` | Five near-identical section shells (`FadeInView > section > mx-auto grid max-w-6xl lg:grid-cols-12`) — extract `ShowcaseSection`; also fixes inconsistent fade (first two sections lack FadeInView). | open |
-| F2 | low | `Header.tsx:55-93,95-123` vs `MobileNav.tsx:33-72,104-146` | `ActiveNavLink`/`NavLinkInner` and `BindersNavLink`/`BindersNavLinkInner` duplicated → one shared `NavLink`. | open |
-| F3 | low | `UserNav.tsx:167-215` vs `Header.tsx:44-53` | UserNav hardcodes the 4 workspace hrefs/labels/badges that already exist as `workspaceNavItems` (already imported by MobileNav) — drift risk. | open |
+| F1 | med | `src/app/page.tsx:80-97,100-118,121-186` | Five near-identical section shells (`FadeInView > section > mx-auto grid max-w-6xl lg:grid-cols-12`) — extract `ShowcaseSection`; also fixes inconsistent fade (first two sections lack FadeInView). | fixed (#196) |
+| F2 | low | `Header.tsx:55-93,95-123` vs `MobileNav.tsx:33-72,104-146` | `ActiveNavLink`/`NavLinkInner` and `BindersNavLink`/`BindersNavLinkInner` duplicated → one shared `NavLink`. | fixed (#196) |
+| F3 | low | `UserNav.tsx:167-215` vs `Header.tsx:44-53` | UserNav hardcodes the 4 workspace hrefs/labels/badges that already exist as `workspaceNavItems` (already imported by MobileNav) — drift risk. | fixed (#196) |
 
 ---
 

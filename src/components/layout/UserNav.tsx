@@ -30,6 +30,14 @@ import { useIsAdmin } from '@/hooks/useIsAdmin';
 import { UserAvatar } from '@/src/components/profile/UserAvatar';
 import { ClaimUsernameModal } from '@/src/components/profile/ClaimUsernameModal';
 import { signOutAndClearLocalData } from '@/src/lib/logoutCleanup';
+import { workspaceNavItems } from './NavLink';
+
+const workspaceMenuIcons: Record<string, typeof LayoutGrid> = {
+    '/collection': LayoutGrid,
+    '/binders': BookOpen,
+    '/portfolio': LineChart,
+    '/wishlist': Bookmark
+};
 
 interface UserNavProps {
     user: {
@@ -163,57 +171,53 @@ export function UserNav({ user: _serverUser }: UserNavProps) {
 
                     <DropdownMenuSeparator />
 
-                    <DropdownMenuItem asChild>
-                        <Link href='/collection' className='flex w-full cursor-pointer items-center'>
-                            <LayoutGrid className='mr-2 h-4 w-4' />
-                            <span>Collection</span>
-                        </Link>
-                    </DropdownMenuItem>
+                    {workspaceNavItems.map((item) => {
+                        const Icon = workspaceMenuIcons[item.href];
+                        const badge =
+                            item.href === '/binders'
+                                ? binderCount
+                                : item.href === '/wishlist'
+                                  ? wishlistCount
+                                  : undefined;
 
-                    <DropdownMenuItem asChild>
-                        <Link
-                            href='/binders'
-                            onClick={() => setLastOpenedBinderId(null)}
-                            className='flex w-full cursor-pointer items-center justify-between'
-                        >
-                            <span className='flex items-center'>
-                                <BookOpen className='mr-2 h-4 w-4' />
-                                <span>Binders</span>
-                            </span>
-                            {binderCount > 0 && (
-                                <span className='rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground'>
-                                    {binderCount}
-                                </span>
-                            )}
-                        </Link>
-                    </DropdownMenuItem>
+                        if (badge === undefined) {
+                            return (
+                                <DropdownMenuItem asChild key={item.href}>
+                                    <Link
+                                        href={item.href}
+                                        className='flex w-full cursor-pointer items-center'
+                                    >
+                                        <Icon className='mr-2 h-4 w-4' />
+                                        <span>{item.label}</span>
+                                    </Link>
+                                </DropdownMenuItem>
+                            );
+                        }
 
-                    <DropdownMenuItem asChild>
-                        <Link
-                            href='/portfolio'
-                            className='flex w-full cursor-pointer items-center'
-                        >
-                            <LineChart className='mr-2 h-4 w-4' />
-                            <span>Portfolio</span>
-                        </Link>
-                    </DropdownMenuItem>
-
-                    <DropdownMenuItem asChild>
-                        <Link
-                            href='/wishlist'
-                            className='flex w-full cursor-pointer items-center justify-between'
-                        >
-                            <span className='flex items-center'>
-                                <Bookmark className='mr-2 h-4 w-4' />
-                                <span>Wishlist</span>
-                            </span>
-                            {wishlistCount > 0 && (
-                                <span className='rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground'>
-                                    {wishlistCount}
-                                </span>
-                            )}
-                        </Link>
-                    </DropdownMenuItem>
+                        return (
+                            <DropdownMenuItem asChild key={item.href}>
+                                <Link
+                                    href={item.href}
+                                    onClick={
+                                        item.href === '/binders'
+                                            ? () => setLastOpenedBinderId(null)
+                                            : undefined
+                                    }
+                                    className='flex w-full cursor-pointer items-center justify-between'
+                                >
+                                    <span className='flex items-center'>
+                                        <Icon className='mr-2 h-4 w-4' />
+                                        <span>{item.label}</span>
+                                    </span>
+                                    {badge > 0 && (
+                                        <span className='rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground'>
+                                            {badge}
+                                        </span>
+                                    )}
+                                </Link>
+                            </DropdownMenuItem>
+                        );
+                    })}
 
                     <DropdownMenuSeparator />
 

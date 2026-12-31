@@ -3,7 +3,7 @@ import { Button } from '@/src/components/ui/button';
 import Link from 'next/link';
 import { Metadata } from 'next';
 import { HomeAuthButtons } from '../components/layout/HomeAuthButtons';
-import { FadeInView } from '../components/layout/FadeInView';
+import { ShowcaseSection } from '../components/layout/ShowcaseSection';
 import { Search, ArrowRight } from 'lucide-react';
 import { HeroAssetInspector } from '../components/layout/HeroAssetInspector';
 import { RoadmapSection } from '../components/layout/RoadmapSection';
@@ -77,113 +77,81 @@ export default function Home() {
             </section>
 
             {/* Section 1: Unlimited Custom Binders & Sharing (Signature Full-Width Spread) */}
-            <section id='binders-sharing' className='border-y border-border bg-muted/25'>
-                <div className='mx-auto flex max-w-6xl flex-col gap-8 px-4 py-14 sm:px-6 md:gap-10 md:py-20'>
-                    <div className='flex max-w-2xl flex-col gap-3.5'>
-                        <h2 className='text-3xl font-semibold tracking-tight md:text-[34px] md:leading-[1.15]'>
-                            Binders that work like the real thing.
-                        </h2>
-                        <p className='text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
-                            Build unlimited free binders for master sets, thematic pages, or
-                            show-ready trade lists in 2×2, 3×3, and 4×3 spreads—no paywalled folder
-                            caps. Faded chase slots show missing cards at a glance and fulfill in
-                            one tap, and every binder shares via a clean link instead of snapping
-                            photos of physical pages.
-                        </p>
-                    </div>
-
-                    <BinderSharingShowcase />
-                </div>
-            </section>
+            <ShowcaseSection
+                id='binders-sharing'
+                heading='Binders that work like the real thing.'
+                description='Build unlimited free binders for master sets, thematic pages, or show-ready trade lists in 2×2, 3×3, and 4×3 spreads—no paywalled folder caps. Faded chase slots show missing cards at a glance and fulfill in one tap, and every binder shares via a clean link instead of snapping photos of physical pages.'
+                showcase={<BinderSharingShowcase />}
+                className='border-y border-border bg-muted/25'
+                containerClassName='mx-auto flex max-w-6xl flex-col gap-8 px-4 py-14 sm:px-6 md:gap-10 md:py-20'
+                copyClassName='flex max-w-2xl flex-col gap-3.5'
+                descriptionClassName='text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'
+                showcaseClassName={null}
+            />
 
             {/* Section 2: Wishlists & Trade Availability */}
-            <section id='wishlist-trade' className='bg-background'>
-                <div className='mx-auto grid max-w-6xl gap-8 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-12 lg:items-center lg:gap-12'>
-                    <div className='flex flex-col gap-4 lg:col-span-5'>
-                        <h2 className='text-3xl font-semibold tracking-tight md:text-[34px] md:leading-[1.15]'>
-                            Keep your hunt list separate from your portfolio.
-                        </h2>
-                        <p className='max-w-[46ch] text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
-                            Keep a dedicated WTB / WTT wishlist with $0 impact on your portfolio
-                            value—then move hunted cards straight into your collection with one-tap
-                            &ldquo;Got it!&rdquo; when you pick them up. Tag owned duplicates For
-                            Trade or For Sale with asking prices for card shows and trade threads.
-                        </p>
-                    </div>
-
-                    <div className='lg:order-first lg:col-span-7'>
-                        <WishlistTradeShowcase />
-                    </div>
-                </div>
-            </section>
+            <ShowcaseSection
+                id='wishlist-trade'
+                heading='Keep your hunt list separate from your portfolio.'
+                description={
+                    <>
+                        Keep a dedicated WTB / WTT wishlist with $0 impact on your portfolio
+                        value—then move hunted cards straight into your collection with one-tap
+                        &ldquo;Got it!&rdquo; when you pick them up. Tag owned duplicates For
+                        Trade or For Sale with asking prices for card shows and trade threads.
+                    </>
+                }
+                showcase={<WishlistTradeShowcase />}
+                className='bg-background'
+                showcaseClassName='lg:order-first lg:col-span-7'
+            />
 
             {/* Section 3: Catalog & Database */}
-            <FadeInView>
-                <section className='border-y border-border bg-muted/25'>
-                    <div className='mx-auto grid max-w-6xl gap-8 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-12 lg:items-center lg:gap-12'>
-                        <div className='flex flex-col gap-4 lg:col-span-5'>
-                            <h2 className='text-3xl font-semibold tracking-tight md:text-[34px] md:leading-[1.15]'>
-                                Every card indexed. One click to track.
-                            </h2>
-                            <p className='max-w-[46ch] text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
-                                Search 21,000+ cards with daily variant-level pricing across every
-                                English expansion. Filter instantly on-device by set, artist,
-                                rarity, or type and add any card to your collection or wishlist in
-                                one tap—without touching a spreadsheet.
-                            </p>
-                        </div>
-                        <div className='overflow-hidden rounded-xl border border-border bg-card shadow-sm lg:col-span-7'>
-                            <DatabaseShowcase />
-                        </div>
-                    </div>
-                </section>
-            </FadeInView>
+            <ShowcaseSection
+                heading='Every card indexed. One click to track.'
+                description={
+                    <>
+                        Search 21,000+ cards with daily variant-level pricing across every
+                        English expansion. Filter instantly on-device by set, artist,
+                        rarity, or type and add any card to your collection or wishlist in
+                        one tap—without touching a spreadsheet.
+                    </>
+                }
+                showcase={<DatabaseShowcase />}
+                className='border-y border-border bg-muted/25'
+            />
 
             {/* Section 4: Portfolio Analytics */}
-            <FadeInView>
-                <section className='bg-background'>
-                    <div className='mx-auto grid max-w-6xl gap-8 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-12 lg:items-center lg:gap-12'>
-                        <div className='flex flex-col gap-4 lg:col-span-5'>
-                            <h2 className='text-3xl font-semibold tracking-tight md:text-[34px] md:leading-[1.15]'>
-                                Watch your collection against cost basis.
-                            </h2>
-                            <p className='max-w-[46ch] text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
-                                Variant-level market prices update every 24 hours to plot your
-                                historical collection value directly against what you paid.
-                                Multi-currency display keeps your cost basis private while wishlists
-                                and unowned chase slots stay strictly out of the curve.
-                            </p>
-                        </div>
-
-                        <div className='overflow-hidden rounded-xl border border-border bg-card shadow-sm lg:order-first lg:col-span-7'>
-                            <PortfolioShowcase />
-                        </div>
-                    </div>
-                </section>
-            </FadeInView>
+            <ShowcaseSection
+                heading='Watch your collection against cost basis.'
+                description={
+                    <>
+                        Variant-level market prices update every 24 hours to plot your
+                        historical collection value directly against what you paid.
+                        Multi-currency display keeps your cost basis private while wishlists
+                        and unowned chase slots stay strictly out of the curve.
+                    </>
+                }
+                showcase={<PortfolioShowcase />}
+                className='bg-background'
+                showcaseClassName='overflow-hidden rounded-xl border border-border bg-card shadow-sm lg:order-first lg:col-span-7'
+            />
 
             {/* Section 5: Offline & Sync */}
-            <FadeInView>
-                <section className='border-y border-border bg-muted/25'>
-                    <div className='mx-auto grid max-w-6xl gap-8 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-12 lg:items-center lg:gap-12'>
-                        <div className='flex flex-col gap-4 lg:col-span-5'>
-                            <h2 className='text-3xl font-semibold tracking-tight md:text-[34px] md:leading-[1.15]'>
-                                Local-first offline mode for card shows.
-                            </h2>
-                            <p className='max-w-[46ch] text-base leading-relaxed text-muted-foreground md:text-[17px] md:leading-[1.6]'>
-                                No cell service on the convention floor? Browse the full 21,000+
-                                card catalog with zero-latency search and filtering in airplane
-                                mode—rearrange binders and log pickups while optimistic edits queue
-                                locally, flush automatically on reconnect, and sync in real time
-                                across phone and desktop.
-                            </p>
-                        </div>
-                        <div className='overflow-hidden rounded-xl border border-border bg-card shadow-sm lg:col-span-7'>
-                            <SyncShowcase />
-                        </div>
-                    </div>
-                </section>
-            </FadeInView>
+            <ShowcaseSection
+                heading='Local-first offline mode for card shows.'
+                description={
+                    <>
+                        No cell service on the convention floor? Browse the full 21,000+
+                        card catalog with zero-latency search and filtering in airplane
+                        mode—rearrange binders and log pickups while optimistic edits queue
+                        locally, flush automatically on reconnect, and sync in real time
+                        across phone and desktop.
+                    </>
+                }
+                showcase={<SyncShowcase />}
+                className='border-y border-border bg-muted/25'
+            />
 
             {/* Section 6: Live Public Roadmap (#188) */}
             <RoadmapSection />
