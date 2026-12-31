@@ -490,6 +490,17 @@ export interface BinderPreviewEntryLike {
     card: { imageKey: string | null } | null;
 }
 
+/** Classifies a raw binder entry into an owned/chase pocket, skipping soft-deleted copies. */
+export function classifyBinderEntry(entry: BinderPreviewEntryLike): BinderPreviewCard | null {
+    if (entry.collectionEntry && entry.collectionEntry.deletedAt === null) {
+        return { imageKey: entry.collectionEntry.card.imageKey ?? null, isChase: false };
+    }
+    if (entry.card) {
+        return { imageKey: entry.card.imageKey ?? null, isChase: true };
+    }
+    return null;
+}
+
 /**
  * First `limit` fillable pockets in slot order for cover/OG preview strips,
  * skipping entries whose owned copy was soft-deleted.
@@ -501,16 +512,20 @@ export function collectBinderPreviewCards(
     const previewCards: BinderPreviewCard[] = [];
     for (const entry of entries) {
         if (previewCards.length >= limit) break;
-        if (entry.collectionEntry && entry.collectionEntry.deletedAt === null) {
-            previewCards.push({
-                imageKey: entry.collectionEntry.card.imageKey ?? null,
-                isChase: false
-            });
-        } else if (entry.card) {
-            previewCards.push({ imageKey: entry.card.imageKey ?? null, isChase: true });
-        }
+        const pocket = classifyBinderEntry(entry);
+        if (pocket) previewCards.push(pocket);
     }
     return previewCards;
+}
+
+/** Summary stats straight from raw binder entries (OG renders price-free summaries). */
+export function summarizeBinderEntries(entries: readonly BinderPreviewEntryLike[]): BinderSummary {
+    return computeBinderSummary(
+        entries
+            .map(classifyBinderEntry)
+            .filter((pocket): pocket is BinderPreviewCard => pocket !== null)
+            .map((pocket) => ({ isChase: pocket.isChase, marketPrice: null, condition: null }))
+    );
 }
 
 export function getFulfillableCollectionCopies<T extends { id: string; cardId: string }>(

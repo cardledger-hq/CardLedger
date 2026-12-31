@@ -12,6 +12,10 @@ import {
 import type { Decimal } from '@prisma/client/runtime/client';
 import { resolveEntryMarketValue } from '@/src/shared-types/grading';
 import {
+    computeBinderSummary,
+    getBinderCoverPreviewCards
+} from '@/src/shared-types/binderView';
+import {
     CardArtCrop,
     normalizeCardArtCrop,
     parseStoredSocialHandles,
@@ -353,17 +357,11 @@ function buildPublicBinderPayload(
     const displayUsername = user.displayUsername ?? username;
     const hidePrices = Boolean(binder.hidePrices);
 
-    let ownedCount = 0;
-    let chaseCount = 0;
-    let totalMarketValue = 0;
-    let unpricedGradedCount = 0;
     const slots: PublicBinderSlot[] = [];
-    const previewCards: PublicBinderFull['previewCards'] = [];
 
     for (const entry of binder.entries) {
         if (entry.collectionEntry && entry.collectionEntry.deletedAt === null) {
             const ce = entry.collectionEntry;
-            ownedCount += 1;
 
             const isTradeOrSale = ce.tradeStatus !== TradeStatus.NONE;
             let marketPrice: number | null = null;
@@ -378,9 +376,6 @@ function buildPublicBinderPayload(
                 );
                 if (mv !== null && Number.isFinite(mv)) {
                     marketPrice = Number(mv.toFixed(2));
-                    totalMarketValue += mv;
-                } else if (ce.condition === CardCondition.graded) {
-                    unpricedGradedCount += 1;
                 }
             }
 
@@ -408,18 +403,7 @@ function buildPublicBinderPayload(
                 acquiredAt: ce.createdAt.toISOString(),
                 note: entry.note ?? null
             });
-
-            if (previewCards.length < 4) {
-                previewCards.push({
-                    id: entry.id,
-                    cardId: ce.card.id,
-                    cardName: ce.card.name,
-                    imageKey,
-                    isChase: false
-                });
-            }
         } else if (entry.card) {
-            chaseCount += 1;
             const imageKey = entry.card.imageKey ?? null;
             slots.push({
                 id: entry.id,
@@ -444,22 +428,19 @@ function buildPublicBinderPayload(
                 acquiredAt: null,
                 note: entry.note ?? null
             });
-
-            if (previewCards.length < 4) {
-                previewCards.push({
-                    id: entry.id,
-                    cardId: entry.card.id,
-                    cardName: entry.card.name,
-                    imageKey,
-                    isChase: true
-                });
-            }
         }
     }
 
-    const totalSlots = ownedCount + chaseCount;
-    const completionPercent =
-        chaseCount > 0 && totalSlots > 0 ? Math.round((ownedCount / totalSlots) * 100) : null;
+    const stats = computeBinderSummary(slots);
+    const previewCards: PublicBinderFull['previewCards'] = getBinderCoverPreviewCards(slots).map(
+        (slot) => ({
+            id: slot.id,
+            cardId: slot.cardId,
+            cardName: slot.cardName,
+            imageKey: slot.imageKey,
+            isChase: slot.isChase
+        })
+    );
 
     const isPubliclyVisible =
         user.isProfilePublic && binder.visibility === BinderVisibility.PUBLIC;
@@ -495,12 +476,12 @@ function buildPublicBinderPayload(
             updatedAt: binder.updatedAt.toISOString()
         },
         summary: {
-            totalSlots,
-            ownedCount,
-            chaseCount,
-            completionPercent,
-            totalMarketValue: hidePrices ? null : Number(totalMarketValue.toFixed(2)),
-            unpricedGradedCount: hidePrices ? 0 : unpricedGradedCount
+            totalSlots: stats.totalSlots,
+            ownedCount: stats.ownedCount,
+            chaseCount: stats.chaseCount,
+            completionPercent: stats.completionPercent,
+            totalMarketValue: hidePrices ? null : Number(stats.totalMarketValue.toFixed(2)),
+            unpricedGradedCount: hidePrices ? 0 : stats.unpricedGradedCount
         },
         previewCards,
         slots
