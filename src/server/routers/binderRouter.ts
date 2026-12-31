@@ -14,9 +14,9 @@ import {
     GradingCompany,
     Prisma
 } from '@/prisma/generated/client';
+import { normalizeCardArtCrop } from '@/src/shared-types/profile';
 import {
     BINDER_COLORS,
-    BinderCoverCrop,
     BinderResizeMode,
     computeBinderResizeMoves,
     DEFAULT_BINDER_COLS,
@@ -44,27 +44,59 @@ const coverCropSchema = z
 
 const colorSchema = z.enum(BINDER_COLORS).nullable().optional();
 
-function normalizeCoverCrop(raw: Prisma.JsonValue | null | undefined): BinderCoverCrop | null {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-    const obj = raw as Record<string, unknown>;
-    if (
-        typeof obj.x === 'number' &&
-        typeof obj.y === 'number' &&
-        typeof obj.zoom === 'number' &&
-        Number.isFinite(obj.x) &&
-        Number.isFinite(obj.y) &&
-        Number.isFinite(obj.zoom)
-    ) {
-        const rotate =
-            typeof obj.rotate === 'number' &&
-            Number.isFinite(obj.rotate) &&
-            obj.rotate >= -180 &&
-            obj.rotate <= 180
-                ? obj.rotate
-                : 0;
-        return { x: obj.x, y: obj.y, zoom: obj.zoom, ...(rotate !== 0 ? { rotate } : {}) };
+/** Postlude for binder mutations: sync notify + profile/public binder cache busts (audit C9). */
+async function notifyBinderChanged(userId: string, binderId?: string): Promise<void> {
+    await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
+    revalidateUserProfileCache(userId);
+    if (binderId) {
+        revalidatePublicBinderCache({ userId, binderId });
     }
-    return null;
+}
+
+/**
+ * LWW contested-pocket resolution shared by addEntry/moveEntry (audit C10):
+ * the newer write wins `requestedSlot`; the older one shifts losslessly to the
+ * next free pocket. `incomingEntryId` is null when the incoming row is created
+ * by the caller at the returned slot.
+ */
+async function applyLwwDisplacement(
+    tx: Prisma.TransactionClient,
+    params: {
+        occupant: { id: string; updatedAt: Date };
+        incomingEntryId: string | null;
+        requestedSlot: number;
+        clientTimestamp: number;
+        occupiedSlots: ReadonlySet<number>;
+    }
+): Promise<{ finalSlotForIncoming: number }> {
+    const { occupant, incomingEntryId, requestedSlot, clientTimestamp, occupiedSlots } = params;
+    const nextFreeSlot = findNextAvailableSlotIndex(occupiedSlots);
+
+    if (clientTimestamp >= occupant.updatedAt.getTime()) {
+        // Incoming write is newer (LWW): incoming wins requestedSlot;
+        // displaced older occupant shifts losslessly to nextFreeSlot.
+        await tx.binderEntry.update({
+            where: { id: occupant.id },
+            data: { slotIndex: nextFreeSlot }
+        });
+        if (incomingEntryId !== null) {
+            await tx.binderEntry.update({
+                where: { id: incomingEntryId },
+                data: { slotIndex: requestedSlot }
+            });
+        }
+        return { finalSlotForIncoming: requestedSlot };
+    }
+
+    // Existing occupant is strictly newer: occupant keeps requestedSlot;
+    // incoming write shifts losslessly to nextFreeSlot.
+    if (incomingEntryId !== null) {
+        await tx.binderEntry.update({
+            where: { id: incomingEntryId },
+            data: { slotIndex: nextFreeSlot }
+        });
+    }
+    return { finalSlotForIncoming: nextFreeSlot };
 }
 
 function serializeBinder<
@@ -80,7 +112,7 @@ function serializeBinder<
         description: binder.description ?? null,
         color: binder.color ?? null,
         coverCardId: binder.coverCardId ?? null,
-        coverCrop: normalizeCoverCrop(binder.coverCrop)
+        coverCrop: normalizeCardArtCrop(binder.coverCrop)
     };
 }
 
@@ -285,9 +317,7 @@ export const binderRouter = router({
                 select: BINDER_CLIENT_SELECT
             });
 
-            await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
-            revalidateUserProfileCache(userId);
-            revalidatePublicBinderCache({ userId, binderId: binder.id });
+            await notifyBinderChanged(userId, binder.id);
 
             return serializeBinder(binder);
         }),
@@ -395,9 +425,7 @@ export const binderRouter = router({
                 await purgeBinderOgImage(binderId).catch(() => {});
             }
 
-            await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
-            revalidateUserProfileCache(userId);
-            revalidatePublicBinderCache({ userId, binderId });
+            await notifyBinderChanged(userId, binderId);
 
             return { success: true, ignored: false, binder: serializeBinder(updated) };
         }),
@@ -445,9 +473,7 @@ export const binderRouter = router({
                 });
             });
 
-            await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
-            revalidateUserProfileCache(userId);
-            revalidatePublicBinderCache({ userId, binderId });
+            await notifyBinderChanged(userId, binderId);
 
             return { success: true, ignored: false };
         }),
@@ -555,9 +581,7 @@ export const binderRouter = router({
                 };
             });
 
-            await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
-            revalidateUserProfileCache(userId);
-            revalidatePublicBinderCache({ userId, binderId });
+            await notifyBinderChanged(userId, binderId);
 
             return {
                 success: true,
@@ -716,21 +740,14 @@ export const binderRouter = router({
                         finalSlot = requestedSlot;
                     } else {
                         collisionOccurred = true;
-                        const nextFreeSlot = findNextAvailableSlotIndex(occupiedSet);
-
-                        if (input.clientTimestamp >= occupant.updatedAt.getTime()) {
-                            // Incoming write is newer (LWW): incoming wins requestedSlot;
-                            // displaced older occupant shifts losslessly to nextFreeSlot.
-                            await tx.binderEntry.update({
-                                where: { id: occupant.id },
-                                data: { slotIndex: nextFreeSlot }
-                            });
-                            finalSlot = requestedSlot;
-                        } else {
-                            // Existing occupant is strictly newer: occupant keeps requestedSlot;
-                            // incoming write shifts losslessly to nextFreeSlot.
-                            finalSlot = nextFreeSlot;
-                        }
+                        const { finalSlotForIncoming } = await applyLwwDisplacement(tx, {
+                            occupant,
+                            incomingEntryId: null,
+                            requestedSlot,
+                            clientTimestamp: input.clientTimestamp,
+                            occupiedSlots: occupiedSet
+                        });
+                        finalSlot = finalSlotForIncoming;
                     }
                 }
 
@@ -749,9 +766,7 @@ export const binderRouter = router({
                 return { entry: created, needsPull: collisionOccurred };
             });
 
-            await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
-            revalidateUserProfileCache(userId);
-            revalidatePublicBinderCache({ userId, binderId: input.binderId });
+            await notifyBinderChanged(userId, input.binderId);
 
             return { entry, needsPull };
         }),
@@ -847,9 +862,7 @@ export const binderRouter = router({
             });
 
             if (entries.length > 0) {
-                await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
-                revalidateUserProfileCache(userId);
-                revalidatePublicBinderCache({ userId, binderId: input.binderId });
+                await notifyBinderChanged(userId, input.binderId);
             }
 
             return { entries, skippedIds };
@@ -926,31 +939,18 @@ export const binderRouter = router({
                 }
 
                 // Collision without swap or against a newer occupant: LWW + lossless displacement
-                const occupiedSet = new Set(activeEntries.map((e) => e.slotIndex));
-                const nextFreeSlot = findNextAvailableSlotIndex(occupiedSet);
-
-                if (clientTimestamp >= occupant.updatedAt.getTime()) {
-                    await tx.binderEntry.update({
-                        where: { id: occupant.id },
-                        data: { slotIndex: nextFreeSlot }
-                    });
-                    await tx.binderEntry.update({
-                        where: { id: entry.id },
-                        data: { slotIndex: targetSlotIndex }
-                    });
-                } else {
-                    await tx.binderEntry.update({
-                        where: { id: entry.id },
-                        data: { slotIndex: nextFreeSlot }
-                    });
-                }
+                await applyLwwDisplacement(tx, {
+                    occupant,
+                    incomingEntryId: entry.id,
+                    requestedSlot: targetSlotIndex,
+                    clientTimestamp,
+                    occupiedSlots: new Set(activeEntries.map((e) => e.slotIndex))
+                });
 
                 return { needsPull: true };
             });
 
-            await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
-            revalidateUserProfileCache(userId);
-            revalidatePublicBinderCache({ userId, binderId: entry.binderId });
+            await notifyBinderChanged(userId, entry.binderId);
 
             return { success: true, ignored: false, needsPull };
         }),
@@ -1103,9 +1103,7 @@ export const binderRouter = router({
                 data
             });
 
-            await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
-            revalidateUserProfileCache(userId);
-            revalidatePublicBinderCache({ userId, binderId: entry.binderId });
+            await notifyBinderChanged(userId, entry.binderId);
 
             return { success: true, ignored: false, entry: updated };
         }),
@@ -1141,9 +1139,7 @@ export const binderRouter = router({
                 data: { deletedAt: new Date(clientTimestamp) }
             });
 
-            await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
-            revalidateUserProfileCache(userId);
-            revalidatePublicBinderCache({ userId, binderId: entry.binderId });
+            await notifyBinderChanged(userId, entry.binderId);
 
             return { success: true, ignored: false };
         }),
@@ -1230,8 +1226,7 @@ export const binderRouter = router({
                 return binder;
             });
 
-            await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${viewerUserId})`;
-            revalidateUserProfileCache(viewerUserId);
+            await notifyBinderChanged(viewerUserId);
 
             return {
                 binder: serializeBinder(createdBinder),

@@ -345,3 +345,23 @@ describe('pagination, page slots, cover preview & chase fulfillment helpers (BDD
         ).toEqual(['c_available']);
     });
 });
+
+describe('computeBinderSummary money math (review fix)', () => {
+    it('accumulates un-rounded rawMarketPrice so per-slot display rounding cannot drift the total', () => {
+        const summary = computeBinderSummary([
+            { isChase: false, marketPrice: 0.01, rawMarketPrice: 0.006, condition: null },
+            { isChase: false, marketPrice: 0.01, rawMarketPrice: 0.007, condition: null },
+            { isChase: false, marketPrice: 0.01, rawMarketPrice: 0.004, condition: null }
+        ]);
+        // Sum of raws is 0.017; sum of rounded slot prices would be 0.03.
+        expect(summary.totalMarketValue).toBeCloseTo(0.017, 6);
+    });
+
+    it('falls back to marketPrice when rawMarketPrice is absent', () => {
+        const summary = computeBinderSummary([
+            { isChase: false, marketPrice: 1.25, condition: null },
+            { isChase: false, marketPrice: 2.5, rawMarketPrice: 2.504, condition: null }
+        ]);
+        expect(summary.totalMarketValue).toBeCloseTo(3.754, 6);
+    });
+});
