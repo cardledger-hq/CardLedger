@@ -129,19 +129,27 @@ function BinderSlotModalContent({
 
     const handleMove = async () => {
         if (targetSlotIndex === slot.slotIndex) return;
-        await moveEntry(slot.id, targetSlotIndex, true);
-        toast.success(
-            targetOccupant
-                ? `Swapped with ${targetOccupant.cardName}`
-                : `Moved to Page ${targetPage} · Row ${targetRow}, Col ${targetCol}`
-        );
-        onClose();
+        try {
+            await moveEntry(slot.id, targetSlotIndex, true);
+            toast.success(
+                targetOccupant
+                    ? `Swapped with ${targetOccupant.cardName}`
+                    : `Moved to Page ${targetPage} · Row ${targetRow}, Col ${targetCol}`
+            );
+            onClose();
+        } catch {
+            // Store rolls back and displays error toast
+        }
     };
 
     const handleRemove = async () => {
-        await removeEntry(slot.id);
-        toast.success('Removed from binder');
-        onClose();
+        try {
+            await removeEntry(slot.id);
+            toast.success('Removed from binder');
+            onClose();
+        } catch {
+            // Store rolls back and displays error toast
+        }
     };
 
     const handleFulfillWithCopy = (collectionEntryId: string) => {

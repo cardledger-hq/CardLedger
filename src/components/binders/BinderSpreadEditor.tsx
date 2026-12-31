@@ -867,9 +867,13 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
 
         if (sourceData.type === 'binder-entry') {
             if (overData?.type === 'remove-zone') {
-                void removeEntry(sourceData.entryId).then(() => {
-                    toast.success(`Removed ${sourceData.slot.cardName} from binder`);
-                });
+                void removeEntry(sourceData.entryId)
+                    .then(() => {
+                        toast.success(`Removed ${sourceData.slot.cardName} from binder`);
+                    })
+                    .catch(() => {
+                        // Store rolls back and displays error toast
+                    });
                 return;
             }
 
@@ -880,9 +884,13 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                 if (spreadRect && translated) {
                     const centerY = translated.top + translated.height / 2;
                     if (centerY < spreadRect.top - 12 || centerY > spreadRect.bottom + 12) {
-                        void removeEntry(sourceData.entryId).then(() => {
-                            toast.success(`Removed ${sourceData.slot.cardName} from binder`);
-                        });
+                        void removeEntry(sourceData.entryId)
+                            .then(() => {
+                                toast.success(`Removed ${sourceData.slot.cardName} from binder`);
+                            })
+                            .catch(() => {
+                                // Store rolls back and displays error toast
+                            });
                     }
                 }
                 return;
@@ -897,7 +905,9 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                 if (targetedSlotIndex === targetSlotIndex) {
                     setTargetedSlotIndex(null);
                 }
-                void moveEntry(sourceData.entryId, targetSlotIndex, true);
+                void moveEntry(sourceData.entryId, targetSlotIndex, true).catch(() => {
+                    // Store rolls back and displays error toast
+                });
             }
             return;
         }
