@@ -206,7 +206,7 @@ describe('WishlistPageView', () => {
         mockSession = { user: { id: 'user_1' } };
         mockWishlistStatus = 'ready_from_network';
         mockWishlistItems = makeSampleWishlist();
-        mockAddCollectionEntry.mockResolvedValue(undefined);
+        mockAddCollectionEntry.mockResolvedValue({ id: 'ce_1' });
         mockUpdateWishlistItem.mockResolvedValue(undefined);
         mockRemoveWishlistItem.mockResolvedValue(undefined);
     });

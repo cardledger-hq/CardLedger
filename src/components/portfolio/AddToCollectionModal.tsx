@@ -26,6 +26,7 @@ import {
     TradeStatus
 } from '@/prisma/generated/enums';
 import { FrontendCollectionEntry, useCollectionStore } from '@/src/lib/store/collectionStore';
+import { collectionCreateBarrier } from '@/src/lib/store/storeUtils';
 import { useWishlistStore } from '@/src/lib/store/wishlistStore';
 import { useCardStore } from '@/src/lib/store/cardStore';
 import { useMarketStore } from '@/src/lib/store/marketStore';
@@ -212,6 +213,16 @@ function AddToCollectionModalContent({
             });
 
             if (created === null) {
+                return;
+            }
+
+            // addEntry resolves with the optimistic row at 0ms while the server
+            // mutation runs in the background. Wait for it to land (or be durably
+            // queued offline) before destroying the wishlist item — otherwise a
+            // server-side rejection drops the collection row *and* the wishlist
+            // item. (A1)
+            const createOutcome = await collectionCreateBarrier.waitFor(created.id);
+            if (createOutcome === 'aborted') {
                 return;
             }
 

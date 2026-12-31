@@ -106,6 +106,17 @@ vi.mock('sonner', () => ({
     }
 }));
 
+const { mockBarrierWaitFor } = vi.hoisted(() => ({ mockBarrierWaitFor: vi.fn() }));
+
+vi.mock('@/src/lib/store/storeUtils', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/src/lib/store/storeUtils')>()),
+    collectionCreateBarrier: {
+        register: vi.fn(),
+        hasPending: vi.fn(),
+        waitFor: mockBarrierWaitFor
+    }
+}));
+
 describe('AddToCollectionModal', () => {
     afterEach(() => {
         cleanup();
@@ -120,8 +131,11 @@ describe('AddToCollectionModal', () => {
             };
         }
         vi.clearAllMocks();
-        mockAddCollectionEntry.mockResolvedValue(undefined);
+        // addEntry resolves optimistically with the created entry (real contract:
+        // Promise<FrontendCollectionEntry | null>).
+        mockAddCollectionEntry.mockResolvedValue({ id: 'ce_1' });
         mockRemoveWishlistItem.mockResolvedValue(undefined);
+        mockBarrierWaitFor.mockResolvedValue('ready');
     });
 
     it('adds a custom collection copy and removes the source wishlist item on "Got It!"', async () => {
@@ -155,6 +169,33 @@ describe('AddToCollectionModal', () => {
             expect(mockRemoveWishlistItem).toHaveBeenCalledWith('wish_1');
             expect(onClose).toHaveBeenCalled();
         });
+    });
+
+    it('keeps the wishlist item when the background collection add is rejected (A1)', async () => {
+        const onClose = vi.fn();
+        // addEntry still resolves optimistically at 0ms, but the background
+        // create is rejected by the server → barrier reports 'aborted'.
+        mockBarrierWaitFor.mockResolvedValue('aborted');
+
+        render(
+            <AddToCollectionModal
+                isOpen
+                onClose={onClose}
+                cardId='sv3-1'
+                cardName='Charmander'
+                initialVariant={CardVariant.Reverse}
+                initialPurchasePrice={8}
+                sourceWishlistItemId='wish_1'
+            />
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Add to collection/i }));
+
+        await waitFor(() => {
+            expect(mockAddCollectionEntry).toHaveBeenCalled();
+        });
+        expect(mockRemoveWishlistItem).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
     });
 
     it('opens in graded mode when initialCondition is graded and saves slab details', async () => {

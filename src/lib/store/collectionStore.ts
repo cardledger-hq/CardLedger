@@ -22,7 +22,9 @@ let pendingPull = false;
 
 export type FrontendCollectionEntry = Omit<
     CollectionEntry,
-    'purchasePrice' | 'customMarketValue' | 'askingPrice'
+    // `syncedAt` is a server-side delta-sync cursor only; the client tracks
+    // sync progress via `lastSynced` instead. (A3)
+    'purchasePrice' | 'customMarketValue' | 'askingPrice' | 'syncedAt'
 > & {
     purchasePrice: number;
     customMarketValue: number | null;
@@ -740,9 +742,10 @@ export const useCollectionStore = create<CollectionStoreState>()(
                                 customMarketValue,
                                 tradeStatus,
                                 askingPrice,
-                                tradeNote
+                                tradeNote,
+                                tradeHighlightRank
                             } = mutation.payload;
-                            const result = await trpcClient.collection.updateEntry.mutate({ 
+                            const result = await trpcClient.collection.updateEntry.mutate({
                                 entryId: mutation.entryId,
                                 purchasePrice,
                                 variant,
@@ -755,6 +758,10 @@ export const useCollectionStore = create<CollectionStoreState>()(
                                 tradeStatus,
                                 askingPrice,
                                 tradeNote,
+                                // Pin/unpin/reorder queue `UPDATE` records whose payload is only
+                                // { tradeHighlightRank }; dropping it here turns offline highlight
+                                // edits into no-op updates. (A2)
+                                tradeHighlightRank,
                                 clientTimestamp: mutation.timestamp
                             });
                             // Server rejected our edit
