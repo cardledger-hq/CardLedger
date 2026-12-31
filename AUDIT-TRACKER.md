@@ -68,14 +68,14 @@ The optimistic-update/outbox/rollback engine is copy-pasted across `wishlistStor
 
 | ID | Sev | Location | Issue | Status |
 |----|-----|----------|-------|--------|
-| D1 | med | `WishlistItemModal.tsx:112-125`, `AddToCollectionModal.tsx:108-121`, `EditablePriceInput.tsx:23-29`, `EditableEstValueInput.tsx:32-43`, `EditableTradeControls.tsx:88-99` | USD↔local currency converter copy-pasted 5×. | open |
-| D2 | med | `EditablePriceInput.tsx:65-97`, `EditableEstValueInput.tsx:95-141`, `EditableTradeControls.tsx:148-194,250-288` | Editable inline edit/save/cancel currency widget triplicated (EstValue/AskingPrice near-identical incl. clear-to-null) → `EditableCurrencyField` + `EditableTextField`. | open |
-| D3 | med | `WishlistItemModal.tsx:494-551`, `AddToCollectionModal.tsx:306-345`, `EditableConditionSelect.tsx:61+` | Grader+grade select block (`GRADING_COMPANIES`/`GRADER_SCALES`) copy-pasted → `<GradingSelects>` + `<ConditionToggle>`. | open |
-| D4 | med | `portfolioService.ts:15-34`, `grading.ts:259-289`, `wishlist.ts:215-244` | Three raw-price resolvers with differing fallbacks (`getPriceForVariant`, `resolveEntryMarketValue`, `resolveVariantRawPrice`) — consolidate or document the split. | open |
-| D5 | low | `EditableVariantSelect.tsx:51-55`, `PortfolioView.tsx:55-60` | Variant label maps re-inlined instead of `VARIANT_DISPLAY_LABELS`. | open |
-| D6 | low | `WishlistItemModal.tsx:189-194`, `EditableTradeControls.tsx:25-30`, `AddToCollectionModal.tsx:414` | Inline grade validity duplicates `isValidGrade`; `ALL_TRADE_STATUSES` vs `Object.values(TradeStatus)`. | open |
-| D7 | low | `binder.ts:99-103` vs `WishlistItemModal.tsx:54-59`, `WishlistPageView.tsx:48+` vs `wishlist.ts:67-107` | `WISHLIST_INTENTS` vs `INTENT_OPTIONS` duplicate; per-intent badge-class switches parallel trade-status class maps. | open |
-| D8 | low | `CollectionManagerModal.tsx:75-82`, `WishlistItemModal.tsx:72-83`, `AddToCollectionModal.tsx:69-83` | Re-implements `getAvailableCardVariants` (`wishlist.ts:170-181`); modalKey-remount wrapper duplicated. | open |
+| D1 | med | `WishlistItemModal.tsx:112-125`, `AddToCollectionModal.tsx:108-121`, `EditablePriceInput.tsx:23-29`, `EditableEstValueInput.tsx:32-43`, `EditableTradeControls.tsx:88-99` | USD↔local currency converter copy-pasted 5×. | fixed (#199) |
+| D2 | med | `EditablePriceInput.tsx:65-97`, `EditableEstValueInput.tsx:95-141`, `EditableTradeControls.tsx:148-194,250-288` | Editable inline edit/save/cancel currency widget triplicated (EstValue/AskingPrice near-identical incl. clear-to-null) → `EditableCurrencyField` + `EditableTextField`. | fixed (#199) |
+| D3 | med | `WishlistItemModal.tsx:494-551`, `AddToCollectionModal.tsx:306-345`, `EditableConditionSelect.tsx:61+` | Grader+grade select block (`GRADING_COMPANIES`/`GRADER_SCALES`) copy-pasted → `<GradingSelects>` + `<ConditionToggle>`. | fixed (#199) |
+| D4 | med | `portfolioService.ts:15-34`, `grading.ts:259-289`, `wishlist.ts:215-244` | Three raw-price resolvers with differing fallbacks (`getPriceForVariant`, `resolveEntryMarketValue`, `resolveVariantRawPrice`) — consolidate or document the split. | fixed (#199) |
+| D5 | low | `EditableVariantSelect.tsx:51-55`, `PortfolioView.tsx:55-60` | Variant label maps re-inlined instead of `VARIANT_DISPLAY_LABELS`. | fixed (#199) |
+| D6 | low | `WishlistItemModal.tsx:189-194`, `EditableTradeControls.tsx:25-30`, `AddToCollectionModal.tsx:414` | Inline grade validity duplicates `isValidGrade`; `ALL_TRADE_STATUSES` vs `Object.values(TradeStatus)`. | fixed (#199) |
+| D7 | low | `binder.ts:99-103` vs `WishlistItemModal.tsx:54-59`, `WishlistPageView.tsx:48+` vs `wishlist.ts:67-107` | `WISHLIST_INTENTS` vs `INTENT_OPTIONS` duplicate; per-intent badge-class switches parallel trade-status class maps. | fixed (#199) |
+| D8 | low | `CollectionManagerModal.tsx:75-82`, `WishlistItemModal.tsx:72-83`, `AddToCollectionModal.tsx:69-83` | Re-implements `getAvailableCardVariants` (`wishlist.ts:170-181`); modalKey-remount wrapper duplicated. | fixed (#199) |
 
 ---
 
@@ -95,7 +95,7 @@ The optimistic-update/outbox/rollback engine is copy-pasted across `wishlistStor
 | E10 | low-med | `ShowcaseEditor.tsx:391-399,440-447`, `profileRouter.ts:631-660`, `ProfileOverviewView.tsx:88-95` | Showcase data-loss: `setShowcaseSlots` is a destructive full-replace (`deleteMany`+recreate) and the editor opens right after fire-and-forget `initialize()` — unhydrated store + one edit silently unpins the rest. | fixed (#197) |
 | E11 | low | `profileRouter.ts:580-620` | LWW check + entry-ownership check run outside the `631-660` transaction (TOCTOU under concurrent full-replaces). | fixed (#197) |
 | E12 | low | `profileRouter.ts:399-473` | Mutation with only `clientTimestamp` runs `user.update({ data: {} })`, bumping `@updatedAt` and polluting LWW with a no-op write. | fixed (#197) |
-| E13 | low | `EditableVariantSelect.tsx:24` | `useState(initialVariant)` never resyncs when the prop changes without remount (stale Select inside `CollectionEntryEditPanel`). | open |
+| E13 | low | `EditableVariantSelect.tsx:24` | `useState(initialVariant)` never resyncs when the prop changes without remount (stale Select inside `CollectionEntryEditPanel`). | fixed (#199) |
 
 ---
 

@@ -12,6 +12,7 @@ import { Wallet, TrendingUp, TrendingDown, CircleDollarSign, Info } from 'lucide
 import { CardPrices } from '@/src/shared-types/price-api';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { formatGradeBadge, resolveEntryMarketValue } from '@/src/shared-types/grading';
+import { VARIANT_SHORT_LABELS } from '@/src/shared-types/wishlist';
 
 interface PortfolioEntry {
     id: string;
@@ -50,13 +51,6 @@ interface SummaryCardProps {
     showSign?: boolean;
     suffix?: string;
     icon?: React.ElementType;
-}
-
-function formatVariant(variant: string) {
-    // Cleaner display for variants
-    if (variant === 'FirstEdition') return '1st Ed';
-    if (variant === 'Reverse') return 'Reverse';
-    return variant;
 }
 
 function SummaryMetric({
@@ -164,7 +158,7 @@ export function PortfolioView({ history, entries }: PortfolioViewProps) {
                     cardNumber: entry.card.number,
                     setName: entry.card.set.name,
                     image: entry.card.imageKey,
-                    variant: formatVariant(variantType),
+                    variant: VARIANT_SHORT_LABELS[variantType],
                     rawVariant: variantType,
                     condition,
                     gradingCompany,

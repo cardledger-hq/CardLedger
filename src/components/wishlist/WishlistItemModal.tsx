@@ -35,7 +35,8 @@ import {
     useCurrencyStore,
     useFormatPrice
 } from '@/src/lib/store/currencyStore';
-import { GRADER_SCALES, GRADING_COMPANIES } from '@/src/shared-types/grading';
+import { useUsdToLocalInputString } from '@/src/lib/store/currencyConverters';
+import { isValidGrade } from '@/src/shared-types/grading';
 import {
     buildAcquireDefaultsFromWishlistItem,
     formatWishlistSpecLabel,
@@ -44,19 +45,13 @@ import {
     WISHLIST_INTENT_LABELS,
     WISHLIST_INTENT_SHORT_LABELS
 } from '@/src/shared-types/wishlist';
+import { WISHLIST_INTENTS } from '@/src/shared-types/binder';
+import { ANY_VALUE, GradingSelects } from '@/src/components/portfolio/GradingSelects';
+import { withModalRemount } from '@/src/components/portfolio/withModalRemount';
 import { AddToCollectionModal } from '@/src/components/portfolio/AddToCollectionModal';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 import { toast } from 'sonner';
 import { Check, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
-
-const ANY_VALUE = '__ANY__';
-
-const INTENT_OPTIONS: readonly WishlistIntent[] = [
-    WishlistIntent.NONE,
-    WishlistIntent.WANT_TO_BUY,
-    WishlistIntent.WANT_TO_TRADE,
-    WishlistIntent.WTB_OR_WTT
-];
 
 export interface WishlistItemModalProps {
     isOpen: boolean;
@@ -69,18 +64,16 @@ export interface WishlistItemModalProps {
     initialIntent?: WishlistIntent;
 }
 
-export function WishlistItemModal(props: WishlistItemModalProps) {
-    if (!props.isOpen) return null;
-
-    const modalKey = [
-        props.cardId,
-        props.mode ?? 'add',
-        props.editingItem?.id ?? '',
-        props.initialIntent ?? WishlistIntent.NONE
-    ].join('|');
-
-    return <WishlistItemModalContent key={modalKey} {...props} />;
-}
+export const WishlistItemModal = withModalRemount(
+    WishlistItemModalContent,
+    (props) =>
+        [
+            props.cardId,
+            props.mode ?? 'add',
+            props.editingItem?.id ?? '',
+            props.initialIntent ?? WishlistIntent.NONE
+        ].join('|')
+);
 
 function WishlistItemModalContent({
     isOpen,
@@ -109,20 +102,7 @@ function WishlistItemModalContent({
 
     const availableVariants = useMemo(() => getAvailableCardVariants(localCard), [localCard]);
 
-    const toLocalInputString = useCallback(
-        (usdAmount: number | null | undefined): string => {
-            if (usdAmount === null || usdAmount === undefined || !Number.isFinite(usdAmount)) {
-                return '';
-            }
-            const rate = useCurrencyStore.getState().rates[currency] ?? 1;
-            const decimals = new Intl.NumberFormat(CURRENCIES[currency].locale, {
-                style: 'currency',
-                currency
-            }).resolvedOptions().maximumFractionDigits;
-            return (usdAmount * rate).toFixed(decimals);
-        },
-        [currency]
-    );
+    const toLocalInputString = useUsdToLocalInputString();
 
     const initialSeedItem = mode === 'edit' ? editingItem : null;
 
@@ -186,10 +166,7 @@ function WishlistItemModalContent({
         setDesiredGradingCompany(next);
         if (!next) {
             setDesiredGrade(null);
-        } else if (
-            desiredGrade &&
-            !GRADER_SCALES[next].some((opt) => opt.code === desiredGrade)
-        ) {
+        } else if (desiredGrade && !isValidGrade(next, desiredGrade)) {
             setDesiredGrade(null);
         }
     };
@@ -425,7 +402,7 @@ function WishlistItemModalContent({
                             <div className='space-y-1.5'>
                                 <Label>Intent</Label>
                                 <div className='grid grid-cols-2 gap-1.5 sm:grid-cols-4'>
-                                    {INTENT_OPTIONS.map((opt) => (
+                                    {WISHLIST_INTENTS.map((opt) => (
                                         <button
                                             key={opt}
                                             type='button'
@@ -496,62 +473,17 @@ function WishlistItemModalContent({
 
                             {/* Optional Graded specifics */}
                             {desiredCondition === CardCondition.graded && (
-                                <div className='grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/30 p-3'>
-                                    <div className='space-y-1.5'>
-                                        <Label htmlFor='wish-grader'>Grader (optional)</Label>
-                                        <Select
-                                            value={desiredGradingCompany ?? ANY_VALUE}
-                                            onValueChange={(v) =>
-                                                handleCompanyChange(
-                                                    v === ANY_VALUE ? null : (v as GradingCompany)
-                                                )
-                                            }
-                                        >
-                                            <SelectTrigger id='wish-grader'>
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value={ANY_VALUE}>
-                                                    Any grader
-                                                </SelectItem>
-                                                {GRADING_COMPANIES.map((company) => (
-                                                    <SelectItem key={company} value={company}>
-                                                        {company}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-
-                                    <div className='space-y-1.5'>
-                                        <Label htmlFor='wish-grade'>Grade (optional)</Label>
-                                        <Select
-                                            disabled={!desiredGradingCompany}
-                                            value={desiredGrade ?? ANY_VALUE}
-                                            onValueChange={(v) =>
-                                                setDesiredGrade(v === ANY_VALUE ? null : v)
-                                            }
-                                        >
-                                            <SelectTrigger id='wish-grade'>
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value={ANY_VALUE}>Any grade</SelectItem>
-                                                {desiredGradingCompany &&
-                                                    GRADER_SCALES[desiredGradingCompany].map(
-                                                        (opt) => (
-                                                            <SelectItem
-                                                                key={opt.code}
-                                                                value={opt.code}
-                                                            >
-                                                                {opt.label}
-                                                            </SelectItem>
-                                                        )
-                                                    )}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-                                </div>
+                                <GradingSelects
+                                    gradingCompany={desiredGradingCompany}
+                                    onGradingCompanyChange={handleCompanyChange}
+                                    grade={desiredGrade}
+                                    onGradeChange={setDesiredGrade}
+                                    allowAny
+                                    labelGrader='Grader (optional)'
+                                    labelGrade='Grade (optional)'
+                                    idPrefix='wish'
+                                    className='rounded-lg border border-border bg-muted/30 p-3'
+                                />
                             )}
 
                             {/* Optional Target Price & Note */}

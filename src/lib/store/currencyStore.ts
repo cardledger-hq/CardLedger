@@ -164,6 +164,10 @@ export function useConvertToUsd(): (foreignAmount: number, fromCurrency: Currenc
     );
 }
 
+// USD → local input converters live in `./currencyConverters` (same module
+// family): that module builds only on `useCurrencyStore`/`CURRENCIES` so it
+// keeps working under test mocks that replace this file wholesale.
+
 // ── SSR-safe hook ──────────────────────────────────────────────────────────────
 const noopSubscribe = () => () => {};
 export function useHydratedCurrency(): Currency {

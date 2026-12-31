@@ -211,6 +211,11 @@ export function shouldOpenMinusManager(
 
 /**
  * Resolves the current raw market price for a specific card variant (USD).
+ *
+ * Intentionally separate from grading.ts resolveEntryMarketValue and
+ * portfolioService getPriceForVariant (D4 semantic split): returns null when
+ * nothing is priced so callers render "unpriced" instead of $0, rejects
+ * non-finite/<=0 fallbacks, and never invents a Normal price for a null variant.
  */
 export function resolveVariantRawPrice(
     variant: CardVariant | null | undefined,

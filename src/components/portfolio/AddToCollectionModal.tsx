@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo } from 'react';
 import {
     Dialog,
     DialogContent,
@@ -35,10 +35,9 @@ import {
     useConvertToUsd,
     useCurrencyStore
 } from '@/src/lib/store/currencyStore';
+import { useUsdToLocalInputString } from '@/src/lib/store/currencyConverters';
 import {
     DEFAULT_GRADE,
-    GRADER_SCALES,
-    GRADING_COMPANIES,
     resolveGradeForCompany
 } from '@/src/shared-types/grading';
 import {
@@ -47,6 +46,12 @@ import {
     TRADE_STATUS_LABELS,
     VARIANT_DISPLAY_LABELS
 } from '@/src/shared-types/wishlist';
+import { TRADE_STATUSES } from '@/src/shared-types/binder';
+import {
+    GradingSelects,
+    ConditionToggle
+} from '@/src/components/portfolio/GradingSelects';
+import { withModalRemount } from '@/src/components/portfolio/withModalRemount';
 import { trpc } from '@/src/utils/trpc';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
@@ -67,21 +72,19 @@ export interface AddToCollectionModalProps {
     onAdded?: (createdEntry?: FrontendCollectionEntry) => void;
 }
 
-export function AddToCollectionModal(props: AddToCollectionModalProps) {
-    if (!props.isOpen) return null;
-
-    const modalKey = [
-        props.cardId,
-        props.initialVariant ?? '',
-        props.initialCondition ?? CardCondition.nearMint,
-        props.initialGradingCompany ?? '',
-        props.initialGrade ?? '',
-        props.initialPurchasePrice ?? '',
-        props.sourceWishlistItemId ?? ''
-    ].join('|');
-
-    return <AddToCollectionModalContent key={modalKey} {...props} />;
-}
+export const AddToCollectionModal = withModalRemount(
+    AddToCollectionModalContent,
+    (props) =>
+        [
+            props.cardId,
+            props.initialVariant ?? '',
+            props.initialCondition ?? CardCondition.nearMint,
+            props.initialGradingCompany ?? '',
+            props.initialGrade ?? '',
+            props.initialPurchasePrice ?? '',
+            props.sourceWishlistItemId ?? ''
+        ].join('|')
+);
 
 function AddToCollectionModalContent({
     isOpen,
@@ -106,20 +109,7 @@ function AddToCollectionModalContent({
 
     const availableVariants = useMemo(() => getAvailableCardVariants(localCard), [localCard]);
 
-    const toLocalInputString = useCallback(
-        (usdAmount: number | null | undefined): string => {
-            if (usdAmount === null || usdAmount === undefined || !Number.isFinite(usdAmount)) {
-                return '';
-            }
-            const rate = useCurrencyStore.getState().rates[currency] ?? 1;
-            const decimals = new Intl.NumberFormat(CURRENCIES[currency].locale, {
-                style: 'currency',
-                currency
-            }).resolvedOptions().maximumFractionDigits;
-            return (usdAmount * rate).toFixed(decimals);
-        },
-        [currency]
-    );
+    const toLocalInputString = useUsdToLocalInputString();
 
     const defaultVariant =
         initialVariant && availableVariants.includes(initialVariant)
@@ -291,76 +281,28 @@ function AddToCollectionModalContent({
                             </Select>
                         </div>
 
-                        <div className='space-y-1.5'>
-                            <Label>Condition</Label>
-                            <div className='grid grid-cols-2 rounded-md border border-border bg-muted/40 p-0.5'>
-                                <button
-                                    type='button'
-                                    onClick={() => setCondition(CardCondition.nearMint)}
-                                    className={`rounded-sm px-2 py-1.5 text-xs font-medium transition-colors ${
-                                        !isGraded
-                                            ? 'bg-card text-foreground shadow-sm'
-                                            : 'text-muted-foreground hover:text-foreground'
-                                    }`}
-                                >
-                                    Raw (NM)
-                                </button>
-                                <button
-                                    type='button'
-                                    onClick={() => setCondition(CardCondition.graded)}
-                                    className={`rounded-sm px-2 py-1.5 text-xs font-medium transition-colors ${
-                                        isGraded
-                                            ? 'bg-card text-foreground shadow-sm'
-                                            : 'text-muted-foreground hover:text-foreground'
-                                    }`}
-                                >
-                                    Graded
-                                </button>
-                            </div>
-                        </div>
+                        <ConditionToggle
+                            isGraded={isGraded}
+                            onGradedChange={(grader) =>
+                                setCondition(grader ? CardCondition.graded : CardCondition.nearMint)
+                            }
+                        />
                     </div>
 
                     {/* Graded slab fields */}
                     {isGraded && (
                         <div className='space-y-3 rounded-lg border border-border bg-muted/30 p-3'>
-                            <div className='grid grid-cols-2 gap-3'>
-                                <div className='space-y-1.5'>
-                                    <Label htmlFor='add-col-grader'>Grader</Label>
-                                    <Select
-                                        value={gradingCompany}
-                                        onValueChange={(v) =>
-                                            handleCompanyChange(v as GradingCompany)
-                                        }
-                                    >
-                                        <SelectTrigger id='add-col-grader'>
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {GRADING_COMPANIES.map((company) => (
-                                                <SelectItem key={company} value={company}>
-                                                    {company}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-
-                                <div className='space-y-1.5'>
-                                    <Label htmlFor='add-col-grade'>Grade</Label>
-                                    <Select value={grade} onValueChange={setGrade}>
-                                        <SelectTrigger id='add-col-grade'>
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {GRADER_SCALES[gradingCompany].map((opt) => (
-                                                <SelectItem key={opt.code} value={opt.code}>
-                                                    {opt.label}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-                            </div>
+                            <GradingSelects
+                                gradingCompany={gradingCompany}
+                                onGradingCompanyChange={(company) => {
+                                    if (company) handleCompanyChange(company);
+                                }}
+                                grade={grade}
+                                onGradeChange={(next) => setGrade(next ?? DEFAULT_GRADE)}
+                                labelGrader='Grader'
+                                labelGrade='Grade'
+                                idPrefix='add-col'
+                            />
 
                             <div className='grid grid-cols-2 gap-3'>
                                 <div className='space-y-1.5'>
@@ -429,7 +371,7 @@ function AddToCollectionModalContent({
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {(Object.values(TradeStatus) as TradeStatus[]).map((status) => (
+                                    {TRADE_STATUSES.map((status) => (
                                         <SelectItem key={status} value={status}>
                                             {TRADE_STATUS_LABELS[status]}
                                         </SelectItem>

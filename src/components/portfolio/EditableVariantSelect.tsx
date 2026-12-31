@@ -8,6 +8,7 @@ import {
     SelectValue
 } from '@/src/components/ui/select';
 import { CardVariant } from '@/prisma/generated/enums';
+import { VARIANT_DISPLAY_LABELS } from '@/src/shared-types/wishlist';
 import { toast } from 'sonner';
 import { useState } from 'react';
 
@@ -22,6 +23,15 @@ export function EditableVariantSelect({
 }) {
     const updateEntry = useCollectionStore((state) => state.updateEntry);
     const [val, setVal] = useState(initialVariant);
+    const [seedVariant, setSeedVariant] = useState(initialVariant);
+
+    // Resync when the prop changes without a remount (e.g. live-entry refresh),
+    // keeping the Select controlled by the source of truth while allowing the
+    // optimistic pick below to stand during an in-flight save. (E13)
+    if (initialVariant !== seedVariant) {
+        setSeedVariant(initialVariant);
+        setVal(initialVariant);
+    }
 
     const handleChange = async (newValue: string) => {
         const variant = newValue as CardVariant;
@@ -48,11 +58,7 @@ export function EditableVariantSelect({
             <SelectContent>
                 {validVariants.map((v) => (
                     <SelectItem key={v} value={v}>
-                        {v === 'FirstEdition'
-                            ? '1st Edition'
-                            : v === 'Reverse'
-                              ? 'Reverse Holo'
-                              : v}
+                        {VARIANT_DISPLAY_LABELS[v]}
                     </SelectItem>
                 ))}
             </SelectContent>
