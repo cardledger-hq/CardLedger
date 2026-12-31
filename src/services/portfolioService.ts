@@ -142,11 +142,14 @@ export async function getPortfolioValue(
         distinctRawCardIds.length > 0 ? await getCachedBulkPriceHistory(distinctRawCardIds) : [];
 
     const dateSet = new Set(rawHistory.map((h) => h.timestamp));
-    if (pricedGradedEntries.length > 0 && dateSet.size === 0) {
+    // Always plot through today: a copy added since the last market snapshot
+    // must appear in the chart immediately (at its last known price) instead of
+    // waiting for the next daily market job.
+    dateSet.add(new Date().toISOString().split('T')[0]);
+    if (pricedGradedEntries.length > 0 && rawHistory.length === 0) {
         for (const entry of pricedGradedEntries) {
             dateSet.add(entry.createdAt.toISOString().split('T')[0]);
         }
-        dateSet.add(new Date().toISOString().split('T')[0]);
     }
     const allDates = Array.from(dateSet).sort();
 

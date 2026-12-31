@@ -114,6 +114,11 @@ export interface PublicShowcaseCardItem {
     grade: string | null;
     tradeStatus: TradeStatus;
     askingPrice: number | null;
+    tradeNote: string | null;
+    acquiredAt: string;
+    updatedAt: string;
+    highlightRank: number | null;
+    availableVariants: CardVariant[];
     marketValue: number | null;
 }
 
@@ -132,6 +137,12 @@ export interface PublicTradeEntry {
     askingPrice: number | null;
     tradeNote: string | null;
     marketValue: number | null;
+    /** Owner-curated FT/FS ordering: null = not highlighted; lower shows first. */
+    highlightRank: number | null;
+    /** Last edit timestamp — surfaced as listing recency in the detail modal. */
+    updatedAt: string;
+    /** Total owned copies of this card (any trade status). */
+    availableVariants: CardVariant[];
 }
 
 export interface PublicWishlistItem {
@@ -165,7 +176,11 @@ export interface PublicPortfolioHolding {
     grade: string | null;
     tradeStatus: TradeStatus;
     askingPrice: number | null;
+    tradeNote: string | null;
     acquiredAt: string;
+    updatedAt: string;
+    highlightRank: number | null;
+    availableVariants: CardVariant[];
     marketValue: number | null;
     purchasePrice?: number;
     gain?: number | null;
@@ -298,6 +313,10 @@ const PUBLIC_CARD_SELECT = {
     name: true,
     number: true,
     imageKey: true,
+    hasNormal: true,
+    hasHolo: true,
+    hasReverse: true,
+    hasFirstEdition: true,
     set: {
         select: { id: true, name: true }
     },
@@ -311,6 +330,21 @@ const PUBLIC_CARD_SELECT = {
         }
     }
 } as const;
+
+/** Physical variants a card actually exists in (drives the owner edit panel). */
+function toAvailableVariants(card: {
+    hasNormal: boolean;
+    hasHolo: boolean;
+    hasReverse: boolean;
+    hasFirstEdition: boolean;
+}): CardVariant[] {
+    const out: CardVariant[] = [];
+    if (card.hasNormal) out.push(CardVariant.Normal);
+    if (card.hasHolo) out.push(CardVariant.Holo);
+    if (card.hasReverse) out.push(CardVariant.Reverse);
+    if (card.hasFirstEdition) out.push(CardVariant.FirstEdition);
+    return out.length > 0 ? out : [CardVariant.Normal];
+}
 
 const BINDER_PUBLIC_SELECT = {
     id: true,
@@ -602,7 +636,11 @@ async function buildProfilePayload(
                         grade: true,
                         tradeStatus: true,
                         askingPrice: true,
+                        tradeNote: true,
                         customMarketValue: true,
+                        tradeHighlightRank: true,
+                        createdAt: true,
+                        updatedAt: true,
                         card: { select: PUBLIC_CARD_SELECT }
                     }
                 }
@@ -615,7 +653,11 @@ async function buildProfilePayload(
                       deletedAt: null,
                       tradeStatus: { not: TradeStatus.NONE }
                   },
-                  orderBy: { updatedAt: 'desc' },
+                  // Owner-highlighted FT/FS copies first (rank ASC), then newest.
+                  orderBy: [
+                      { tradeHighlightRank: { sort: 'asc', nulls: 'last' } },
+                      { updatedAt: 'desc' }
+                  ],
                   select: {
                       id: true,
                       cardId: true,
@@ -627,6 +669,8 @@ async function buildProfilePayload(
                       askingPrice: true,
                       tradeNote: true,
                       customMarketValue: true,
+                      tradeHighlightRank: true,
+                      updatedAt: true,
                       card: { select: PUBLIC_CARD_SELECT }
                   }
               })
@@ -667,12 +711,15 @@ async function buildProfilePayload(
                             id: true,
                             cardId: true,
                             createdAt: true,
+                            updatedAt: true,
                             variant: true,
                             condition: true,
                             gradingCompany: true,
                             grade: true,
                             tradeStatus: true,
                             askingPrice: true,
+                            tradeNote: true,
+                            tradeHighlightRank: true,
                             customMarketValue: true,
                             purchasePrice: true,
                             card: { select: PUBLIC_CARD_SELECT }
@@ -681,12 +728,15 @@ async function buildProfilePayload(
                             id: true,
                             cardId: true,
                             createdAt: true,
+                            updatedAt: true,
                             variant: true,
                             condition: true,
                             gradingCompany: true,
                             grade: true,
                             tradeStatus: true,
                             askingPrice: true,
+                            tradeNote: true,
+                            tradeHighlightRank: true,
                             customMarketValue: true,
                             card: { select: PUBLIC_CARD_SELECT }
                         }
@@ -726,6 +776,11 @@ async function buildProfilePayload(
             grade: ce.grade ?? null,
             tradeStatus: ce.tradeStatus,
             askingPrice: toNullableRawPrice(ce.askingPrice),
+            tradeNote: ce.tradeNote ?? null,
+            acquiredAt: ce.createdAt.toISOString(),
+            updatedAt: ce.updatedAt.toISOString(),
+            highlightRank: ce.tradeHighlightRank ?? null,
+            availableVariants: toAvailableVariants(ce.card),
             marketValue
         };
     });
@@ -753,7 +808,10 @@ async function buildProfilePayload(
             tradeStatus: ce.tradeStatus,
             askingPrice: toNullableRawPrice(ce.askingPrice),
             tradeNote: ce.tradeNote ?? null,
-            marketValue
+            marketValue,
+            highlightRank: ce.tradeHighlightRank ?? null,
+            updatedAt: ce.updatedAt.toISOString(),
+            availableVariants: toAvailableVariants(ce.card)
         };
     });
 
@@ -830,7 +888,11 @@ async function buildProfilePayload(
                 grade: entry.grade ?? null,
                 tradeStatus: entry.tradeStatus,
                 askingPrice: toNullableRawPrice(entry.askingPrice),
+                tradeNote: entry.tradeNote ?? null,
                 acquiredAt: entry.createdAt.toISOString(),
+                updatedAt: entry.updatedAt.toISOString(),
+                highlightRank: entry.tradeHighlightRank ?? null,
+                availableVariants: toAvailableVariants(entry.card),
                 marketValue
             };
 

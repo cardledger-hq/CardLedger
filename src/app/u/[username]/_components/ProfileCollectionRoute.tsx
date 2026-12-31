@@ -24,7 +24,12 @@ export function ProfileCollectionRoute() {
             {isOwnerPrivate && (
                 <OwnerPrivateSectionBanner sectionLabel='Collection & Portfolio' />
             )}
-            <PublicCollectionTab holdings={profile.portfolio.holdings} />
+            <PublicCollectionTab
+                holdings={profile.portfolio.holdings}
+                isOwner={profile.isOwner}
+                ownerDisplayUsername={profile.displayUsername}
+                ownerSocialHandles={profile.socialHandles}
+            />
         </div>
     );
 }

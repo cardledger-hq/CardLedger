@@ -29,7 +29,8 @@ const mockPrisma = {
         findMany: vi.fn()
     },
     collectionEntry: {
-        findMany: vi.fn()
+        findMany: vi.fn(),
+        groupBy: vi.fn()
     },
     wishlistItem: {
         findMany: vi.fn()
@@ -71,6 +72,7 @@ describe('profileService privacy guarantees', () => {
         mockPrisma.binder.findFirst.mockResolvedValue(null);
         mockPrisma.showcaseCard.findMany.mockResolvedValue([]);
         mockPrisma.collectionEntry.findMany.mockResolvedValue([]);
+        mockPrisma.collectionEntry.groupBy.mockResolvedValue([]);
         mockPrisma.wishlistItem.findMany.mockResolvedValue([]);
         mockPrisma.priceHistory.findMany.mockResolvedValue([]);
     });
@@ -136,7 +138,11 @@ describe('profileService privacy guarantees', () => {
                     grade: '10',
                     tradeStatus: TradeStatus.FOR_TRADE,
                     askingPrice: 120,
+                    tradeNote: null,
                     customMarketValue: 150,
+                    tradeHighlightRank: null,
+                    createdAt: new Date('2026-01-05T00:00:00Z'),
+                    updatedAt: new Date('2026-01-06T00:00:00Z'),
                     card: {
                         id: 'sv3-223',
                         name: 'Charizard ex',
@@ -205,12 +211,15 @@ describe('profileService privacy guarantees', () => {
             id: 'ce_2',
             cardId: 'sv3-223',
             createdAt: new Date('2026-01-10T00:00:00Z'),
+            updatedAt: new Date('2026-01-11T00:00:00Z'),
             variant: CardVariant.Holo,
             condition: CardCondition.graded,
             gradingCompany: GradingCompany.PSA,
             grade: '10',
             tradeStatus: TradeStatus.NONE,
             askingPrice: null,
+            tradeNote: null,
+            tradeHighlightRank: null,
             customMarketValue: 500,
             purchasePrice: 300,
             card: {

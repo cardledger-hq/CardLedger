@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, BookOpen, Lock, Pencil, Plus, Sparkles } from 'lucide-react';
-import { ProfileSectionVisibility } from '@/prisma/generated/enums';
+import { CardCondition, ProfileSectionVisibility } from '@/prisma/generated/enums';
 import type { PublicProfileFull } from '@/src/services/profileService';
 import { MAX_SHOWCASE_SLOTS } from '@/src/shared-types/profile';
 import { formatWishlistSpecLabel, VARIANT_SHORT_LABELS } from '@/src/shared-types/wishlist';
@@ -22,6 +22,9 @@ import {
 import { useProfileStore } from '@/src/lib/store/profileStore';
 import { useBinderStore } from '@/src/lib/store/binderStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
+import { CollectionEntryDetailModal } from '@/src/components/cards/CollectionEntryDetailModal';
+import { toDetailItem } from '@/src/components/cards/mapToDetailItem';
+import { useCollectionEntryDetail } from '@/src/components/cards/useCollectionEntryDetail';
 import { PublicBinderPreviewCard } from './PublicBinderPreviewCard';
 import { CollectionBreakdownCard } from './CollectionBreakdownCard';
 import { useOptionalPublicProfileData } from './ProfileDataContext';
@@ -33,6 +36,27 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
     const formatPrice = useFormatPrice();
     const [showcaseModalOpen, setShowcaseModalOpen] = useState(false);
     const [showcaseInitialSlot, setShowcaseInitialSlot] = useState<number | null>(null);
+
+    // Copy-detail modal shared by the Showcase and FT/FS shelves. Scan order:
+    // spotlight cards first, then the full trade list (not just the 4 previewed).
+    const detailSource = useMemo(() => {
+        const seen = new Set<string>();
+        const out: ReturnType<typeof toDetailItem>[] = [];
+        for (const row of [
+            ...(data?.showcase.spotlightCards ?? []).map((card) =>
+                toDetailItem({ ...card, id: card.collectionEntryId }, { section: 'Showcase' })
+            ),
+            ...(data?.tradeItems ?? []).map((item) =>
+                toDetailItem(item, { section: 'For Trade / Sale' })
+            )
+        ]) {
+            if (seen.has(row.id)) continue;
+            seen.add(row.id);
+            out.push(row);
+        }
+        return out;
+    }, [data?.showcase.spotlightCards, data?.tradeItems]);
+    const detail = useCollectionEntryDetail(detailSource);
 
     if (!data) {
         return null;
@@ -77,6 +101,7 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
     const previewBinders = data.binders.slice(0, 3);
     const previewTradeItems = data.tradeItems.slice(0, 4);
     const previewWishlistItems = data.wishlistItems.slice(0, 4);
+
     const hasSidebarContent =
         hasFeaturedSlot || data.isOwner || (showPortfolioTab && data.portfolio !== null);
 
@@ -152,6 +177,7 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                                       density='compact'
                                                       variant='artwork-only'
                                                       sizes='192px'
+                                                      onOpen={() => detail.open(card.collectionEntryId)}
                                                   />
                                               );
                                           }
@@ -170,6 +196,7 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                               density='compact'
                                               variant='artwork-only'
                                               sizes='192px'
+                                              onOpen={() => detail.open(card.collectionEntryId)}
                                           />
                                       ))}
                             </div>
@@ -211,14 +238,30 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                             cardId={item.cardId}
                                             imageKey={item.imageKey}
                                             cardName={item.cardName}
-                                            subtitle={
-                                                <span className='tabular-nums'>
-                                                    {item.askingPrice !== null
-                                                        ? `Ask ${formatPrice(item.askingPrice)}`
-                                                        : item.marketValue !== null
-                                                          ? `Mkt ${formatPrice(item.marketValue)}`
-                                                          : item.setName}
-                                                </span>
+                                            subtitle={`${item.setName} #${item.cardNumber}`}
+                                            footerLeft={
+                                                item.askingPrice !== null ? (
+                                                    <span className='font-semibold tabular-nums text-foreground'>
+                                                        Ask {formatPrice(item.askingPrice)}
+                                                    </span>
+                                                ) : (
+                                                    <span className='text-[10px] text-muted-foreground'>
+                                                        Open to offers
+                                                    </span>
+                                                )
+                                            }
+                                            footerRight={
+                                                item.marketValue !== null ? (
+                                                    <span className='tabular-nums text-[10px] text-muted-foreground'>
+                                                        Mkt {formatPrice(item.marketValue)}
+                                                    </span>
+                                                ) : (
+                                                    <span className='text-[10px] text-muted-foreground'>
+                                                        {item.condition === CardCondition.graded
+                                                            ? 'Unpriced slab'
+                                                            : 'No market data'}
+                                                    </span>
+                                                )
                                             }
                                             tradeStatus={item.tradeStatus}
                                             condition={item.condition}
@@ -226,6 +269,7 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                             grade={item.grade}
                                             density='compact'
                                             sizes='192px'
+                                            onOpen={() => detail.open(item.id)}
                                         />
                                     ))}
                                 </div>
@@ -411,6 +455,27 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                     </DialogContent>
                 </Dialog>
             )}
+
+            {/* Shared Copy-Detail Modal (Showcase + FT/FS shelves) */}
+            <CollectionEntryDetailModal
+                isOpen={detail.isOpen}
+                onClose={detail.close}
+                item={detail.activeItem}
+                isOwner={data.isOwner}
+                onItemPatched={detail.patchItem}
+                onEdited={() => router.refresh()}
+                onPrev={detail.goPrev}
+                onNext={detail.goNext}
+                canPrev={detail.canPrev}
+                canNext={detail.canNext}
+                position={detail.position}
+                count={detail.count}
+                owner={{
+                    username: data.username,
+                    displayUsername: data.displayUsername,
+                    socialHandles: data.socialHandles
+                }}
+            />
         </>
     );
 }

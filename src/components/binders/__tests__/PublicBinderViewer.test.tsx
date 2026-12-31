@@ -233,7 +233,7 @@ describe('PublicBinderViewer', () => {
 
         fireEvent.click(screen.getByTestId('public-binder-pocket-0'));
         expect(screen.getByRole('dialog')).toBeTruthy();
-        expect(screen.getByText(/Asking \/ TV/i)).toBeTruthy();
+        expect(screen.getByText(/Asking \/ Trade value/i)).toBeTruthy();
         expect(screen.getByText(/\$420\.00/)).toBeTruthy();
         expect(screen.queryByText(/Market value/i)).toBeNull();
         expect(screen.getByText(/Clean case, no scratches/i)).toBeTruthy();
@@ -284,6 +284,7 @@ describe('PublicBinderViewer', () => {
                     tradeStatus: TradeStatus.FOR_TRADE,
                     askingPrice: 80,
                     tradeNote: null,
+                    tradeHighlightRank: null,
                     createdAt: new Date(),
                     updatedAt: new Date(),
                     deletedAt: null
@@ -329,6 +330,7 @@ describe('PublicBinderViewer', () => {
                     tradeStatus: TradeStatus.NONE,
                     askingPrice: null,
                     tradeNote: null,
+                    tradeHighlightRank: null,
                     createdAt: new Date(),
                     updatedAt: new Date(),
                     deletedAt: null
@@ -405,6 +407,7 @@ describe('PublicBinderViewer', () => {
                     tradeStatus: TradeStatus.NONE,
                     askingPrice: null,
                     tradeNote: null,
+                    tradeHighlightRank: null,
                     createdAt: new Date(),
                     updatedAt: new Date(),
                     deletedAt: null

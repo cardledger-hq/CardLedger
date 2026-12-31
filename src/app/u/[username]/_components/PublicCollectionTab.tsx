@@ -2,8 +2,10 @@
 
 import { useMemo, useState } from 'react';
 import { Search, X } from 'lucide-react';
-import { CardCondition, TradeStatus } from '@/prisma/generated/enums';
+import { useRouter } from 'next/navigation';
+import { CardCondition, CardVariant, TradeStatus } from '@/prisma/generated/enums';
 import type { PublicPortfolioHolding } from '@/src/services/profileService';
+import type { SocialHandles } from '@/src/shared-types/profile';
 import { ProfileCardTile } from '@/src/components/profile/ProfileCardTile';
 import { Input } from '@/src/components/ui/input';
 import {
@@ -15,6 +17,9 @@ import {
 } from '@/src/components/ui/select';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { matchesAvailabilityFilter, VARIANT_SHORT_LABELS } from '@/src/shared-types/wishlist';
+import { CollectionEntryDetailModal } from '@/src/components/cards/CollectionEntryDetailModal';
+import { toDetailItem } from '@/src/components/cards/mapToDetailItem';
+import { useCollectionEntryDetail } from '@/src/components/cards/useCollectionEntryDetail';
 
 type ConditionFilter = 'ALL' | 'RAW' | 'GRADED';
 type AvailabilityFilter = 'ALL' | 'FOR_TRADE' | 'FOR_SALE';
@@ -36,8 +41,19 @@ const AVAILABILITY_FILTERS: readonly { label: string; value: AvailabilityFilter 
  * Privacy-safe searchable & filterable card gallery for a collector's public
  * collection. Strictly never renders purchasePrice/cost basis or certNumber.
  */
-export function PublicCollectionTab({ holdings }: { holdings: PublicPortfolioHolding[] }) {
+export function PublicCollectionTab({
+    holdings,
+    isOwner = false,
+    ownerDisplayUsername,
+    ownerSocialHandles
+}: {
+    holdings: PublicPortfolioHolding[];
+    isOwner?: boolean;
+    ownerDisplayUsername?: string;
+    ownerSocialHandles?: SocialHandles;
+}) {
     const formatPrice = useFormatPrice();
+    const router = useRouter();
     const [search, setSearch] = useState('');
     const [setFilter, setSetFilter] = useState('ALL');
     const [conditionFilter, setConditionFilter] = useState<ConditionFilter>('ALL');
@@ -89,6 +105,13 @@ export function PublicCollectionTab({ holdings }: { holdings: PublicPortfolioHol
             return new Date(b.acquiredAt).getTime() - new Date(a.acquiredAt).getTime();
         });
     }, [holdings, search, setFilter, conditionFilter, availabilityFilter, sortBy]);
+
+    // Copy-detail modal: scan flow follows the currently filtered grid.
+    const detailSource = useMemo(
+        () => filtered.map((row) => toDetailItem(row, { section: 'Collection' })),
+        [filtered]
+    );
+    const detail = useCollectionEntryDetail(detailSource);
 
     if (holdings.length === 0) {
         return (
@@ -213,35 +236,62 @@ export function PublicCollectionTab({ holdings }: { holdings: PublicPortfolioHol
                 </div>
             ) : (
                 <div className='grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5'>
-                    {filtered.map((item) => (
+                    {detail.items.map((item) => (
                         <ProfileCardTile
                             key={item.id}
                             cardId={item.cardId}
                             imageKey={item.imageKey}
                             cardName={item.cardName}
                             subtitle={`${item.setName} #${item.cardNumber}`}
-                            footerLeft={VARIANT_SHORT_LABELS[item.variant]}
+                            footerLeft={VARIANT_SHORT_LABELS[item.variant ?? CardVariant.Normal]}
                             footerRight={
-                                item.marketValue !== null ? (
+                                item.marketPrice !== null ? (
                                     <span className='font-semibold tabular-nums text-foreground'>
-                                        {formatPrice(item.marketValue)}
+                                        {formatPrice(item.marketPrice)}
                                     </span>
                                 ) : (
                                     <span className='text-[10px] text-muted-foreground'>
-                                        Unpriced
+                                        {item.condition === CardCondition.graded
+                                            ? 'Unpriced slab'
+                                            : 'No market data'}
                                     </span>
                                 )
                             }
                             tradeStatus={item.tradeStatus}
-                            condition={item.condition}
+                            condition={item.condition ?? undefined}
                             gradingCompany={item.gradingCompany}
                             grade={item.grade}
                             density='comfortable'
                             sizes='192px'
+                            onOpen={() => detail.open(item.id)}
                         />
                     ))}
                 </div>
             )}
+
+            <CollectionEntryDetailModal
+                isOpen={detail.isOpen}
+                onClose={detail.close}
+                item={detail.activeItem}
+                isOwner={isOwner}
+                onItemPatched={detail.patchItem}
+                onEdited={() => router.refresh()}
+                onPrev={detail.goPrev}
+                onNext={detail.goNext}
+                canPrev={detail.canPrev}
+                canNext={detail.canNext}
+                position={detail.position}
+                count={detail.count}
+                owner={
+                    ownerDisplayUsername
+                        ? {
+                              username: ownerDisplayUsername,
+                              displayUsername: ownerDisplayUsername,
+                              socialHandles: ownerSocialHandles
+                          }
+                        : undefined
+                }
+            />
         </div>
     );
 }

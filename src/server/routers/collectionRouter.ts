@@ -395,6 +395,7 @@ export const collectionRouter = router({
                     .nullable()
                     .optional(),
                 tradeNote: z.string().max(280).nullable().optional(),
+                tradeHighlightRank: z.number().int().min(0).nullable().optional(),
                 clientTimestamp: z.number()
             })
         )
@@ -483,7 +484,8 @@ export const collectionRouter = router({
             const hasTradeUpdate =
                 dataToUpdate.tradeStatus !== undefined ||
                 dataToUpdate.askingPrice !== undefined ||
-                dataToUpdate.tradeNote !== undefined;
+                dataToUpdate.tradeNote !== undefined ||
+                dataToUpdate.tradeHighlightRank !== undefined;
 
             if (hasTradeUpdate) {
                 const nextTradeStatus = dataToUpdate.tradeStatus ?? entry.tradeStatus;
@@ -493,8 +495,9 @@ export const collectionRouter = router({
 
                 if (nextTradeStatus === TradeStatus.NONE) {
                     if (dataToUpdate.tradeStatus === TradeStatus.NONE) {
-                        // Switching back to NONE clears askingPrice atomically
+                        // Switching back to NONE clears askingPrice + highlight atomically
                         updateData.askingPrice = null;
+                        updateData.tradeHighlightRank = null;
                     } else if (
                         dataToUpdate.askingPrice !== undefined &&
                         dataToUpdate.askingPrice !== null
@@ -512,6 +515,33 @@ export const collectionRouter = router({
                 if (dataToUpdate.tradeNote !== undefined) {
                     updateData.tradeNote = normalizeOptionalText(dataToUpdate.tradeNote);
                 }
+
+                if (dataToUpdate.tradeHighlightRank !== undefined) {
+                    if (nextTradeStatus === TradeStatus.NONE && dataToUpdate.tradeHighlightRank !== null) {
+                        throw new TRPCError({
+                            code: 'BAD_REQUEST',
+                            message:
+                                'Highlight is only available when the card is marked For Trade or For Sale.'
+                        });
+                    }
+                    updateData.tradeHighlightRank = dataToUpdate.tradeHighlightRank;
+                }
+            }
+
+            // `updatedAt` doubles as the listing-recency signal ("Updated 3d ago"),
+            // so only listing-surface edits may advance it. Curation (highlight
+            // rank) and private fields (cert, cost basis, custom slab value) keep
+            // the previous timestamp.
+            const isListingSurfaceUpdate =
+                dataToUpdate.tradeStatus !== undefined ||
+                dataToUpdate.askingPrice !== undefined ||
+                dataToUpdate.tradeNote !== undefined ||
+                dataToUpdate.variant !== undefined ||
+                dataToUpdate.condition !== undefined ||
+                dataToUpdate.gradingCompany !== undefined ||
+                dataToUpdate.grade !== undefined;
+            if (!isListingSurfaceUpdate) {
+                updateData.updatedAt = entry.updatedAt;
             }
 
             await prisma.collectionEntry.update({
@@ -529,6 +559,64 @@ export const collectionRouter = router({
                 success: true,
                 variant: validatedVariant ?? dataToUpdate.variant
             };
+        }),
+    /**
+     * Toggles owner-curated FT/FS highlight (pin-to-top) for a copy.
+     * Highlighted entries sort by `tradeHighlightRank` ASC ahead of the rest.
+     */
+    setTradeHighlight: protectedProcedure
+        .input(
+            z.object({
+                entryId: z.string(),
+                highlighted: z.boolean()
+            })
+        )
+        .mutation(async ({ input, ctx }) => {
+            const entry = await prisma.collectionEntry.findFirst({
+                where: { id: input.entryId, userId: ctx.user.id, deletedAt: null }
+            });
+            if (!entry) throw new TRPCError({ code: 'NOT_FOUND', message: 'Entry not found' });
+
+            if (!input.highlighted) {
+                await prisma.collectionEntry.update({
+                    where: { id: input.entryId },
+                    // Pinning is curation, not a listing change — keep `updatedAt`
+                    // (the listing-recency signal) untouched.
+                    data: { tradeHighlightRank: null, updatedAt: entry.updatedAt }
+                });
+                await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${ctx.user.id})`;
+                revalidateUserProfileCache(ctx.user.id);
+                return { success: true, tradeHighlightRank: null };
+            }
+
+            if (entry.tradeStatus === TradeStatus.NONE) {
+                throw new TRPCError({
+                    code: 'BAD_REQUEST',
+                    message:
+                        'Highlight is only available when the card is marked For Trade or For Sale.'
+                });
+            }
+
+            // Append to the end of the existing highlight order.
+            const top = await prisma.collectionEntry.findFirst({
+                where: {
+                    userId: ctx.user.id,
+                    deletedAt: null,
+                    tradeHighlightRank: { not: null },
+                    tradeStatus: { not: TradeStatus.NONE }
+                },
+                orderBy: { tradeHighlightRank: 'desc' },
+                select: { tradeHighlightRank: true }
+            });
+            const nextRank = (top?.tradeHighlightRank ?? -1) + 1;
+
+            await prisma.collectionEntry.update({
+                where: { id: input.entryId },
+                data: { tradeHighlightRank: nextRank, updatedAt: entry.updatedAt }
+            });
+            await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${ctx.user.id})`;
+            revalidateUserProfileCache(ctx.user.id);
+            return { success: true, tradeHighlightRank: nextRank };
         }),
     /**
      * Removes an entry from the logged-in user's collection.
