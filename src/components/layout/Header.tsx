@@ -44,13 +44,13 @@ export const catalogNavItems: HeaderNavItem[] = [
 export const workspaceNavItems: HeaderNavItem[] = [
     { href: '/collection', label: 'Collection', exact: true },
     { href: '/binders', label: 'Binders', matchPrefix: '/binders' },
-    { href: '/wishlist', label: 'Wishlist', matchPrefix: '/wishlist' },
     {
         href: '/portfolio',
         label: 'Portfolio',
         matchPrefix: '/portfolio',
         lgOnly: true
-    }
+    },
+    { href: '/wishlist', label: 'Wishlist', matchPrefix: '/wishlist' }
 ];
 
 function ActiveNavLink({

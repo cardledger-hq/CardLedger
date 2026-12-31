@@ -15,6 +15,13 @@ export interface CardVariantCapabilities {
     hasFirstEdition?: boolean;
 }
 
+/**
+ * FT/FS "Highlights" act as a trade showcase: at most this many curated
+ * listings, shown in owner-defined order on the profile Overview row and the
+ * Trade tab Highlights row.
+ */
+export const MAX_TRADE_HIGHLIGHTS = 4;
+
 export const VARIANT_DISPLAY_LABELS: Record<CardVariant, string> = {
     [CardVariant.Normal]: 'Normal',
     [CardVariant.Holo]: 'Holo',

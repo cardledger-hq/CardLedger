@@ -118,6 +118,16 @@ export function ProfileHeaderShell({ data: propData }: { data: PublicProfileFull
         count: data.binders.length
     });
 
+    if (showPortfolioTab) {
+        navItems.push({
+            id: 'portfolio',
+            href: `${baseHref}/portfolio`,
+            label: 'Portfolio',
+            icon: LineChart,
+            locked: isPortfolioPrivate
+        });
+    }
+
     if (showTradeTab) {
         navItems.push({
             id: 'trade',
@@ -137,16 +147,6 @@ export function ProfileHeaderShell({ data: propData }: { data: PublicProfileFull
             icon: Bookmark,
             count: data.wishlistItems.length,
             locked: isWishlistPrivate
-        });
-    }
-
-    if (showPortfolioTab) {
-        navItems.push({
-            id: 'portfolio',
-            href: `${baseHref}/portfolio`,
-            label: 'Portfolio',
-            icon: LineChart,
-            locked: isPortfolioPrivate
         });
     }
 

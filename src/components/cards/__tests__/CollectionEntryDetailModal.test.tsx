@@ -178,6 +178,15 @@ function HookHarness({ items }: { items: CollectionEntryDetailItem[] }) {
             <button type='button' onClick={() => detail.open(items[0].id)}>
                 open-first
             </button>
+            <button
+                type='button'
+                onClick={() => {
+                    const trade = items.find((i) => i.section === 'For Trade / Sale');
+                    if (trade) detail.open(trade.id, trade.section);
+                }}
+            >
+                open-first-trade
+            </button>
             <span data-testid='open-state'>{detail.isOpen ? 'open' : 'closed'}</span>
             <CollectionEntryDetailModal
                 isOpen={detail.isOpen}
@@ -256,5 +265,24 @@ describe('useCollectionEntryDetail deep links', () => {
             (screen.getByRole('button', { name: 'Next card' }) as HTMLButtonElement).disabled
         ).toBe(true);
         expect(screen.getByText('Showcase Two')).toBeTruthy();
+    });
+
+    it('keeps per-section context for a copy that is both showcased and listed', () => {
+        const items = [
+            makeItem({ id: 'ce_1', cardName: 'Charizard', section: 'Showcase' }),
+            makeItem({ id: 'ce_1', cardName: 'Charizard', section: 'For Trade / Sale' }),
+            makeItem({ id: 'ce_2', cardName: 'Surskit', section: 'For Trade / Sale' })
+        ];
+        render(<HookHarness items={items} />);
+
+        // Opened from the trade shelf — must not flip to the Showcase occurrence.
+        fireEvent.click(screen.getByRole('button', { name: 'open-first-trade' }));
+        expect(screen.getByText(/^For Trade \/ Sale ·/)).toBeTruthy();
+        expect(screen.getByText('1 / 2')).toBeTruthy();
+
+        // Scan continues through trade listings only.
+        fireEvent.click(screen.getByRole('button', { name: 'Next card' }));
+        expect(screen.getByText('Surskit')).toBeTruthy();
+        expect(screen.getByText('2 / 2')).toBeTruthy();
     });
 });

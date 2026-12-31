@@ -172,16 +172,6 @@ export function UserNav({ user: _serverUser }: UserNavProps) {
 
                     <DropdownMenuItem asChild>
                         <Link
-                            href='/portfolio'
-                            className='flex w-full cursor-pointer items-center'
-                        >
-                            <LineChart className='mr-2 h-4 w-4' />
-                            <span>Portfolio</span>
-                        </Link>
-                    </DropdownMenuItem>
-
-                    <DropdownMenuItem asChild>
-                        <Link
                             href='/binders'
                             onClick={() => setLastOpenedBinderId(null)}
                             className='flex w-full cursor-pointer items-center justify-between'
@@ -195,6 +185,16 @@ export function UserNav({ user: _serverUser }: UserNavProps) {
                                     {binderCount}
                                 </span>
                             )}
+                        </Link>
+                    </DropdownMenuItem>
+
+                    <DropdownMenuItem asChild>
+                        <Link
+                            href='/portfolio'
+                            className='flex w-full cursor-pointer items-center'
+                        >
+                            <LineChart className='mr-2 h-4 w-4' />
+                            <span>Portfolio</span>
                         </Link>
                     </DropdownMenuItem>
 

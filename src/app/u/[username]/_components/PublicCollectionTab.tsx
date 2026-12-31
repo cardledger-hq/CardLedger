@@ -263,7 +263,7 @@ export function PublicCollectionTab({
                             grade={item.grade}
                             density='comfortable'
                             sizes='192px'
-                            onOpen={() => detail.open(item.id)}
+                            onOpen={() => detail.open(item.id, item.section)}
                         />
                     ))}
                 </div>

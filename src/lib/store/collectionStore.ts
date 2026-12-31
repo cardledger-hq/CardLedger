@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 import { cardIdRedirects } from '@/src/lib/cardRedirects';
 import { normalizeCertNumber } from '@/src/shared-types/grading';
 import { normalizeOptionalText } from '@/src/shared-types/binder';
+import { MAX_TRADE_HIGHLIGHTS } from '@/src/shared-types/wishlist';
 import { useBinderStore } from './binderStore';
 import { useProfileStore } from './profileStore';
 
@@ -93,6 +94,7 @@ export type CollectionStoreState = PersistedState & {
     addEntry: (entry: CollectionEntryInput) => Promise<FrontendCollectionEntry | null>;
     updateEntry: (entryId: string, updates: Partial<FrontendCollectionEntry>) => Promise<void>;
     setTradeHighlight: (entryId: string, highlighted: boolean) => Promise<void>;
+    swapTradeHighlights: (entryId: string, otherEntryId: string) => Promise<void>;
     removeEntry: (entryId: string) => Promise<void>;
     setEntries: (entries: FrontendCollectionEntry[]) => void;
     clearStore: () => void;
@@ -489,6 +491,17 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     toast.error('Mark the card For Trade or For Sale before highlighting it.');
                     return;
                 }
+                if (highlighted) {
+                    const highlightedCount = previousEntries.filter(
+                        (e) => e.id !== entryId && e.tradeHighlightRank != null
+                    ).length;
+                    if (highlightedCount >= MAX_TRADE_HIGHLIGHTS) {
+                        toast.error(
+                            `You can highlight up to ${MAX_TRADE_HIGHLIGHTS} Trade cards. Unhighlight one first.`
+                        );
+                        return;
+                    }
+                }
 
                 const nextRank = highlighted
                     ? previousEntries.reduce(
@@ -553,6 +566,66 @@ export const useCollectionStore = create<CollectionStoreState>()(
                         return;
                     }
                     toast.error(error?.message || 'Could not update highlight.');
+                    set({ entries: previousEntries });
+                }
+            },
+
+            swapTradeHighlights: async (entryId, otherEntryId) => {
+                if (entryId === otherEntryId) return;
+                const previousEntries = get().entries;
+                const a = previousEntries.find((e) => e.id === entryId);
+                const b = previousEntries.find((e) => e.id === otherEntryId);
+                if (!a || !b || a.tradeHighlightRank == null || b.tradeHighlightRank == null) {
+                    return;
+                }
+
+                const swapRanks = (rows: FrontendCollectionEntry[]): FrontendCollectionEntry[] =>
+                    rows.map((e) => {
+                        if (e.id === entryId) return { ...e, tradeHighlightRank: b.tradeHighlightRank };
+                        if (e.id === otherEntryId)
+                            return { ...e, tradeHighlightRank: a.tradeHighlightRank };
+                        return e;
+                    });
+
+                set((state: CollectionStoreState) => ({ entries: swapRanks(state.entries) }));
+
+                const mutations: OfflineMutation[] = [
+                    {
+                        type: 'UPDATE',
+                        entryId,
+                        payload: { tradeHighlightRank: b.tradeHighlightRank },
+                        timestamp: Date.now()
+                    },
+                    {
+                        type: 'UPDATE',
+                        entryId: otherEntryId,
+                        payload: { tradeHighlightRank: a.tradeHighlightRank },
+                        timestamp: Date.now()
+                    }
+                ];
+
+                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                    set((state) => ({
+                        offline_mutations: [...state.offline_mutations, ...mutations]
+                    }));
+                    toast.success('Highlight order saved — will sync when you are back online.');
+                    return;
+                }
+
+                try {
+                    await trpcClient.collection.swapTradeHighlights.mutate({
+                        entryId,
+                        otherEntryId
+                    });
+                    toast.success('Highlight order updated.');
+                } catch (error: any) {
+                    if (isClientNetworkError(error)) {
+                        set((state) => ({
+                            offline_mutations: [...state.offline_mutations, ...mutations]
+                        }));
+                        return;
+                    }
+                    toast.error(error?.message || 'Could not update highlight order.');
                     set({ entries: previousEntries });
                 }
             },

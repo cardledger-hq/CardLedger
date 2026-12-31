@@ -39,23 +39,19 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
 
     // Copy-detail modal shared by the Showcase and FT/FS shelves. Scan order:
     // spotlight cards first, then the full trade list (not just the 4 previewed).
-    const detailSource = useMemo(() => {
-        const seen = new Set<string>();
-        const out: ReturnType<typeof toDetailItem>[] = [];
-        for (const row of [
+    // A copy that is both showcased and listed intentionally appears once per
+    // section so each shelf keeps its own context.
+    const detailSource = useMemo(
+        () => [
             ...(data?.showcase.spotlightCards ?? []).map((card) =>
                 toDetailItem({ ...card, id: card.collectionEntryId }, { section: 'Showcase' })
             ),
             ...(data?.tradeItems ?? []).map((item) =>
                 toDetailItem(item, { section: 'For Trade / Sale' })
             )
-        ]) {
-            if (seen.has(row.id)) continue;
-            seen.add(row.id);
-            out.push(row);
-        }
-        return out;
-    }, [data?.showcase.spotlightCards, data?.tradeItems]);
+        ],
+        [data?.showcase.spotlightCards, data?.tradeItems]
+    );
     const detail = useCollectionEntryDetail(detailSource);
 
     if (!data) {
@@ -177,7 +173,9 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                                       density='compact'
                                                       variant='artwork-only'
                                                       sizes='192px'
-                                                      onOpen={() => detail.open(card.collectionEntryId)}
+                                                      onOpen={() =>
+                                                          detail.open(card.collectionEntryId, 'Showcase')
+                                                      }
                                                   />
                                               );
                                           }
@@ -196,7 +194,9 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                               density='compact'
                                               variant='artwork-only'
                                               sizes='192px'
-                                              onOpen={() => detail.open(card.collectionEntryId)}
+                                              onOpen={() =>
+                                                  detail.open(card.collectionEntryId, 'Showcase')
+                                              }
                                           />
                                       ))}
                             </div>
@@ -269,7 +269,9 @@ export function ProfileOverviewView({ data: propData }: { data?: PublicProfileFu
                                             grade={item.grade}
                                             density='compact'
                                             sizes='192px'
-                                            onOpen={() => detail.open(item.id)}
+                                            onOpen={() =>
+                                                detail.open(item.id, 'For Trade / Sale')
+                                            }
                                         />
                                     ))}
                                 </div>

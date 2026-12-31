@@ -15,6 +15,7 @@ import {
 } from '@/prisma/generated/client';
 import { isValidGrade, normalizeCertNumber } from '@/src/shared-types/grading';
 import { normalizeOptionalText } from '@/src/shared-types/binder';
+import { MAX_TRADE_HIGHLIGHTS } from '@/src/shared-types/wishlist';
 import {
     mapMarketStats as mapMarketStatsToVariants,
     toNullableRawPrice as toNullablePrice
@@ -597,6 +598,22 @@ export const collectionRouter = router({
                 });
             }
 
+            const highlightedCount = await prisma.collectionEntry.count({
+                where: {
+                    userId: ctx.user.id,
+                    deletedAt: null,
+                    tradeHighlightRank: { not: null },
+                    tradeStatus: { not: TradeStatus.NONE },
+                    id: { not: input.entryId }
+                }
+            });
+            if (highlightedCount >= MAX_TRADE_HIGHLIGHTS) {
+                throw new TRPCError({
+                    code: 'BAD_REQUEST',
+                    message: `You can highlight up to ${MAX_TRADE_HIGHLIGHTS} Trade cards. Unhighlight one first.`
+                });
+            }
+
             // Append to the end of the existing highlight order.
             const top = await prisma.collectionEntry.findFirst({
                 where: {
@@ -617,6 +634,62 @@ export const collectionRouter = router({
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${ctx.user.id})`;
             revalidateUserProfileCache(ctx.user.id);
             return { success: true, tradeHighlightRank: nextRank };
+        }),
+    /**
+     * Swaps the highlight positions of two pinned FT/FS copies (drag reorder).
+     * Both must currently be highlighted; `updatedAt` stays untouched because
+     * reordering is curation, not a listing change.
+     */
+    swapTradeHighlights: protectedProcedure
+        .input(
+            z.object({
+                entryId: z.string(),
+                otherEntryId: z.string()
+            })
+        )
+        .mutation(async ({ input, ctx }) => {
+            if (input.entryId === input.otherEntryId) {
+                return { success: true };
+            }
+            const [a, b] = await Promise.all([
+                prisma.collectionEntry.findFirst({
+                    where: {
+                        id: input.entryId,
+                        userId: ctx.user.id,
+                        deletedAt: null,
+                        tradeHighlightRank: { not: null }
+                    },
+                    select: { id: true, updatedAt: true, tradeHighlightRank: true }
+                }),
+                prisma.collectionEntry.findFirst({
+                    where: {
+                        id: input.otherEntryId,
+                        userId: ctx.user.id,
+                        deletedAt: null,
+                        tradeHighlightRank: { not: null }
+                    },
+                    select: { id: true, updatedAt: true, tradeHighlightRank: true }
+                })
+            ]);
+            if (!a || !b) {
+                throw new TRPCError({
+                    code: 'NOT_FOUND',
+                    message: 'Both cards must be highlighted Trade listings to reorder them.'
+                });
+            }
+            await prisma.$transaction([
+                prisma.collectionEntry.update({
+                    where: { id: a.id },
+                    data: { tradeHighlightRank: b.tradeHighlightRank, updatedAt: a.updatedAt }
+                }),
+                prisma.collectionEntry.update({
+                    where: { id: b.id },
+                    data: { tradeHighlightRank: a.tradeHighlightRank, updatedAt: b.updatedAt }
+                })
+            ]);
+            await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${ctx.user.id})`;
+            revalidateUserProfileCache(ctx.user.id);
+            return { success: true };
         }),
     /**
      * Removes an entry from the logged-in user's collection.

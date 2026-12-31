@@ -4,10 +4,22 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import type { CollectionEntryDetailItem } from './CollectionEntryDetailModal';
 
+/** Active selection: `section: null` matches any occurrence (deep links). */
+type ActiveSelection = { id: string; section: string | null };
+
+function matchesSelection(item: CollectionEntryDetailItem, active: ActiveSelection): boolean {
+    if (item.id !== active.id) return false;
+    return active.section === null || (item.section ?? null) === active.section;
+}
+
 /**
  * Selection + scan-flow state for `CollectionEntryDetailModal`:
  * open/close, prev/next across the visible list (arrow keys + buttons),
  * and shareable deep links (`?entry=<collectionEntryId>`).
+ *
+ * A copy listed for trade AND pinned in the Showcase appears once per
+ * section; `open(id, section)` picks the occurrence the user actually
+ * clicked so the modal keeps its section context.
  *
  * `orderItems` (optional) reorders rows after optimistic patches so scan
  * navigation follows the on-screen order (e.g. Highlights row first).
@@ -19,7 +31,10 @@ export function useCollectionEntryDetail(
     const pathname = usePathname();
     const searchParams = useSearchParams();
     // One-time hydration from a shared `?entry=` deep link (validated on lookup).
-    const [activeId, setActiveId] = useState<string | null>(() => searchParams.get('entry'));
+    const [active, setActive] = useState<ActiveSelection | null>(() => {
+        const entry = searchParams.get('entry');
+        return entry ? { id: entry, section: null } : null;
+    });
     const [patches, setPatches] = useState<Record<string, Partial<CollectionEntryDetailItem>>>({});
 
     /** Optimistic per-row overlays (owner inline edits, highlight star). */
@@ -36,10 +51,13 @@ export function useCollectionEntryDetail(
         setPatches((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
     }, []);
 
-    const index = useMemo(
-        () => (activeId ? orderedItems.findIndex((i) => i.id === activeId) : -1),
-        [activeId, orderedItems]
-    );
+    const index = useMemo(() => {
+        if (!active) return -1;
+        const exact = orderedItems.findIndex((i) => matchesSelection(i, active));
+        if (exact >= 0) return exact;
+        // Section-scoped selection fell through (list refiltered) — any occurrence.
+        return orderedItems.findIndex((i) => i.id === active.id);
+    }, [active, orderedItems]);
     const activeItem = index >= 0 ? orderedItems[index] : null;
 
     // Scan navigation stays inside the section the copy was opened from
@@ -53,10 +71,12 @@ export function useCollectionEntryDetail(
                 : orderedItems.filter((i) => (i.section ?? null) === sectionKey),
         [orderedItems, sectionKey]
     );
-    const scopedIndex = useMemo(
-        () => (activeId ? scopedItems.findIndex((i) => i.id === activeId) : -1),
-        [activeId, scopedItems]
-    );
+    const scopedIndex = useMemo(() => {
+        if (!active) return -1;
+        const exact = scopedItems.findIndex((i) => matchesSelection(i, active));
+        if (exact >= 0) return exact;
+        return scopedItems.findIndex((i) => i.id === active.id);
+    }, [active, scopedItems]);
 
     const syncUrl = useCallback(
         (id: string | null) => {
@@ -80,15 +100,15 @@ export function useCollectionEntryDetail(
     }, [items, searchParams, syncUrl]);
 
     const open = useCallback(
-        (id: string) => {
-            setActiveId(id);
+        (id: string, section?: string) => {
+            setActive({ id, section: section ?? null });
             syncUrl(id);
         },
         [syncUrl]
     );
 
     const close = useCallback(() => {
-        setActiveId(null);
+        setActive(null);
         syncUrl(null);
     }, [syncUrl]);
 
@@ -98,14 +118,14 @@ export function useCollectionEntryDetail(
     const goPrev = useCallback(() => {
         if (scopedIndex <= 0) return;
         const nextItem = scopedItems[scopedIndex - 1];
-        setActiveId(nextItem.id);
+        setActive({ id: nextItem.id, section: nextItem.section ?? null });
         syncUrl(nextItem.id);
     }, [scopedIndex, scopedItems, syncUrl]);
 
     const goNext = useCallback(() => {
         if (scopedIndex < 0 || scopedIndex >= scopedItems.length - 1) return;
         const nextItem = scopedItems[scopedIndex + 1];
-        setActiveId(nextItem.id);
+        setActive({ id: nextItem.id, section: nextItem.section ?? null });
         syncUrl(nextItem.id);
     }, [scopedIndex, scopedItems, syncUrl]);
 

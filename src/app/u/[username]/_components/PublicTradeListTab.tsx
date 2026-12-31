@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Star } from 'lucide-react';
+import { Pencil, Star } from 'lucide-react';
 import { CardCondition, CardVariant, TradeStatus } from '@/prisma/generated/enums';
 import type { PublicTradeEntry } from '@/src/services/profileService';
 import type { SocialHandles } from '@/src/shared-types/profile';
@@ -25,12 +25,15 @@ import {
     TRADE_STATUS_BADGE_LABELS,
     VARIANT_SHORT_LABELS
 } from '@/src/shared-types/wishlist';
-import {
-    CollectionEntryDetailModal,
-    type CollectionEntryDetailItem
-} from '@/src/components/cards/CollectionEntryDetailModal';
+import { CollectionEntryDetailModal } from '@/src/components/cards/CollectionEntryDetailModal';
+import type { CollectionEntryDetailItem } from '@/src/components/cards/CollectionEntryDetailModal';
 import { toDetailItem } from '@/src/components/cards/mapToDetailItem';
 import { useCollectionEntryDetail } from '@/src/components/cards/useCollectionEntryDetail';
+import {
+    TradeHighlightReorder,
+    HighlightReorderRow
+} from '@/src/components/profile/TradeHighlightReorder';
+import { CollectionEntryEditPanel } from '@/src/components/cards/CollectionEntryEditPanel';
 import {
     Select,
     SelectContent,
@@ -70,6 +73,7 @@ export function PublicTradeListTab({
     const [filter, setFilter] = useState<'ALL' | TradeStatus>('ALL');
     const [sort, setSort] = useState<TradeSort>('newest');
     const [matchesOnly, setMatchesOnly] = useState(false);
+    const [expandedEditId, setExpandedEditId] = useState<string | null>(null);
     const formatPrice = useFormatPrice();
     const router = useRouter();
     const { data: session } = useAuthSession();
@@ -164,29 +168,48 @@ export function PublicTradeListTab({
         }
     };
 
+    const handleSwapHighlights = async (entryId: string, otherEntryId: string) => {
+        try {
+            await useCollectionStore.getState().swapTradeHighlights(entryId, otherEntryId);
+            const entries = useCollectionStore.getState().entries;
+            const a = entries.find((e) => e.id === entryId);
+            const b = entries.find((e) => e.id === otherEntryId);
+            if (a && b) {
+                detail.patchItem(entryId, { highlightRank: a.tradeHighlightRank });
+                detail.patchItem(otherEntryId, { highlightRank: b.tradeHighlightRank });
+            }
+            router.refresh();
+        } catch {
+            // Store displays its own error toast and rolls back.
+        }
+    };
+
     const renderRow = (item: (typeof detail.items)[number]) => {
         const isGraded =
             item.condition === CardCondition.graded && item.gradingCompany && item.grade;
         const match = tradeMatches.byItemId.get(item.id);
         const isHighlighted = item.highlightRank != null;
         const canStar = isOwner && item.tradeStatus !== TradeStatus.NONE;
+        const canEdit = isOwner && item.isChase !== true;
+        const isEditingThis = expandedEditId === item.id;
 
         const openDetail = (event: React.MouseEvent<HTMLAnchorElement>) => {
             event.preventDefault();
-            detail.open(item.id);
+            detail.open(item.id, item.section);
         };
 
         return (
             <article
                 key={item.id}
-                className={`flex gap-3 rounded-xl border bg-card p-3 shadow-sm ${
+                className={`rounded-xl border bg-card p-3 shadow-sm ${
                     match
                         ? 'border-emerald-500/45 ring-1 ring-emerald-500/20'
                         : isHighlighted
                           ? 'border-amber-500/45'
                           : 'border-border'
-                }`}
+                } ${isEditingThis ? 'sm:col-span-2 lg:col-span-4' : ''}`}
             >
+                <div className='flex gap-3'>
                 <Link
                     href={`/cards/${encodeURIComponent(item.cardId)}`}
                     onClick={openDetail}
@@ -211,7 +234,22 @@ export function PublicTradeListTab({
                         >
                             {item.cardName}
                         </Link>
-                        {canStar && (
+                        <div className='flex shrink-0 items-center gap-0.5'>
+                            {canEdit && (
+                                <button
+                                    type='button'
+                                    onClick={() =>
+                                        setExpandedEditId(isEditingThis ? null : item.id)
+                                    }
+                                    aria-expanded={isEditingThis}
+                                    aria-label={`Edit ${item.cardName} listing`}
+                                    title='Edit listing inline'
+                                    className='rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
+                                >
+                                    <Pencil className='h-3.5 w-3.5' aria-hidden='true' />
+                                </button>
+                            )}
+                            {canStar && (
                             <button
                                 type='button'
                                 onClick={() => void handleToggleStar(item.id, !isHighlighted)}
@@ -245,6 +283,7 @@ export function PublicTradeListTab({
                                 className='h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-500'
                             />
                         )}
+                        </div>
                     </div>
                     <p className='truncate text-xs text-muted-foreground'>
                         {item.setName} #{item.cardNumber}
@@ -305,6 +344,25 @@ export function PublicTradeListTab({
                         )}
                     </div>
                 </div>
+                </div>
+
+                {canEdit && isEditingThis && (
+                    <div className='mt-3 border-t border-border/60 pt-2'>
+                        <CollectionEntryEditPanel key={item.id} item={item} />
+                        <div className='mt-2 flex justify-end'>
+                            <button
+                                type='button'
+                                onClick={() => {
+                                    setExpandedEditId(null);
+                                    router.refresh();
+                                }}
+                                className='rounded-md border border-border bg-card px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted'
+                            >
+                                Done
+                            </button>
+                        </div>
+                    </div>
+                )}
             </article>
         );
     };
@@ -400,9 +458,28 @@ export function PublicTradeListTab({
                                     ({highlightedItems.length})
                                 </span>
                             </h3>
-                            <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4'>
-                                {highlightedItems.map(renderRow)}
-                            </div>
+                            <TradeHighlightReorder
+                                enabled={isOwner}
+                                onSwap={(a, b) => void handleSwapHighlights(a, b)}
+                            >
+                                <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4'>
+                                    {highlightedItems.map((item) => (
+                                        <HighlightReorderRow
+                                            key={item.id}
+                                            entryId={item.id}
+                                            label={item.cardName}
+                                            disabled={!isOwner}
+                                            className={
+                                                expandedEditId === item.id
+                                                    ? 'sm:col-span-2 lg:col-span-4'
+                                                    : undefined
+                                            }
+                                        >
+                                            {renderRow(item)}
+                                        </HighlightReorderRow>
+                                    ))}
+                                </div>
+                            </TradeHighlightReorder>
                         </section>
                     )}
 
