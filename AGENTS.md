@@ -27,6 +27,14 @@ Hard rules:
 - **Verify schema changes against the real dev DB** (apply, then query) — `prisma generate` and the mocked test suite are blind to the actual database.
 - Prisma blocks destructive commands (`migrate reset`, `db push --force-reset`, `db push --accept-data-loss`) for AI agents until explicit user consent — ask before running those.
 
+## Money & currencies
+
+The money contract lives in `src/shared-types/money.ts` — read it before touching prices, conversions, or money fields:
+
+- **Storage is `Decimal(12,6)`** — 6 decimal places is the single source of truth. The precision is **intentional**: cards can be saved in one currency (e.g. KRW) and viewed/converted in others (USD⇄KRW) and back, and that round-trip must stay lossless at display precision. Never "fix" this to integer cents or float-only storage without owner sign-off.
+- **Convert at full precision; never round mid-pipeline.** Round only at display (`useFormatPrice`/`formatPrice`) and at the API boundary (`round6dp` zod transforms mirror the DB's rounding deterministically).
+- The KRW/JPY input seed *displays* rounded to whole units by design; a format-equality guard stops that display value from being re-saved. Do not remove that guard.
+
 ## Public Roadmap (Issue #188)
 
 The landing page roadmap (`src/components/layout/RoadmapSection.tsx`) pulls directly from pinned GitHub issue **`#188` (*CardLedger Public Roadmap*)** and is kept in sync automatically by `.github/workflows/roadmap-sync.yml`.

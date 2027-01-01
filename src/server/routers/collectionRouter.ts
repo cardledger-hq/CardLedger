@@ -14,6 +14,7 @@ import {
     TradeStatus
 } from '@/prisma/generated/client';
 import { isValidGrade, normalizeCertNumber } from '@/src/shared-types/grading';
+import { round6dp } from '@/src/shared-types/money';
 import { normalizeOptionalText } from '@/src/shared-types/binder';
 import { MAX_TRADE_HIGHLIGHTS } from '@/src/shared-types/wishlist';
 import {
@@ -298,7 +299,7 @@ export const collectionRouter = router({
             z.object({
                 id: z.string(),
                 cardId: z.string(),
-                purchasePrice: z.number().finite().min(0, 'Price cannot be negative'),
+                purchasePrice: z.number().finite().min(0, 'Price cannot be negative').transform(round6dp),
                 variant: z.nativeEnum(CardVariant),
                 condition: z.nativeEnum(CardCondition).default(CardCondition.nearMint),
                 gradingCompany: z.nativeEnum(GradingCompany).nullable().optional(),
@@ -308,6 +309,7 @@ export const collectionRouter = router({
                     .number()
                     .finite()
                     .min(0, 'Estimated value cannot be negative')
+                    .transform(round6dp)
                     .nullable()
                     .optional(),
                 tradeStatus: z.nativeEnum(TradeStatus).default(TradeStatus.NONE),
@@ -315,6 +317,7 @@ export const collectionRouter = router({
                     .number()
                     .finite()
                     .min(0, 'Asking price cannot be negative')
+                    .transform(round6dp)
                     .nullable()
                     .optional(),
                 tradeNote: z.string().max(280).nullable().optional(),
@@ -409,7 +412,7 @@ export const collectionRouter = router({
         .input(
             z.object({
                 entryId: z.string(), // The ID of the CollectionEntry
-                purchasePrice: z.number().finite().min(0, 'Price cannot be negative').optional(),
+                purchasePrice: z.number().finite().min(0, 'Price cannot be negative').transform(round6dp).optional(),
                 variant: z.nativeEnum(CardVariant).optional(),
                 createdAt: z.date().optional(),
                 condition: z.nativeEnum(CardCondition).optional(),
@@ -420,6 +423,7 @@ export const collectionRouter = router({
                     .number()
                     .finite()
                     .min(0, 'Estimated value cannot be negative')
+                    .transform(round6dp)
                     .nullable()
                     .optional(),
                 tradeStatus: z.nativeEnum(TradeStatus).optional(),
@@ -427,6 +431,7 @@ export const collectionRouter = router({
                     .number()
                     .finite()
                     .min(0, 'Asking price cannot be negative')
+                    .transform(round6dp)
                     .nullable()
                     .optional(),
                 tradeNote: z.string().max(280).nullable().optional(),
@@ -790,9 +795,15 @@ export const collectionRouter = router({
             revalidateUserProfileCache(ctx.user.id);
             return { success: true };
         }),
-    getPortfolioHistory: protectedProcedure.query(async ({ ctx }) => {
-        return await getPortfolioValue(ctx.user.id);
-    }),
+    getPortfolioHistory: protectedProcedure
+        // timeZone buckets chart days on the requester's local calendar
+        // (audit G12/bucketing).
+        .input(z.object({ timeZone: z.string().max(64).optional() }).optional())
+        .query(async ({ input, ctx }) => {
+            return await getPortfolioValue(ctx.user.id, {
+                timeZone: input?.timeZone
+            });
+        }),
     pullChanges: protectedProcedure
         .input(z.object({ lastSynced: z.number() }))
         .query(async ({ input, ctx }) => {

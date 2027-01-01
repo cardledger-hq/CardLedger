@@ -323,4 +323,40 @@ describe('getPortfolioValue', () => {
         expect('costBasis' in result[1]).toBe(false);
         expect('costBasis' in result[2]).toBe(false);
     });
+
+    it('buckets chart days on the requester local calendar, not UTC (G12 bucketing)', async () => {
+        // 2027-01-01T02:00Z is 9pm on Dec 31 in New York — a late-evening
+        // purchase that UTC bucketing would push into "tomorrow".
+        mockFindManyCollection.mockResolvedValue([
+            {
+                cardId: 'charizard-base',
+                createdAt: new Date('2027-01-01T02:00:00Z'),
+                purchasePrice: 50.0,
+                variant: CardVariant.Normal,
+                condition: CardCondition.nearMint,
+                customMarketValue: null
+            }
+        ]);
+        mockFindManyPrices.mockResolvedValue([
+            {
+                cardId: 'charizard-base',
+                timestamp: new Date('2026-12-30T00:00:00Z'),
+                tcgNearMint: { toNumber: () => 100 }
+            },
+            {
+                cardId: 'charizard-base',
+                timestamp: new Date('2027-01-01T00:00:00Z'),
+                tcgNearMint: { toNumber: () => 100 }
+            }
+        ]);
+
+        const ny = await getPortfolioValue('user-123', { timeZone: 'America/New_York' });
+        // 2027-01-01T02:00Z is 9pm Dec 31 in New York — the copy joins the
+        // viewer's Dec 31 bucket (priced via the day-start-anchored snapshot).
+        expect(ny.map((p) => p.date)).toContain('2026-12-31');
+
+        const utc = await getPortfolioValue('user-123');
+        expect(utc.map((p) => p.date)).toContain('2027-01-01');
+        expect(utc.map((p) => p.date)).not.toContain('2026-12-31');
+    });
 });
