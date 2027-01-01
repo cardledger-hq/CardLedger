@@ -315,7 +315,10 @@ export const collectionRouter = router({
                     .min(0, 'Asking price cannot be negative')
                     .nullable()
                     .optional(),
-                tradeNote: z.string().max(280).nullable().optional()
+                tradeNote: z.string().max(280).nullable().optional(),
+                // Outbox replays pass their capture time so causally-ordered
+                // mutations (add → edit → delete) keep LWW ordering.
+                clientTimestamp: z.number().optional()
             })
         )
         .mutation(async ({ input, ctx }) => {
@@ -380,7 +383,13 @@ export const collectionRouter = router({
                     purchasePrice,
                     variant: validVariant,
                     ...validatedGrading,
-                    ...validatedTrade
+                    ...validatedTrade,
+                    // Stamp the capture-time LWW timestamp (syncedAt still
+                    // auto-bumps for cross-device propagation).
+                    updatedAt:
+                        input.clientTimestamp !== undefined
+                            ? new Date(input.clientTimestamp)
+                            : undefined
                 },
                 include: entryWithCardInclude
             });
@@ -564,6 +573,11 @@ export const collectionRouter = router({
                 dataToUpdate.grade !== undefined;
             if (!isListingSurfaceUpdate) {
                 updateData.updatedAt = entry.updatedAt;
+            } else {
+                // Stamp the capture-time LWW timestamp so causally-ordered
+                // outbox replays (add → edit → delete) preserve ordering;
+                // syncedAt still auto-bumps for delta sync.
+                updateData.updatedAt = new Date(clientTimestamp);
             }
 
             await prisma.collectionEntry.update({

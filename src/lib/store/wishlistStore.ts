@@ -26,7 +26,12 @@ let pendingPull = false;
 // for the outbox to drain; re-armed on the next processQueue pass.
 let pendingSyncPull = false;
 
-export type FrontendWishlistItem = Omit<WishlistItem, 'targetPrice'> & {
+export type FrontendWishlistItem = Omit<
+    WishlistItem,
+    // `syncedAt` is a server-side delta-sync cursor only; the client tracks
+    // sync progress via `lastSynced` instead.
+    'targetPrice' | 'syncedAt'
+> & {
     targetPrice: number | null;
 };
 
@@ -396,7 +401,12 @@ export const useWishlistStore = create<WishlistStoreState>()(
                         if (mutation.type === 'ADD') {
                             await trpcClient.wishlist.addItem.mutate({
                                 id: mutation.id,
-                                ...mutation.payload
+                                ...mutation.payload,
+                                // Preserve outbox LWW ordering: the created row
+                                // must carry this mutation's capture time, or a
+                                // queued delete replaying after it is wrongly
+                                // ignored as stale (resurrection bug).
+                                clientTimestamp: mutation.timestamp
                             });
                             return 'done';
                         }

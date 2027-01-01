@@ -743,7 +743,12 @@ export const useCollectionStore = create<CollectionStoreState>()(
                                 customMarketValue: mutation.payload.customMarketValue,
                                 tradeStatus: mutation.payload.tradeStatus,
                                 askingPrice: mutation.payload.askingPrice,
-                                tradeNote: mutation.payload.tradeNote
+                                tradeNote: mutation.payload.tradeNote,
+                                // Preserve outbox LWW ordering: the created row
+                                // must carry this mutation's capture time, or a
+                                // queued edit/delete replaying after it is
+                                // wrongly ignored as stale.
+                                clientTimestamp: mutation.timestamp
                             });
                             // Update createdAt to perfectly match the server's database time
                             set((state) => ({

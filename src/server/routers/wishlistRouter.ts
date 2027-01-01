@@ -84,16 +84,19 @@ export const wishlistRouter = router({
         .query(async ({ input, ctx }) => {
             const userId = ctx.user.id;
 
+            // `syncedAt` is the delta-sync cursor (like CollectionEntry's):
+            // outbox replays stamp `updatedAt` with capture-time LWW values,
+            // so `updatedAt` cannot key incremental pulls.
             const changes = await prisma.wishlistItem.findMany({
                 where: {
                     userId,
-                    updatedAt: { gt: new Date(input.lastSynced) }
+                    syncedAt: { gt: new Date(input.lastSynced) }
                 }
             });
 
             const timestamp =
                 changes.length > 0
-                    ? Math.max(...changes.map((c) => c.updatedAt.getTime()))
+                    ? Math.max(...changes.map((c) => c.syncedAt.getTime()))
                     : input.lastSynced;
 
             return {
@@ -121,7 +124,11 @@ export const wishlistRouter = router({
                     .min(0, 'Target price cannot be negative')
                     .nullable()
                     .optional(),
-                notifyEmail: z.boolean().default(false)
+                notifyEmail: z.boolean().default(false),
+                // Outbox replays pass their capture time so causally-ordered
+                // mutations (add → edit → delete) keep LWW ordering on rows
+                // whose create is materialized later server-side.
+                clientTimestamp: z.number().optional()
             })
         )
         .mutation(async ({ input, ctx }) => {
@@ -162,7 +169,13 @@ export const wishlistRouter = router({
                     intent: input.intent,
                     note: normalizeOptionalText(input.note),
                     targetPrice: input.targetPrice ?? null,
-                    notifyEmail: input.notifyEmail
+                    notifyEmail: input.notifyEmail,
+                    // Stamp the capture-time LWW timestamp (see input comment);
+                    // syncedAt still auto-bumps for cross-device propagation.
+                    updatedAt:
+                        input.clientTimestamp !== undefined
+                            ? new Date(input.clientTimestamp)
+                            : undefined
                 }
             });
 
@@ -260,6 +273,9 @@ export const wishlistRouter = router({
             if (updates.note !== undefined) data.note = normalizeOptionalText(updates.note);
             if (updates.targetPrice !== undefined) data.targetPrice = updates.targetPrice;
             if (updates.notifyEmail !== undefined) data.notifyEmail = updates.notifyEmail;
+            // Stamp the capture-time LWW timestamp so later queued mutations
+            // for this row are not treated as stale against server-now.
+            data.updatedAt = new Date(clientTimestamp);
 
             const updated = await prisma.wishlistItem.update({
                 where: { id: itemId },
@@ -297,7 +313,11 @@ export const wishlistRouter = router({
 
             await prisma.wishlistItem.update({
                 where: { id: itemId },
-                data: { deletedAt: new Date(clientTimestamp) }
+                data: {
+                    deletedAt: new Date(clientTimestamp),
+                    // Keep the row's LWW timestamp at the capture time too.
+                    updatedAt: new Date(clientTimestamp)
+                }
             });
 
             await prisma.$executeRaw`SELECT pg_notify('sync_channel', ${userId})`;
