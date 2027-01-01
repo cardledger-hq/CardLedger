@@ -487,4 +487,45 @@ describe('binderStore LWW timestamps & pullChanges race safety', () => {
             'binder.fulfill:sent'
         ]);
     });
+
+    it('serves cached binders offline without a network call (SWR init)', async () => {
+        Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+        try {
+            useBinderStore.setState({
+                userId: null,
+                binders: [makeBinder()],
+                entries: [],
+                lastSynced: Date.now(),
+                offline_mutations: [],
+                status: 'idle'
+            });
+
+            await useBinderStore.getState().initialize('user_1');
+
+            expect(mockGetBindersQuery).not.toHaveBeenCalled();
+            expect(useBinderStore.getState().status).toBe('ready_from_cache');
+        } finally {
+            Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+        }
+    });
+
+    it('pullChanges makes no network call while offline', async () => {
+        Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+        try {
+            useBinderStore.setState({
+                userId: 'user_1',
+                binders: [],
+                entries: [],
+                lastSynced: Date.now(),
+                offline_mutations: [],
+                status: 'ready_from_cache'
+            });
+
+            await useBinderStore.getState().pullChanges();
+
+            expect(mockPullChangesQuery).not.toHaveBeenCalled();
+        } finally {
+            Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+        }
+    });
 });

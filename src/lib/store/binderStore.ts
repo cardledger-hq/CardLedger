@@ -356,6 +356,19 @@ export const useBinderStore = create<BinderStoreState>()(
                     return;
                 }
 
+                // Offline-first: serve the cache (or empty) without a network
+                // attempt — the fetch below is the background refresh.
+                if (isClientOffline()) {
+                    set({
+                        userId,
+                        status:
+                            get().binders.length > 0 || get().entries.length > 0
+                                ? 'ready_from_cache'
+                                : 'idle'
+                    });
+                    return;
+                }
+
                 try {
                     const result = await trpcClient.binder.getBinders.query();
                     const { binders, entries, lastModified } = result;
@@ -1310,6 +1323,7 @@ export const useBinderStore = create<BinderStoreState>()(
             },
 
             pullChanges: async () => {
+                if (isClientOffline()) return;
                 const { lastSynced, userId } = get();
                 if (!userId || !lastSynced) return;
 
