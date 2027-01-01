@@ -333,6 +333,7 @@ model User {
     image         String?
     createdAt     DateTime          @default(now())
     updatedAt     DateTime          @default(now()) @updatedAt
+    syncedAt      DateTime          @default(now()) @updatedAt
     sessions      Session[]
     accounts      Account[]
     collection    CollectionEntry[]
@@ -475,6 +476,8 @@ model ShowcaseCard {
     id        String   @id @default(cuid())
     createdAt DateTime @default(now())
     updatedAt DateTime @default(now()) @updatedAt
+    // Delta-sync cursor (LWW stamps live in updatedAt; see G25).
+    syncedAt  DateTime @default(now()) @updatedAt
 
     userId String
     user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -488,6 +491,7 @@ model ShowcaseCard {
     @@unique([userId, collectionEntryId])
     @@index([userId])
     @@index([userId, updatedAt])
+    @@index([userId, syncedAt])
     @@index([collectionEntryId])
 }
 
@@ -495,6 +499,8 @@ model Binder {
     id        String    @id @default(cuid())
     createdAt DateTime  @default(now())
     updatedAt DateTime  @default(now()) @updatedAt
+    // Delta-sync cursor (LWW stamps live in updatedAt; see G25).
+    syncedAt  DateTime  @default(now()) @updatedAt
     deletedAt DateTime?
 
     userId String
@@ -519,6 +525,7 @@ model Binder {
 
     @@index([userId])
     @@index([userId, updatedAt])
+    @@index([userId, syncedAt])
     @@index([coverCardId])
 }
 
@@ -526,6 +533,8 @@ model BinderEntry {
     id        String    @id @default(cuid())
     createdAt DateTime  @default(now())
     updatedAt DateTime  @default(now()) @updatedAt
+    // Delta-sync cursor (LWW stamps live in updatedAt; see G25).
+    syncedAt  DateTime  @default(now()) @updatedAt
     deletedAt DateTime?
 
     binderId String
@@ -549,6 +558,7 @@ model BinderEntry {
 
     @@index([binderId])
     @@index([binderId, updatedAt])
+    @@index([binderId, syncedAt])
     @@index([collectionEntryId])
     @@index([cardId])
 }

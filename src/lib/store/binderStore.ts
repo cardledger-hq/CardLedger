@@ -123,11 +123,12 @@ function handleBinderMutationError(
     return 'failed';
 }
 
-export type FrontendBinder = Omit<Binder, 'coverCrop'> & {
+export type FrontendBinder = Omit<Binder, 'coverCrop' | 'syncedAt'> & {
     coverCrop: BinderCoverCrop | null;
 };
 
-export type FrontendBinderEntry = BinderEntry;
+// `syncedAt` is a server-side delta-sync cursor only. (G25)
+export type FrontendBinderEntry = Omit<BinderEntry, 'syncedAt'>;
 
 export type CreateBinderInput = {
     name: string;
@@ -1217,7 +1218,9 @@ export const useBinderStore = create<BinderStoreState>()(
                         if (mutation.type === 'CREATE_BINDER') {
                             const created = await trpcClient.binder.createBinder.mutate({
                                 id: mutation.id,
-                                ...mutation.payload
+                                ...mutation.payload,
+                                // Preserve outbox LWW ordering (G25).
+                                clientTimestamp: mutation.timestamp
                             });
                             const normalized = normalizeBinder(created);
                             set((state) => ({
@@ -1263,7 +1266,9 @@ export const useBinderStore = create<BinderStoreState>()(
                         if (mutation.type === 'BULK_ADD_ENTRIES') {
                             await trpcClient.binder.bulkAddEntries.mutate({
                                 binderId: mutation.binderId,
-                                items: mutation.items
+                                items: mutation.items,
+                                // Preserve outbox LWW ordering (G25).
+                                clientTimestamp: mutation.timestamp
                             });
                             return 'done';
                         }

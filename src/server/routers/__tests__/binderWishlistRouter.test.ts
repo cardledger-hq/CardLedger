@@ -192,15 +192,25 @@ describe('binderRouter, wishlistRouter & collectionRouter integrity', () => {
 
         // Pass 1 shifts to positive temp band (+1_000_000), Pass 2 writes final coordinates
         expect(mockTx.binderEntry.update.mock.calls).toEqual([
-            [{ where: { id: 'slot_3' }, data: { slotIndex: 3 + RESIZE_TEMP_SLOT_OFFSET } }],
-            [{ where: { id: 'slot_9' }, data: { slotIndex: 9 + RESIZE_TEMP_SLOT_OFFSET } }],
-            [{ where: { id: 'slot_3' }, data: { slotIndex: 4 } }],
-            [{ where: { id: 'slot_9' }, data: { slotIndex: 12 } }]
+            [
+                {
+                    where: { id: 'slot_3' },
+                    data: { slotIndex: 3 + RESIZE_TEMP_SLOT_OFFSET, updatedAt: new Date(now) }
+                }
+            ],
+            [
+                {
+                    where: { id: 'slot_9' },
+                    data: { slotIndex: 9 + RESIZE_TEMP_SLOT_OFFSET, updatedAt: new Date(now) }
+                }
+            ],
+            [{ where: { id: 'slot_3' }, data: { slotIndex: 4, updatedAt: new Date(now) } }],
+            [{ where: { id: 'slot_9' }, data: { slotIndex: 12, updatedAt: new Date(now) } }]
         ]);
         expect(mockTx.binder.update).toHaveBeenCalledWith(
             expect.objectContaining({
                 where: { id: 'binder_1' },
-                data: { cols: 4, rows: 3 }
+                data: { cols: 4, rows: 3, updatedAt: new Date(now) }
             })
         );
     });
@@ -251,7 +261,7 @@ describe('binderRouter, wishlistRouter & collectionRouter integrity', () => {
         // Older occupant at slot 1 displaced to next open slot (2) first
         expect(mockTx.binderEntry.update).toHaveBeenCalledWith({
             where: { id: 'existing_1' },
-            data: { slotIndex: 2 }
+            data: { slotIndex: 2, updatedAt: new Date(incomingTs) }
         });
         // Newer incoming entry wins slot 1
         expect(mockTx.binderEntry.create).toHaveBeenCalledWith(
@@ -561,7 +571,8 @@ describe('binderRouter, wishlistRouter & collectionRouter integrity', () => {
                 desiredVariant: null,
                 desiredCondition: null,
                 desiredGradingCompany: null,
-                desiredGrade: null
+                desiredGrade: null,
+                updatedAt: new Date(now)
             }
         });
     });
@@ -606,7 +617,7 @@ describe('binderRouter, wishlistRouter & collectionRouter integrity', () => {
         expect(res.needsPull).toBe(false);
         expect(mockTx.binderEntry.update).toHaveBeenCalledWith({
             where: { id: 'entry_old' },
-            data: { deletedAt: new Date(now) }
+            data: { deletedAt: new Date(now), updatedAt: new Date(now) }
         });
         expect(mockTx.binderEntry.create).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -649,15 +660,15 @@ describe('binderRouter, wishlistRouter & collectionRouter integrity', () => {
         expect(res).toEqual({ success: true, ignored: false, needsPull: false });
         expect(mockTx.binderEntry.update).toHaveBeenNthCalledWith(1, {
             where: { id: 'entry_a' },
-            data: { slotIndex: RESIZE_TEMP_SLOT_OFFSET }
+            data: { slotIndex: RESIZE_TEMP_SLOT_OFFSET, updatedAt: new Date(clientTs) }
         });
         expect(mockTx.binderEntry.update).toHaveBeenNthCalledWith(2, {
             where: { id: 'entry_b' },
-            data: { slotIndex: 0 }
+            data: { slotIndex: 0, updatedAt: new Date(clientTs) }
         });
         expect(mockTx.binderEntry.update).toHaveBeenNthCalledWith(3, {
             where: { id: 'entry_a' },
-            data: { slotIndex: 2 }
+            data: { slotIndex: 2, updatedAt: new Date(clientTs) }
         });
     });
 
@@ -829,5 +840,86 @@ describe('binderRouter, wishlistRouter & collectionRouter integrity', () => {
                 syncedAt: { gt: new Date(5000) }
             }
         });
+    });
+
+    it('stamps binder-entry writes with their capture time and keys delta sync on syncedAt (G25)', async () => {
+        const { appRouter } = await import('@/src/server');
+        const caller = appRouter.createCaller({
+            prisma: mockPrisma as never,
+            user: authedUser,
+            headers: new Headers()
+        });
+
+        // updateEntry stamps updatedAt with the capture time.
+        mockPrisma.binderEntry.findFirst.mockResolvedValueOnce({
+            id: 'be_1',
+            binderId: 'b_1',
+            userId: 'user_1',
+            slotIndex: 0,
+            collectionEntryId: 'copy_1',
+            cardId: null,
+            note: null,
+            desiredVariant: null,
+            desiredCondition: null,
+            desiredGradingCompany: null,
+            desiredGrade: null,
+            createdAt: new Date(1000),
+            updatedAt: new Date(1000),
+            syncedAt: new Date(1000),
+            deletedAt: null
+        });
+        mockPrisma.binderEntry.update.mockResolvedValueOnce({ id: 'be_1' });
+
+        await caller.binder.updateEntry({
+            entryId: 'be_1',
+            note: 'edited',
+            clientTimestamp: 2000
+        });
+
+        expect(mockPrisma.binderEntry.update).toHaveBeenCalledWith(
+            expect.objectContaining({
+                data: expect.objectContaining({ updatedAt: new Date(2000) })
+            })
+        );
+
+        // A queued delete that follows a queued create wins LWW once the create
+        // stamps its capture time (row updatedAt == create capture).
+        mockPrisma.binderEntry.findFirst.mockResolvedValueOnce({
+            id: 'be_1',
+            binderId: 'b_1',
+            userId: 'user_1',
+            createdAt: new Date(1000),
+            updatedAt: new Date(1000),
+            syncedAt: new Date(1000),
+            deletedAt: null
+        });
+        const removeResult = await caller.binder.removeEntry({
+            entryId: 'be_1',
+            clientTimestamp: 3000
+        });
+        expect(removeResult.ignored).toBe(false);
+        expect(mockPrisma.binderEntry.update).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                data: expect.objectContaining({
+                    deletedAt: new Date(3000),
+                    updatedAt: new Date(3000)
+                })
+            })
+        );
+
+        // Delta sync keys on syncedAt, not updatedAt.
+        mockPrisma.binder.findMany.mockResolvedValueOnce([]);
+        mockPrisma.binderEntry.findMany.mockResolvedValueOnce([]);
+        await caller.binder.pullChanges({ lastSynced: 5000 });
+        expect(mockPrisma.binder.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: expect.objectContaining({ syncedAt: { gt: new Date(5000) } })
+            })
+        );
+        expect(mockPrisma.binderEntry.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: expect.objectContaining({ syncedAt: { gt: new Date(5000) } })
+            })
+        );
     });
 });
