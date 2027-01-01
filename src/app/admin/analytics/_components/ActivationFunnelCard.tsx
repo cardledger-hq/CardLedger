@@ -1,14 +1,10 @@
 'use client';
 
 import type { ActivationFunnelStep } from '@/src/shared-types/adminAnalytics';
+import { formatPercent } from './format';
 
 interface ActivationFunnelCardProps {
     steps: ActivationFunnelStep[];
-}
-
-function formatPct(rate: number | null): string {
-    if (rate === null) return '—';
-    return `${rate.toFixed(rate % 1 === 0 ? 0 : 1)}%`;
 }
 
 export function ActivationFunnelCard({ steps }: ActivationFunnelCardProps) {
@@ -42,7 +38,7 @@ export function ActivationFunnelCard({ steps }: ActivationFunnelCardProps) {
                                 </div>
                                 <div className='shrink-0 tabular-nums'>
                                     <span className='font-semibold text-foreground'>
-                                        {formatPct(step.rate)}
+                                        {formatPercent(step.rate)}
                                     </span>
                                     <span className='ml-1.5 text-muted-foreground'>
                                         ({step.count}/{step.denominator})

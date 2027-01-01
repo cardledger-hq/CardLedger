@@ -155,6 +155,20 @@ export function formatGradeBadge(
     return `${company} ${option ? option.shortLabel : grade}`;
 }
 
+/** Display label for a raw (ungraded) copy — single source of the string. */
+export const RAW_CONDITION_LABEL = 'Raw (NM)';
+
+/** Condition display label: grade badge for slabs, RAW_CONDITION_LABEL otherwise. */
+export function formatConditionLabel(
+    condition: CardCondition | null | undefined,
+    gradingCompany: GradingCompany | null | undefined,
+    grade: string | null | undefined
+): string {
+    return condition === CardCondition.graded && gradingCompany && grade
+        ? formatGradeBadge(gradingCompany, grade)
+        : RAW_CONDITION_LABEL;
+}
+
 /** Full readable label: e.g. "PSA 10", "BGS 10 Black Label", "CGC 10 Pristine" */
 export function formatGradeFull(
     company: GradingCompany | null | undefined,

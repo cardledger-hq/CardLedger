@@ -246,6 +246,8 @@ function BinderSideNavRail({
 
 function BinderPocketCellView({
     slotIndex,
+    pocketNumber,
+    pageIndex,
     entry,
     isTargeted,
     isSidebarDragging,
@@ -255,6 +257,8 @@ function BinderPocketCellView({
     onSelectEmpty
 }: {
     slotIndex: number;
+    pocketNumber: number;
+    pageIndex: number;
     entry: ResolvedBinderSlot | null;
     isTargeted: boolean;
     isSidebarDragging: boolean;
@@ -311,7 +315,7 @@ function BinderPocketCellView({
                     {...attributes}
                     role='button'
                     tabIndex={0}
-                    aria-label={`${entry.cardName}${entry.isChase ? ' (Chase)' : ''}, pocket ${slotIndex + 1}. Press Enter for details or Space to drag.`}
+                    aria-label={`${entry.cardName}${entry.isChase ? ' (Chase)' : ''}, pocket ${pocketNumber} (page ${pageIndex + 1}). Press Enter for details or Space to drag.`}
                     onClick={() => onSelectFilled(entry)}
                     onBlur={() => {
                         enterPressedHereRef.current = false;
@@ -371,7 +375,7 @@ function BinderPocketCellView({
             ) : (
                 <button
                     type='button'
-                    aria-label={`Add card to pocket ${slotIndex + 1}`}
+                    aria-label={`Add card to pocket ${pocketNumber} (page ${pageIndex + 1})`}
                     aria-pressed={isTargeted}
                     onClick={() => onSelectEmpty(slotIndex)}
                     className={`flex h-full w-full items-center justify-center rounded-[6px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
@@ -1000,9 +1004,11 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
         </div>
     );
 
-    const renderPocketCell = (pocket: BinderPocketCell) => (
+    const renderPocketCell = (pocket: BinderPocketCell, pageIndex: number) => (
         <BinderPocketCellView
             slotIndex={pocket.slotIndex}
+            pocketNumber={pocket.row * binder.cols + pocket.col + 1}
+            pageIndex={pageIndex}
             entry={pocket.entry}
             isTargeted={effectiveTargetedSlotIndex === pocket.slotIndex}
             isSidebarDragging={isSidebarDragging}
@@ -1129,7 +1135,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
                             : `Showing page ${safeStartPage + 1} of ${displayTotalPages}.`
                         : `Showing list view of ${resolvedSlots.length} cards.`}
                     {effectiveTargetedSlotIndex !== null
-                        ? ` Targeting pocket ${effectiveTargetedSlotIndex + 1}.`
+                        ? ` Targeting pocket ${(effectiveTargetedSlotIndex % (binder.cols * binder.rows)) + 1} (page ${Math.floor(effectiveTargetedSlotIndex / (binder.cols * binder.rows)) + 1}).`
                         : ''}
                 </div>
 

@@ -317,11 +317,14 @@ async function fetchProjectStages(
     projectToken: string
 ): Promise<Map<number, SyncRoadmapStage>> {
     const stages = new Map<number, SyncRoadmapStage>();
+    // Cursor pagination: a single items(first: 100) silently truncated large
+    // projects (audit G10).
     const query = `
-        query($org: String!, $projectNumber: Int!) {
+        query($org: String!, $projectNumber: Int!, $after: String) {
             organization(login: $org) {
                 projectV2(number: $projectNumber) {
-                    items(first: 100) {
+                    items(first: 100, after: $after) {
+                        pageInfo { hasNextPage endCursor }
                         nodes {
                             status: fieldValueByName(name: "Status") {
                                 ... on ProjectV2ItemFieldSingleSelectValue { name }
@@ -336,36 +339,54 @@ async function fetchProjectStages(
         }
     `;
 
-    try {
-        const res = await fetchJson<{
-            data?: {
-                organization?: {
-                    projectV2?: {
-                        items?: {
-                            nodes?: {
-                                status?: { name?: string | null } | null;
-                                content?: { number?: number; state?: string } | null;
-                            }[];
-                        };
+    type ProjectItemsResponse = {
+        data?: {
+            organization?: {
+                projectV2?: {
+                    items?: {
+                        pageInfo?: { hasNextPage?: boolean; endCursor?: string | null } | null;
+                        nodes?: {
+                            status?: { name?: string | null } | null;
+                            content?: { number?: number; state?: string } | null;
+                        }[];
                     };
                 };
             };
-        }>('https://api.github.com/graphql', projectToken, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ query, variables: { org, projectNumber } })
-        });
+        };
+    };
 
-        const nodes = res.data?.organization?.projectV2?.items?.nodes ?? [];
-        for (const node of nodes) {
-            const num = node.content?.number;
-            const rawStatus = node.status?.name?.trim().toLowerCase();
-            if (typeof num !== 'number' || !rawStatus) continue;
-            const stage = PROJECT_STATUS_TO_STAGE[rawStatus];
-            if (stage) {
-                stages.set(num, stage);
+    try {
+        let after: string | null = null;
+        const seenCursors = new Set<string>();
+        do {
+            const res: ProjectItemsResponse = await fetchJson<ProjectItemsResponse>(
+                'https://api.github.com/graphql',
+                projectToken,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query, variables: { org, projectNumber, after } })
+                }
+            );
+
+            const items = res.data?.organization?.projectV2?.items;
+            for (const node of items?.nodes ?? []) {
+                const num = node.content?.number;
+                const rawStatus = node.status?.name?.trim().toLowerCase();
+                if (typeof num !== 'number' || !rawStatus) continue;
+                const stage = PROJECT_STATUS_TO_STAGE[rawStatus];
+                if (stage) {
+                    stages.set(num, stage);
+                }
             }
-        }
+            after = items?.pageInfo?.hasNextPage ? (items.pageInfo.endCursor ?? null) : null;
+            // Defensive: a stuck cursor with hasNextPage must not loop forever.
+            if (after && seenCursors.has(after)) {
+                console.warn('Project #2 sync: repeated cursor, stopping pagination.');
+                after = null;
+            }
+            if (after) seenCursors.add(after);
+        } while (after);
     } catch (error) {
         console.warn('Skipping Project #2 sync (optional PROJECT_SYNC_TOKEN error):', error);
     }

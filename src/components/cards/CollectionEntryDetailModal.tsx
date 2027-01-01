@@ -22,7 +22,11 @@ import {
     TradeStatus
 } from '@/prisma/generated/enums';
 import { formatBinderDate } from '@/src/shared-types/binderView';
-import { formatGradeBadge, getGradePillClassName } from '@/src/shared-types/grading';
+import {
+    RAW_CONDITION_LABEL,
+    formatGradeBadge,
+    getGradePillClassName
+} from '@/src/shared-types/grading';
 import type { SocialHandles } from '@/src/shared-types/profile';
 import {
     hasActiveSocials,
@@ -319,7 +323,7 @@ export function CollectionEntryDetailModal({
                                     </span>
                                 ) : (
                                     <span className='rounded border border-border bg-muted/40 px-2 py-0.5 text-muted-foreground'>
-                                        Raw (NM)
+                                        {RAW_CONDITION_LABEL}
                                     </span>
                                 )}
                                 {isTradeOrSale && (

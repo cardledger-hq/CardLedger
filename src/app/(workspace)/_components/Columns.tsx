@@ -9,6 +9,7 @@ import { getTcgPlayerUrl } from '@/src/utils/tcgplayer';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { CardCondition, CardVariant, GradingCompany, TradeStatus } from '@/prisma/generated/enums';
 import {
+    RAW_CONDITION_LABEL,
     formatGradeBadge,
     getCertLookupUrl,
     getEbaySoldUrl,
@@ -128,7 +129,7 @@ export function createPortfolioColumns(
                 if (!isGraded) {
                     return (
                         <span className='inline-flex items-center rounded-md border border-border bg-muted/60 px-2 py-1 text-xs font-medium text-muted-foreground'>
-                            Raw (NM)
+                            {RAW_CONDITION_LABEL}
                         </span>
                     );
                 }

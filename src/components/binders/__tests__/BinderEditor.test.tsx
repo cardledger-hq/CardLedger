@@ -412,7 +412,7 @@ describe('BinderSpreadEditor (BDD)', () => {
         expect(emptyPocket.getAttribute('data-targeted')).toBeNull();
         fireEvent.click(within(emptyPocket).getByRole('button', { name: /Add card to pocket 2/i }));
         expect(emptyPocket.getAttribute('data-targeted')).toBe('true');
-        expect(liveStatus?.textContent).toContain('Targeting pocket 2.');
+        expect(liveStatus?.textContent).toContain('Targeting pocket 2 (page 1)');
 
         // Remove page starts disabled, then enables after Add pages via right rail
         const removePageBtn = screen.getByRole('button', { name: /Remove page/i });

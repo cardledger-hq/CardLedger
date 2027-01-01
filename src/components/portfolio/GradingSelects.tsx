@@ -9,7 +9,11 @@ import {
     SelectValue
 } from '@/src/components/ui/select';
 import { GradingCompany } from '@/prisma/generated/enums';
-import { GRADER_SCALES, GRADING_COMPANIES } from '@/src/shared-types/grading';
+import {
+    GRADER_SCALES,
+    GRADING_COMPANIES,
+    RAW_CONDITION_LABEL
+} from '@/src/shared-types/grading';
 
 /** Sentinel select value for "unset / any" options in nullable grading forms. */
 export const ANY_VALUE = '__ANY__';
@@ -163,7 +167,7 @@ export function ConditionToggle({
                             : 'text-muted-foreground hover:text-foreground'
                     }`}
                 >
-                    Raw (NM)
+                    {RAW_CONDITION_LABEL}
                 </button>
                 <button
                     type='button'
