@@ -5,6 +5,7 @@ import { prisma } from '@/src/lib/prisma';
 import { revalidateUserProfileCache } from '@/src/services/profileService';
 import { loadPublicBinderSpecsForViewer } from '@/src/server/lib/publicBinderAccess';
 import { TRPCError } from '@trpc/server';
+import { round6dp } from '@/src/shared-types/money';
 import {
     CardCondition,
     CardVariant,
@@ -123,6 +124,7 @@ export const wishlistRouter = router({
                     .number()
                     .finite()
                     .min(0, 'Target price cannot be negative')
+                        .transform(round6dp)
                     .nullable()
                     .optional(),
                 notifyEmail: z.boolean().default(false),
@@ -203,6 +205,7 @@ export const wishlistRouter = router({
                     .number()
                     .finite()
                     .min(0, 'Target price cannot be negative')
+                        .transform(round6dp)
                     .nullable()
                     .optional(),
                 notifyEmail: z.boolean().optional(),
