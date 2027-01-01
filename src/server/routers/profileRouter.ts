@@ -57,6 +57,7 @@ const MY_PROFILE_SELECT = {
     avatarCrop: true,
     showcaseBinderId: true,
     updatedAt: true,
+    syncedAt: true,
     createdAt: true
 } as const;
 
@@ -78,6 +79,7 @@ type SelectedMyProfile = {
     avatarCrop: Prisma.JsonValue | null;
     showcaseBinderId: string | null;
     updatedAt: Date;
+    syncedAt: Date;
     createdAt: Date;
 };
 
@@ -133,7 +135,8 @@ export const profileRouter = router({
                     id: true,
                     slotIndex: true,
                     collectionEntryId: true,
-                    updatedAt: true
+                    updatedAt: true,
+                    syncedAt: true
                 }
             })
         ]);
@@ -171,8 +174,8 @@ export const profileRouter = router({
                 }),
                 prisma.showcaseCard.findFirst({
                     where: { userId },
-                    orderBy: { updatedAt: 'desc' },
-                    select: { updatedAt: true }
+                    orderBy: { syncedAt: 'desc' },
+                    select: { syncedAt: true }
                 })
             ]);
 
@@ -185,9 +188,10 @@ export const profileRouter = router({
                 };
             }
 
-            const profileChanged = user.updatedAt.getTime() > since.getTime();
+            // syncedAt is the delta-sync cursor (updatedAt carries LWW stamps). (G25)
+            const profileChanged = user.syncedAt.getTime() > since.getTime();
             const showcaseChanged =
-                latestShowcase !== null && latestShowcase.updatedAt.getTime() > since.getTime();
+                latestShowcase !== null && latestShowcase.syncedAt.getTime() > since.getTime();
 
             if (!profileChanged && !showcaseChanged) {
                 return {
@@ -208,16 +212,17 @@ export const profileRouter = router({
                     id: true,
                     slotIndex: true,
                     collectionEntryId: true,
-                    updatedAt: true
+                    updatedAt: true,
+                    syncedAt: true
                 }
             });
 
             const timestamps = [
-                user.updatedAt.getTime(),
-                ...showcaseCards.map((c) => c.updatedAt.getTime())
+                user.syncedAt.getTime(),
+                ...showcaseCards.map((c) => c.syncedAt.getTime())
             ];
             if (latestShowcase) {
-                timestamps.push(latestShowcase.updatedAt.getTime());
+                timestamps.push(latestShowcase.syncedAt.getTime());
             }
 
             return {
@@ -476,6 +481,9 @@ export const profileRouter = router({
                 };
             }
 
+            // Stamp the capture-time LWW timestamp (syncedAt auto-bumps for
+            // cross-device propagation). (G25)
+            data.updatedAt = new Date(input.clientTimestamp);
             const updated = await prisma.user.update({
                 where: { id: userId },
                 data,

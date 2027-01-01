@@ -77,12 +77,12 @@ async function applyLwwDisplacement(
         // displaced older occupant shifts losslessly to nextFreeSlot.
         await tx.binderEntry.update({
             where: { id: occupant.id },
-            data: { slotIndex: nextFreeSlot }
+            data: { slotIndex: nextFreeSlot, updatedAt: new Date(clientTimestamp) }
         });
         if (incomingEntryId !== null) {
             await tx.binderEntry.update({
                 where: { id: incomingEntryId },
-                data: { slotIndex: requestedSlot }
+                data: { slotIndex: requestedSlot, updatedAt: new Date(clientTimestamp) }
             });
         }
         return { finalSlotForIncoming: requestedSlot };
@@ -93,7 +93,7 @@ async function applyLwwDisplacement(
     if (incomingEntryId !== null) {
         await tx.binderEntry.update({
             where: { id: incomingEntryId },
-            data: { slotIndex: nextFreeSlot }
+            data: { slotIndex: nextFreeSlot, updatedAt: new Date(clientTimestamp) }
         });
     }
     return { finalSlotForIncoming: nextFreeSlot };
@@ -120,6 +120,7 @@ const BINDER_CLIENT_SELECT = {
     id: true,
     createdAt: true,
     updatedAt: true,
+    syncedAt: true,
     deletedAt: true,
     userId: true,
     name: true,
@@ -194,21 +195,21 @@ export const binderRouter = router({
                 prisma.binder.findMany({
                     where: {
                         userId,
-                        updatedAt: { gt: since }
+                        syncedAt: { gt: since }
                     },
                     select: BINDER_CLIENT_SELECT
                 }),
                 prisma.binderEntry.findMany({
                     where: {
                         binder: { userId },
-                        updatedAt: { gt: since }
+                        syncedAt: { gt: since }
                     }
                 })
             ]);
 
             const allTimestamps = [
-                ...binders.map((b) => b.updatedAt.getTime()),
-                ...entries.map((e) => e.updatedAt.getTime())
+                ...binders.map((b) => b.syncedAt.getTime()),
+                ...entries.map((e) => e.syncedAt.getTime())
             ];
 
             const timestamp =
@@ -237,7 +238,10 @@ export const binderRouter = router({
                 hidePrices: z.boolean().default(false),
                 color: colorSchema,
                 coverCardId: z.string().nullable().optional(),
-                coverCrop: coverCropSchema
+                coverCrop: coverCropSchema,
+                // Outbox replays pass their capture time so causally-ordered
+                // mutations keep LWW ordering (G25).
+                clientTimestamp: z.number().optional()
             })
         )
         .mutation(async ({ input, ctx }) => {
@@ -305,6 +309,10 @@ export const binderRouter = router({
                     userId,
                     name: input.name,
                     slug: resolvedSlug,
+                    updatedAt:
+                        input.clientTimestamp !== undefined
+                            ? new Date(input.clientTimestamp)
+                            : undefined,
                     description: normalizeOptionalText(input.description),
                     visibility: input.visibility,
                     cols: input.cols,
@@ -415,6 +423,7 @@ export const binderRouter = router({
                 }
             }
 
+            data.updatedAt = new Date(clientTimestamp);
             const updated = await prisma.binder.update({
                 where: { id: binderId },
                 data,
@@ -460,12 +469,12 @@ export const binderRouter = router({
             await prisma.$transaction(async (tx) => {
                 await tx.binder.update({
                     where: { id: binderId },
-                    data: { deletedAt },
+                    data: { deletedAt, updatedAt: new Date(clientTimestamp) },
                     select: { id: true }
                 });
                 await tx.binderEntry.updateMany({
                     where: { binderId, deletedAt: null },
-                    data: { deletedAt }
+                    data: { deletedAt, updatedAt: new Date(clientTimestamp) }
                 });
                 await tx.user.updateMany({
                     where: { id: userId, showcaseBinderId: binderId },
@@ -550,21 +559,27 @@ export const binderRouter = router({
                     for (const move of plan.moves) {
                         await tx.binderEntry.update({
                             where: { id: move.id },
-                            data: { slotIndex: move.oldSlotIndex + RESIZE_TEMP_SLOT_OFFSET }
+                            data: {
+                                slotIndex: move.oldSlotIndex + RESIZE_TEMP_SLOT_OFFSET,
+                                updatedAt: new Date(clientTimestamp)
+                            }
                         });
                     }
                     // Pass 2: assign final remapped slot indices (also bumps updatedAt)
                     for (const move of plan.moves) {
                         await tx.binderEntry.update({
                             where: { id: move.id },
-                            data: { slotIndex: move.newSlotIndex }
+                            data: {
+                                slotIndex: move.newSlotIndex,
+                                updatedAt: new Date(clientTimestamp)
+                            }
                         });
                     }
                 }
 
                 const updatedBinder = await tx.binder.update({
                     where: { id: binderId },
-                    data: { cols, rows },
+                    data: { cols, rows, updatedAt: new Date(clientTimestamp) },
                     select: BINDER_CLIENT_SELECT
                 });
 
@@ -735,7 +750,10 @@ export const binderRouter = router({
                         // Explicit swap-out drop from sidebar onto an occupied pocket
                         await tx.binderEntry.update({
                             where: { id: occupant.id },
-                            data: { deletedAt: new Date(input.clientTimestamp) }
+                            data: {
+                                deletedAt: new Date(input.clientTimestamp),
+                                updatedAt: new Date(input.clientTimestamp)
+                            }
                         });
                         finalSlot = requestedSlot;
                     } else {
@@ -759,7 +777,8 @@ export const binderRouter = router({
                         collectionEntryId: isOwned ? input.collectionEntryId! : null,
                         cardId: isChase ? input.cardId! : null,
                         ...desiredFields,
-                        note: cleanNote
+                        note: cleanNote,
+                        updatedAt: new Date(input.clientTimestamp)
                     }
                 });
 
@@ -787,7 +806,8 @@ export const binderRouter = router({
                         })
                     )
                     .min(1)
-                    .max(200)
+                    .max(200),
+                clientTimestamp: z.number().optional()
             })
         )
         .mutation(async ({ input, ctx }) => {
@@ -852,7 +872,11 @@ export const binderRouter = router({
                             binderId: input.binderId,
                             slotIndex,
                             collectionEntryId: item.collectionEntryId,
-                            note: normalizeOptionalText(item.note)
+                            note: normalizeOptionalText(item.note),
+                            updatedAt:
+                                input.clientTimestamp !== undefined
+                                    ? new Date(input.clientTimestamp)
+                                    : undefined
                         }
                     });
                     createdEntries.push(created);
@@ -916,7 +940,7 @@ export const binderRouter = router({
                 if (!occupant) {
                     await tx.binderEntry.update({
                         where: { id: entry.id },
-                        data: { slotIndex: targetSlotIndex }
+                        data: { slotIndex: targetSlotIndex, updatedAt: new Date(clientTimestamp) }
                     });
                     return { needsPull: false };
                 }
@@ -925,15 +949,18 @@ export const binderRouter = router({
                     // Safe 3-step swap using positive temp offset
                     await tx.binderEntry.update({
                         where: { id: entry.id },
-                        data: { slotIndex: entry.slotIndex + RESIZE_TEMP_SLOT_OFFSET }
+                        data: {
+                            slotIndex: entry.slotIndex + RESIZE_TEMP_SLOT_OFFSET,
+                            updatedAt: new Date(clientTimestamp)
+                        }
                     });
                     await tx.binderEntry.update({
                         where: { id: occupant.id },
-                        data: { slotIndex: entry.slotIndex }
+                        data: { slotIndex: entry.slotIndex, updatedAt: new Date(clientTimestamp) }
                     });
                     await tx.binderEntry.update({
                         where: { id: entry.id },
-                        data: { slotIndex: targetSlotIndex }
+                        data: { slotIndex: targetSlotIndex, updatedAt: new Date(clientTimestamp) }
                     });
                     return { needsPull: false };
                 }
@@ -1098,6 +1125,7 @@ export const binderRouter = router({
                 }
             }
 
+            data.updatedAt = new Date(clientTimestamp);
             const updated = await prisma.binderEntry.update({
                 where: { id: entryId },
                 data
@@ -1136,7 +1164,10 @@ export const binderRouter = router({
 
             await prisma.binderEntry.update({
                 where: { id: entryId },
-                data: { deletedAt: new Date(clientTimestamp) }
+                data: {
+                    deletedAt: new Date(clientTimestamp),
+                    updatedAt: new Date(clientTimestamp)
+                }
             });
 
             await notifyBinderChanged(userId, entry.binderId);
