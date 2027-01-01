@@ -16,7 +16,7 @@ export function Footer() {
                                 assets, and visualize your portfolio.
                             </p>
                         </div>
-                        <p className='text-xs'>© 2026 CardLedger. All rights reserved.</p>
+                        <p className='text-xs'>© 2027 CardLedger. All rights reserved.</p>
                     </div>
 
                     {/* Quick Links */}
