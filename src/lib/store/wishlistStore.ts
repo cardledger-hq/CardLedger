@@ -149,6 +149,16 @@ export const useWishlistStore = create<WishlistStoreState>()(
                     return;
                 }
 
+                // Offline-first: serve the cache (or empty) without a network
+                // attempt — the fetch below is the background refresh.
+                if (isClientOffline()) {
+                    set({
+                        userId,
+                        status: get().items.length > 0 ? 'ready_from_cache' : 'idle'
+                    });
+                    return;
+                }
+
                 try {
                     const result = await trpcClient.wishlist.getWishlist.query();
                     const { items, lastModified } = result;
@@ -443,6 +453,7 @@ export const useWishlistStore = create<WishlistStoreState>()(
             },
 
             pullChanges: async () => {
+                if (isClientOffline()) return;
                 const { lastSynced, userId, items } = get();
                 if (!userId || !lastSynced) return;
 

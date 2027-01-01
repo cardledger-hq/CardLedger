@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useParams } from 'next/navigation';
 import { useAuthSession } from '@/src/providers/SessionProvider';
 import { useBinderStore } from '@/src/lib/store/binderStore';
 import { useCollectionStore } from '@/src/lib/store/collectionStore';
@@ -10,9 +9,10 @@ import { useCardStore } from '@/src/lib/store/cardStore';
 import { BinderSpreadEditor } from '@/src/components/binders/BinderSpreadEditor';
 import { Skeleton } from '@/src/components/ui/skeleton';
 
-export function BinderEditorRouteClient({ binderId: propBinderId }: { binderId?: string }) {
-    const params = useParams<{ binderId?: string }>();
-    const resolvedId = propBinderId ?? params?.binderId ?? '';
+// `binderId` is passed by the server page (or the offline route) — no
+// useParams() here: URL hooks in client components block prerendering on
+// dynamic routes outside a Suspense boundary (Next 16.3 instant navigation).
+export function BinderEditorRouteClient({ binderId: resolvedId = '' }: { binderId?: string }) {
 
     const { data: session } = useAuthSession();
     const initializeBinders = useBinderStore((s) => s.initialize);
@@ -41,13 +41,18 @@ export function BinderEditorRouteClient({ binderId: propBinderId }: { binderId?:
         (binderStatus === 'loading' && bindersCount === 0) ||
         (cardMapSize === 0 && bindersCount > 0)
     ) {
-        return (
-            <div className='animate-pulse space-y-4'>
-                <Skeleton className='h-16 w-full rounded-xl' />
-                <Skeleton className='h-[520px] w-full rounded-xl' />
-            </div>
-        );
+        return <BinderEditorRouteSkeleton />;
     }
 
     return <BinderSpreadEditor key={resolvedId} binderId={resolvedId} />;
+}
+
+/** Streaming placeholder for the route's Suspense boundary (prerender-safe). */
+export function BinderEditorRouteSkeleton() {
+    return (
+        <div className='animate-pulse space-y-4'>
+            <Skeleton className='h-16 w-full rounded-xl' />
+            <Skeleton className='h-[520px] w-full rounded-xl' />
+        </div>
+    );
 }

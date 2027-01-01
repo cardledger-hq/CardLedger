@@ -181,6 +181,16 @@ export const useCollectionStore = create<CollectionStoreState>()(
                     return;
                 }
 
+                // Offline-first: serve the cache (or empty) without a network
+                // attempt — the fetch below is the background refresh.
+                if (isClientOffline()) {
+                    set({
+                        userId,
+                        status: get().entries.length > 0 ? 'ready_from_cache' : 'idle'
+                    });
+                    return;
+                }
+
                 try {
                     const result = await trpcClient.collection.getCollection.query();
                     const { entries: serverEntries, lastModified: serverTimestamp } = result;
@@ -822,6 +832,7 @@ export const useCollectionStore = create<CollectionStoreState>()(
                 }
             },
             pullChanges: async () => {
+                if (isClientOffline()) return;
                 const { lastSynced, userId, entries } = get();
                 if (!userId || !lastSynced) return;
 
