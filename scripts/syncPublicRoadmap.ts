@@ -357,6 +357,7 @@ async function fetchProjectStages(
 
     try {
         let after: string | null = null;
+        const seenCursors = new Set<string>();
         do {
             const res: ProjectItemsResponse = await fetchJson<ProjectItemsResponse>(
                 'https://api.github.com/graphql',
@@ -379,6 +380,12 @@ async function fetchProjectStages(
                 }
             }
             after = items?.pageInfo?.hasNextPage ? (items.pageInfo.endCursor ?? null) : null;
+            // Defensive: a stuck cursor with hasNextPage must not loop forever.
+            if (after && seenCursors.has(after)) {
+                console.warn('Project #2 sync: repeated cursor, stopping pagination.');
+                after = null;
+            }
+            if (after) seenCursors.add(after);
         } while (after);
     } catch (error) {
         console.warn('Skipping Project #2 sync (optional PROJECT_SYNC_TOKEN error):', error);
