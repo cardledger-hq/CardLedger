@@ -61,3 +61,6 @@ next-env.d.ts
 # Generated PWA service worker (built by scripts/buildSw.ts)
 /public/sw.js
 /public/sw.js.map
+# Vercel CLI local state (vercel link/pull/build)
+.env.local
+.vercel/
