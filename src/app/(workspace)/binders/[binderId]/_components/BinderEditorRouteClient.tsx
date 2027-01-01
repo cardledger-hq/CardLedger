@@ -41,13 +41,18 @@ export function BinderEditorRouteClient({ binderId: resolvedId = '' }: { binderI
         (binderStatus === 'loading' && bindersCount === 0) ||
         (cardMapSize === 0 && bindersCount > 0)
     ) {
-        return (
-            <div className='animate-pulse space-y-4'>
-                <Skeleton className='h-16 w-full rounded-xl' />
-                <Skeleton className='h-[520px] w-full rounded-xl' />
-            </div>
-        );
+        return <BinderEditorRouteSkeleton />;
     }
 
     return <BinderSpreadEditor key={resolvedId} binderId={resolvedId} />;
+}
+
+/** Streaming placeholder for the route's Suspense boundary (prerender-safe). */
+export function BinderEditorRouteSkeleton() {
+    return (
+        <div className='animate-pulse space-y-4'>
+            <Skeleton className='h-16 w-full rounded-xl' />
+            <Skeleton className='h-[520px] w-full rounded-xl' />
+        </div>
+    );
 }
