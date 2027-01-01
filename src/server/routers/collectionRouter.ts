@@ -790,9 +790,15 @@ export const collectionRouter = router({
             revalidateUserProfileCache(ctx.user.id);
             return { success: true };
         }),
-    getPortfolioHistory: protectedProcedure.query(async ({ ctx }) => {
-        return await getPortfolioValue(ctx.user.id);
-    }),
+    getPortfolioHistory: protectedProcedure
+        // timeZone buckets chart days on the requester's local calendar
+        // (audit G12/bucketing).
+        .input(z.object({ timeZone: z.string().max(64).optional() }).optional())
+        .query(async ({ input, ctx }) => {
+            return await getPortfolioValue(ctx.user.id, {
+                timeZone: input?.timeZone
+            });
+        }),
     pullChanges: protectedProcedure
         .input(z.object({ lastSynced: z.number() }))
         .query(async ({ input, ctx }) => {

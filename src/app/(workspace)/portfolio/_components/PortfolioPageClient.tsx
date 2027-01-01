@@ -9,7 +9,15 @@ export function PortfolioPageClient() {
     const { session, isAuthPending, serializedEntries, isLoading, hasData } =
         useDashboardCollectionData();
 
-    const { data: portfolioHistory } = trpc.collection.getPortfolioHistory.useQuery(undefined, {
+    const { data: portfolioHistory } = trpc.collection.getPortfolioHistory.useQuery(
+        {
+            // Bucket chart days on this viewer's local calendar (audit G12).
+            timeZone:
+                typeof window !== 'undefined'
+                    ? Intl.DateTimeFormat().resolvedOptions().timeZone
+                    : undefined
+        },
+        {
         enabled: !!session?.user
     });
 

@@ -85,11 +85,32 @@ export type PublicPortfolioChartPoint = {
 
 export type GetPortfolioValueOptions = {
     includeCostBasis?: boolean;
+    /** IANA timezone for chart day bucketing (defaults to UTC). */
+    timeZone?: string;
 };
+
+/**
+ * Calendar day key ('YYYY-MM-DD') for an instant in a given IANA timezone.
+ * Chart series are bucketed on the requester's local day so the "today" point
+ * matches their calendar — UTC bucketing shifted late-evening purchases into
+ * tomorrow. (audit G12/bucketing)
+ */
+export function localDayKey(instant: Date, timeZone: string): string {
+    try {
+        return new Intl.DateTimeFormat('en-CA', {
+            timeZone,
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+        }).format(instant);
+    } catch {
+        return instant.toISOString().split('T')[0];
+    }
+}
 
 export async function getPortfolioValue(
     userId: string,
-    options?: { includeCostBasis?: true }
+    options?: { includeCostBasis?: true; timeZone?: string }
 ): Promise<PortfolioChartPoint[]>;
 export async function getPortfolioValue(
     userId: string,
@@ -146,14 +167,26 @@ export async function getPortfolioValue(
     const rawHistory =
         distinctRawCardIds.length > 0 ? await getCachedBulkPriceHistory(distinctRawCardIds) : [];
 
-    const dateSet = new Set(rawHistory.map((h) => h.timestamp));
+    // Bucket the series on the requester's local calendar day: market
+    // snapshots carry UTC day keys, mapped into the same local-day space so
+    // comparisons stay consistent. (audit G12/bucketing)
+    const tz = options?.timeZone ?? 'UTC';
+    // Day-label snapshots ('YYYY-MM-DD') anchor at UTC day start so the
+    // in-progress day's snapshot lands on the viewer's own today instead of a
+    // future point; real instant timestamps pass through unchanged.
+    const dayKeyOfUtcDay = (ts: string | Date) =>
+        localDayKey(
+            new Date(typeof ts === 'string' ? `${ts}T00:00:00.000Z` : ts),
+            tz
+        );
+    const dateSet = new Set(rawHistory.map((h) => dayKeyOfUtcDay(h.timestamp)));
     // Always plot through today: a copy added since the last market snapshot
     // must appear in the chart immediately (at its last known price) instead of
     // waiting for the next daily market job.
-    dateSet.add(new Date().toISOString().split('T')[0]);
+    dateSet.add(localDayKey(new Date(), tz));
     if (pricedGradedEntries.length > 0 && rawHistory.length === 0) {
         for (const entry of pricedGradedEntries) {
-            dateSet.add(entry.createdAt.toISOString().split('T')[0]);
+            dateSet.add(localDayKey(entry.createdAt, tz));
         }
     }
     const allDates = Array.from(dateSet).sort();
@@ -163,7 +196,9 @@ export async function getPortfolioValue(
         if (!priceLookup.has(h.cardId)) {
             priceLookup.set(h.cardId, new Map());
         }
-        priceLookup.get(h.cardId)!.set(h.timestamp, h);
+        // Later snapshots overwrite earlier ones when both map to the same
+        // local day — iteration order preserves recency.
+        priceLookup.get(h.cardId)!.set(dayKeyOfUtcDay(h.timestamp), h);
     }
 
     const chartData: PublicPortfolioChartPoint[] = [];
@@ -174,7 +209,7 @@ export async function getPortfolioValue(
         let dailyCost = 0;
 
         for (const entry of rawEntries) {
-            const purchaseDate = entry.createdAt.toISOString().split('T')[0];
+            const purchaseDate = localDayKey(entry.createdAt, tz);
             const variant = entry.variant ?? CardVariant.Normal;
             const cacheKey = `${entry.cardId}:${variant}`;
 
@@ -197,7 +232,7 @@ export async function getPortfolioValue(
         }
 
         for (const entry of pricedGradedEntries) {
-            const purchaseDate = entry.createdAt.toISOString().split('T')[0];
+            const purchaseDate = localDayKey(entry.createdAt, tz);
             if (date < purchaseDate) continue;
 
             if (includeCostBasis && 'purchasePrice' in entry) {

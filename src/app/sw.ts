@@ -8,6 +8,7 @@ import {
     CacheableResponsePlugin,
     ExpirationPlugin,
     NetworkFirst,
+    NetworkOnly,
     Serwist,
     StaleWhileRevalidate
 } from "serwist";
@@ -26,6 +27,15 @@ const serwist = new Serwist({
   clientsClaim: true,
   navigationPreload: true,
   runtimeCaching: [
+    {
+      // Never SW-cache authenticated tRPC responses (personal data). The IDB
+      // store layer already serves them local-first (SWR); a cached copy here
+      // can hand initialize() pre-edit state on a slow network. (audit G1)
+      matcher: ({ sameOrigin, url: { pathname } }) =>
+        sameOrigin && pathname.startsWith("/api/trpc"),
+      method: "GET",
+      handler: new NetworkOnly(),
+    },
     {
       matcher: ({ request }) => request.mode === "navigate",
       // Use NetworkFirst with a timeout. 

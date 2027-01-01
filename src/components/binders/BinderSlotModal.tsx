@@ -546,14 +546,18 @@ function BinderSlotModalContent({
                                         </SelectTrigger>
                                         <SelectContent>
                                             {Array.from({ length: totalPages + 1 }).map(
-                                                (_, idx) => (
-                                                    <SelectItem
-                                                        key={idx + 1}
-                                                        value={String(idx + 1)}
-                                                    >
-                                                        Page {idx + 1}
-                                                    </SelectItem>
-                                                )
+                                                (_, idx) => {
+                                                    const page = idx + 1;
+                                                    // The last option targets a
+                                                    // not-yet-existing page — an
+                                                    // intentional extend-page
+                                                    // affordance. (audit G3)
+                                                    return (
+                                                        <SelectItem key={page} value={String(page)}>
+                                                            {page > totalPages ? 'New page' : `Page ${page}`}
+                                                        </SelectItem>
+                                                    );
+                                                }
                                             )}
                                         </SelectContent>
                                     </Select>
