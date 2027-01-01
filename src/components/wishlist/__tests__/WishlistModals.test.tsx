@@ -171,8 +171,22 @@ describe('AddToCollectionModal', () => {
         });
     });
 
-    it('keeps the wishlist item when the background collection add is rejected (A1)', async () => {
+    it('restores the wishlist item when the background collection add is rejected (A1)', async () => {
         const onClose = vi.fn();
+        mockWishlistItems = [
+            {
+                id: 'wish_1',
+                cardId: 'sv3-1',
+                desiredVariant: null,
+                desiredCondition: null,
+                desiredGradingCompany: null,
+                desiredGrade: null,
+                intent: 'NONE',
+                note: null,
+                targetPrice: null,
+                notifyEmail: false
+            }
+        ];
         // addEntry still resolves optimistically at 0ms, but the background
         // create is rejected by the server → barrier reports 'aborted'.
         mockBarrierWaitFor.mockResolvedValue('aborted');
@@ -193,9 +207,16 @@ describe('AddToCollectionModal', () => {
 
         await waitFor(() => {
             expect(mockAddCollectionEntry).toHaveBeenCalled();
+            expect(mockRemoveWishlistItem).toHaveBeenCalledWith('wish_1');
         });
-        expect(mockRemoveWishlistItem).not.toHaveBeenCalled();
-        expect(onClose).not.toHaveBeenCalled();
+        // Compensation: the consumed item is restored once the create aborts.
+        await waitFor(() => {
+            expect(mockAddWishlistItem).toHaveBeenCalledWith(
+                expect.objectContaining({ cardId: 'sv3-1', intent: 'NONE' })
+            );
+        });
+        // Offline-first: the modal never blocks on the background create.
+        expect(onClose).toHaveBeenCalled();
     });
 
     it('opens in graded mode when initialCondition is graded and saves slab details', async () => {

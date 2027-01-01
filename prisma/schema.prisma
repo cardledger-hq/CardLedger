@@ -557,6 +557,10 @@ model WishlistItem {
     id        String    @id @default(cuid())
     createdAt DateTime  @default(now())
     updatedAt DateTime  @default(now()) @updatedAt
+    // Delta-sync cursor: auto-advances on every write so outbox replays can
+    // stamp `updatedAt` with their capture-time LWW timestamps without
+    // breaking cross-device propagation.
+    syncedAt  DateTime  @default(now()) @updatedAt
     deletedAt DateTime?
 
     userId String
@@ -580,6 +584,7 @@ model WishlistItem {
     @@index([userId])
     @@index([userId, cardId])
     @@index([userId, updatedAt])
+    @@index([userId, syncedAt])
     @@index([cardId])
 }
 

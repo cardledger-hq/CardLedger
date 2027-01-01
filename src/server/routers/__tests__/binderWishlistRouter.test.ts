@@ -742,4 +742,92 @@ describe('binderRouter, wishlistRouter & collectionRouter integrity', () => {
             data: { showcaseBinderId: null }
         });
     });
+
+    it('stamps wishlist create with the outbox capture time (LWW ordering fix)', async () => {
+        const { appRouter } = await import('@/src/server');
+        const caller = appRouter.createCaller({
+            prisma: mockPrisma as never,
+            user: authedUser,
+            headers: new Headers()
+        });
+
+        mockPrisma.wishlistItem.findFirst.mockResolvedValueOnce(null);
+        mockPrisma.card.findUnique.mockResolvedValueOnce({ id: 'base1-4' });
+        mockPrisma.wishlistItem.create.mockResolvedValueOnce({
+            id: 'wish_t0',
+            userId: 'user_1',
+            cardId: 'base1-4',
+            createdAt: new Date(1000),
+            updatedAt: new Date(1000),
+            deletedAt: null
+        });
+
+        const captureTs = 1000;
+        await caller.wishlist.addItem({
+            id: 'wish_t0',
+            cardId: 'base1-4',
+            clientTimestamp: captureTs
+        });
+
+        expect(mockPrisma.wishlistItem.create).toHaveBeenCalledWith(
+            expect.objectContaining({
+                data: expect.objectContaining({ updatedAt: new Date(captureTs) })
+            })
+        );
+    });
+
+    it('stamps wishlist delete with its capture time so a queued delete after a queued create wins LWW', async () => {
+        const { appRouter } = await import('@/src/server');
+        const caller = appRouter.createCaller({
+            prisma: mockPrisma as never,
+            user: authedUser,
+            headers: new Headers()
+        });
+
+        // Row created by the outbox ADD replay, stamped with the ADD's capture
+        // time (1000) instead of server-now.
+        mockPrisma.wishlistItem.findFirst.mockResolvedValueOnce({
+            id: 'wish_t0',
+            userId: 'user_1',
+            cardId: 'base1-4',
+            createdAt: new Date(1000),
+            updatedAt: new Date(1000),
+            deletedAt: null
+        });
+
+        const result = await caller.wishlist.removeItem({
+            itemId: 'wish_t0',
+            clientTimestamp: 2000
+        });
+
+        expect(result.ignored).toBe(false);
+        expect(mockPrisma.wishlistItem.update).toHaveBeenCalledWith(
+            expect.objectContaining({
+                data: expect.objectContaining({
+                    deletedAt: new Date(2000),
+                    updatedAt: new Date(2000)
+                })
+            })
+        );
+    });
+
+    it('keys wishlist delta sync on syncedAt, not updatedAt', async () => {
+        const { appRouter } = await import('@/src/server');
+        const caller = appRouter.createCaller({
+            prisma: mockPrisma as never,
+            user: authedUser,
+            headers: new Headers()
+        });
+
+        mockPrisma.wishlistItem.findMany.mockResolvedValueOnce([]);
+
+        await caller.wishlist.pullChanges({ lastSynced: 5000 });
+
+        expect(mockPrisma.wishlistItem.findMany).toHaveBeenCalledWith({
+            where: {
+                userId: 'user_1',
+                syncedAt: { gt: new Date(5000) }
+            }
+        });
+    });
 });
