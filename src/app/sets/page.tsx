@@ -4,7 +4,7 @@ import { Metadata } from 'next';
 import { cacheLife, cacheTag } from 'next/cache';
 import { type Set as PrismaSet } from '@/prisma/generated/client';
 import { SetClient, GroupedSet } from './SetClient';
-import { breadcrumbJsonLd } from '@/src/lib/jsonld';
+import { breadcrumbJsonLd, jsonLdScript } from '@/src/lib/jsonld';
 
 export const ensureStatic = 'navigation';
 
@@ -63,7 +63,7 @@ export default async function SetsPage() {
             <script
                 type='application/ld+json'
                 dangerouslySetInnerHTML={{
-                    __html: JSON.stringify(
+                    __html: jsonLdScript(
                         breadcrumbJsonLd([
                             { name: 'Home', url: '/' },
                             { name: 'All Sets' }

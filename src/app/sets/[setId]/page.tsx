@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { SetPageView } from './SetPageView';
 import { Metadata } from 'next';
 import { getCachedSetData } from './data';
-import { breadcrumbJsonLd } from '@/src/lib/jsonld';
+import { breadcrumbJsonLd, jsonLdScript } from '@/src/lib/jsonld';
 import { FilterOptions } from '@/src/shared-types/card-index';
 
 export const ensureStatic = 'navigation';
@@ -65,7 +65,7 @@ export default async function SingleSetPage({ params }: { params: Promise<{ setI
             <script
                 type='application/ld+json'
                 dangerouslySetInnerHTML={{
-                    __html: JSON.stringify(
+                    __html: jsonLdScript(
                         breadcrumbJsonLd([
                             { name: 'Home', url: '/' },
                             { name: 'Sets', url: '/sets' },

@@ -1,7 +1,7 @@
 import { Metadata } from 'next';
 import CardPageView from './CardPageView';
 import { Suspense } from 'react';
-import { breadcrumbJsonLd } from '@/src/lib/jsonld';
+import { breadcrumbJsonLd, jsonLdScript } from '@/src/lib/jsonld';
 import { CardFilterControlsSkeleton } from '@/src/components/search/CardFilterControlsSkeleton';
 import { CardGridSkeleton } from '@/src/components/cards/CardGridSkeleton';
 
@@ -56,7 +56,7 @@ export default function CardsPage() {
             <script
                 type='application/ld+json'
                 dangerouslySetInnerHTML={{
-                    __html: JSON.stringify(
+                    __html: jsonLdScript(
                         breadcrumbJsonLd([
                             { name: 'Home', url: '/' },
                             { name: 'All Cards' }

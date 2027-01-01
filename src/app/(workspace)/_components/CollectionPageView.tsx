@@ -9,6 +9,7 @@ import { DenormalizedCard, FilterOptions, SetObject } from '@/src/shared-types/c
 import { SortableKey } from '@/src/services/pokemonCardValidator';
 import {
     GRADING_COMPANIES,
+    RAW_CONDITION_LABEL,
     matchesConditionFilter,
     resolveEntryMarketValue
 } from '@/src/shared-types/grading';
@@ -31,7 +32,7 @@ function getEffectivePrice(card: DashboardCard): number | null {
 }
 
 const CONDITION_FILTER_OPTIONS = [
-    { id: 'raw', name: 'Raw (NM)' },
+    { id: 'raw', name: RAW_CONDITION_LABEL },
     { id: 'graded', name: 'All Graded' },
     ...GRADING_COMPANIES.map((company) => ({ id: company, name: company }))
 ];

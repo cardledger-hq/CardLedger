@@ -121,6 +121,7 @@ export const wishlistRouter = router({
                 note: z.string().max(280).nullable().optional(),
                 targetPrice: z
                     .number()
+                    .finite()
                     .min(0, 'Target price cannot be negative')
                     .nullable()
                     .optional(),
@@ -200,6 +201,7 @@ export const wishlistRouter = router({
                 note: z.string().max(280).nullable().optional(),
                 targetPrice: z
                     .number()
+                    .finite()
                     .min(0, 'Target price cannot be negative')
                     .nullable()
                     .optional(),

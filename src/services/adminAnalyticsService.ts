@@ -669,7 +669,9 @@ export async function getAdminUserActivityList(
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
 
     if (search.length > 0) {
-        const pattern = `%${search}%`;
+        // Escape LIKE wildcards so users can search literal %/_ (audit G9).
+        const escaped = search.replace(/[\\%_]/g, (m) => '\\' + m);
+        const pattern = `%${escaped}%`;
         conditions.push(
             Prisma.sql`(u."email" ILIKE ${pattern} OR COALESCE(u."username", '') ILIKE ${pattern} OR COALESCE(u."name", '') ILIKE ${pattern})`
         );

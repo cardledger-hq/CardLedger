@@ -11,7 +11,7 @@ import { createPortfolioColumns, PortfolioRow } from './Columns';
 import { Wallet, TrendingUp, TrendingDown, CircleDollarSign, Info } from 'lucide-react';
 import { CardPrices } from '@/src/shared-types/price-api';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
-import { formatGradeBadge, resolveEntryMarketValue } from '@/src/shared-types/grading';
+import { formatConditionLabel, resolveEntryMarketValue } from '@/src/shared-types/grading';
 import { VARIANT_SHORT_LABELS } from '@/src/shared-types/wishlist';
 
 interface PortfolioEntry {
@@ -147,9 +147,7 @@ export function PortfolioView({ history, entries }: PortfolioViewProps) {
                 const createdDate = new Date(entry.createdAt);
 
                 const conditionLabel =
-                    condition === CardCondition.graded && gradingCompany && grade
-                        ? formatGradeBadge(gradingCompany, grade)
-                        : 'Raw (NM)';
+                    formatConditionLabel(condition, gradingCompany, grade);
 
                 return {
                     id: entry.id,

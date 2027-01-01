@@ -8,7 +8,7 @@ import { PortfolioChart } from '@/src/components/portfolio/PortfolioChart';
 import { DataTable } from '@/src/app/(workspace)/_components/DataTable';
 import { useFormatPrice } from '@/src/lib/store/currencyStore';
 import { CardCondition } from '@/prisma/generated/enums';
-import { formatGradeBadge } from '@/src/shared-types/grading';
+import { formatConditionLabel } from '@/src/shared-types/grading';
 import { VARIANT_SHORT_LABELS } from '@/src/shared-types/wishlist';
 import {
     createPublicPortfolioColumns,
@@ -33,10 +33,11 @@ export function PublicPortfolioTab({
         () =>
             portfolio.holdings.map((h) => {
                 const date = new Date(h.acquiredAt);
-                const conditionLabel =
-                    h.condition === CardCondition.graded && h.gradingCompany && h.grade
-                        ? formatGradeBadge(h.gradingCompany, h.grade)
-                        : 'Raw (NM)';
+                const conditionLabel = formatConditionLabel(
+                    h.condition,
+                    h.gradingCompany,
+                    h.grade
+                );
 
                 return {
                     id: h.id,

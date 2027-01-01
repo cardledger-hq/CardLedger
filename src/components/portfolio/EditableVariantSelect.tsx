@@ -41,8 +41,9 @@ export function EditableVariantSelect({
         try {
             await updateEntry(id, { variant });
             toast.success('Variant updated');
-        } catch (error) {
-            toast.error('Failed to update variant');
+        } catch {
+            // updateEntry already toasts the error (and rethrows); do not
+            // double-toast here. (audit G13)
             setVal(previousVal); // Revert on error
         }
     };

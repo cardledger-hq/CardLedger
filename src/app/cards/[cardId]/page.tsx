@@ -7,7 +7,7 @@ import { PriceHero } from '@/src/components/cards/PriceHero';
 import { CardDetailActions } from '@/src/components/cards/CardDetailActions';
 import { Metadata } from 'next';
 import { getCachedCardData } from './data';
-import { breadcrumbJsonLd, cardProductJsonLd } from '@/src/lib/jsonld';
+import { breadcrumbJsonLd, cardProductJsonLd, jsonLdScript } from '@/src/lib/jsonld';
 import { prisma } from '@/src/lib/prisma';
 
 export const ensureStatic = 'navigation';
@@ -96,11 +96,11 @@ export default async function SingleCardPage({ params }: { params: Promise<{ car
         <main className='container mx-auto max-w-6xl px-4 pb-8 pt-4 sm:px-6 lg:px-8'>
             <script
                 type='application/ld+json'
-                dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd(crumbs)) }}
+                dangerouslySetInnerHTML={{ __html: jsonLdScript(breadcrumbJsonLd(crumbs)) }}
             />
             <script
                 type='application/ld+json'
-                dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
+                dangerouslySetInnerHTML={{ __html: jsonLdScript(productJsonLd) }}
             />
             <CardBreadcrumbs card={card} />
 

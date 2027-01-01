@@ -595,7 +595,7 @@ export function PublicBinderViewer({ data }: PublicBinderViewerProps) {
             <button
                 type='button'
                 data-testid={`public-binder-pocket-${pocket.slotIndex}`}
-                aria-label={`${entry.cardName}${entry.isChase ? ' (Chase)' : ''}, page ${pageIndex + 1} pocket ${pocket.slotIndex + 1}`}
+                aria-label={`${entry.cardName}${entry.isChase ? ' (Chase)' : ''}, page ${pageIndex + 1} pocket ${pocket.row * binder.cols + pocket.col + 1}`}
                 onClick={() => setSelectedSlotId(entry.id)}
                 className={`group relative aspect-[2.5/3.5] w-full rounded-[7px] text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     !isMatchedByFilter

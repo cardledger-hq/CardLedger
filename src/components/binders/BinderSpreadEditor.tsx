@@ -246,6 +246,7 @@ function BinderSideNavRail({
 
 function BinderPocketCellView({
     slotIndex,
+    pocketNumber,
     entry,
     isTargeted,
     isSidebarDragging,
@@ -255,6 +256,7 @@ function BinderPocketCellView({
     onSelectEmpty
 }: {
     slotIndex: number;
+    pocketNumber: number;
     entry: ResolvedBinderSlot | null;
     isTargeted: boolean;
     isSidebarDragging: boolean;
@@ -311,7 +313,7 @@ function BinderPocketCellView({
                     {...attributes}
                     role='button'
                     tabIndex={0}
-                    aria-label={`${entry.cardName}${entry.isChase ? ' (Chase)' : ''}, pocket ${slotIndex + 1}. Press Enter for details or Space to drag.`}
+                    aria-label={`${entry.cardName}${entry.isChase ? ' (Chase)' : ''}, pocket ${pocketNumber}. Press Enter for details or Space to drag.`}
                     onClick={() => onSelectFilled(entry)}
                     onBlur={() => {
                         enterPressedHereRef.current = false;
@@ -371,7 +373,7 @@ function BinderPocketCellView({
             ) : (
                 <button
                     type='button'
-                    aria-label={`Add card to pocket ${slotIndex + 1}`}
+                    aria-label={`Add card to pocket ${pocketNumber}`}
                     aria-pressed={isTargeted}
                     onClick={() => onSelectEmpty(slotIndex)}
                     className={`flex h-full w-full items-center justify-center rounded-[6px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
@@ -1003,6 +1005,7 @@ export function BinderSpreadEditor({ binderId }: BinderSpreadEditorProps) {
     const renderPocketCell = (pocket: BinderPocketCell) => (
         <BinderPocketCellView
             slotIndex={pocket.slotIndex}
+            pocketNumber={pocket.row * binder.cols + pocket.col + 1}
             entry={pocket.entry}
             isTargeted={effectiveTargetedSlotIndex === pocket.slotIndex}
             isSidebarDragging={isSidebarDragging}

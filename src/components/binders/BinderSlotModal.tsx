@@ -28,7 +28,10 @@ import {
     getFulfillableCollectionCopies,
     ResolvedBinderSlot
 } from '@/src/shared-types/binderView';
-import { formatGradeBadge } from '@/src/shared-types/grading';
+import {
+    RAW_CONDITION_LABEL,
+    formatGradeBadge
+} from '@/src/shared-types/grading';
 import {
     getTradeStatusPillClasses,
     TRADE_STATUS_BADGE_LABELS,
@@ -154,10 +157,14 @@ function BinderSlotModalContent({
 
     const handleFulfillWithCopy = (collectionEntryId: string) => {
         // Optimistic update happens synchronously inside binderStore; close immediately for 0ms local-first UX.
-        void updateEntry(slot.id, { fulfillWithCollectionEntryId: collectionEntryId }).catch(() => {
-            // Store rolls back and displays error toast
-        });
-        toast.success('Chase slot fulfilled');
+        void updateEntry(slot.id, { fulfillWithCollectionEntryId: collectionEntryId })
+            .then(() => {
+                // Toast only once the fulfillment actually landed (audit G2).
+                toast.success('Chase slot fulfilled');
+            })
+            .catch(() => {
+                // Store rolls back and displays error toast
+            });
         onClose();
     };
 
@@ -229,7 +236,7 @@ function BinderSlotModalContent({
                                                           slot.gradingCompany,
                                                           slot.grade
                                                       )
-                                                    : 'Raw (NM)'}
+                                                    : RAW_CONDITION_LABEL}
                                             </span>
                                             {slot.tradeStatus !== TradeStatus.NONE && (
                                                 <span
@@ -440,7 +447,7 @@ function BinderSlotModalContent({
                                                                           copy.gradingCompany,
                                                                           copy.grade
                                                                       )
-                                                                    : 'Raw (NM)'}
+                                                                    : RAW_CONDITION_LABEL}
                                                             </span>
                                                             {copyTrade && (
                                                                 <span

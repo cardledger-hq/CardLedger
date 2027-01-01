@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { formatPercent } from './format';
 import Link from 'next/link';
 import { formatDistanceToNowStrict, parseISO } from 'date-fns';
 import {
@@ -47,11 +48,6 @@ const USER_FILTER_OPTIONS: Array<{ id: UserActivityFilter; label: string }> = [
 ];
 
 const PAGE_SIZE = 50;
-
-function formatRate(rate: number | null): string {
-    if (rate === null) return '—';
-    return `${rate.toFixed(rate % 1 === 0 ? 0 : 1)}%`;
-}
 
 function formatRelativeUtc(iso: string | null): string {
     if (!iso) return 'Never';
@@ -132,7 +128,7 @@ function RetentionMilestoneBar({
                     <span className='ml-1.5 text-muted-foreground'>{windowHint}</span>
                 </div>
                 <div className='shrink-0 tabular-nums'>
-                    <span className='font-semibold text-foreground'>{formatRate(stat.rate)}</span>
+                    <span className='font-semibold text-foreground'>{formatPercent(stat.rate)}</span>
                     <span className='ml-1.5 text-muted-foreground'>
                         ({stat.retained}/{stat.eligible})
                     </span>
@@ -291,11 +287,11 @@ export function AdminAnalyticsClient({
                 <MetricCell
                     label='MAU (30d)'
                     value={String(summary.mau)}
-                    subtext={`WAU / MAU ${formatRate(summary.stickinessWauMau)}`}
+                    subtext={`WAU / MAU ${formatPercent(summary.stickinessWauMau)}`}
                 />
                 <MetricCell
                     label='Stickiness (DAU / MAU)'
-                    value={formatRate(summary.stickinessDauMau)}
+                    value={formatPercent(summary.stickinessDauMau)}
                     subtext='Uses 7d completed avg DAU'
                     accentClass={
                         summary.stickinessDauMau !== null && summary.stickinessDauMau >= 20
@@ -305,7 +301,7 @@ export function AdminAnalyticsClient({
                 />
                 <MetricCell
                     label='Returned after signup'
-                    value={formatRate(retentionHighlights.returnedAfterSignup.rate)}
+                    value={formatPercent(retentionHighlights.returnedAfterSignup.rate)}
                     subtext={`${retentionHighlights.returnedAfterSignup.retained} / ${retentionHighlights.returnedAfterSignup.eligible} eligible`}
                 />
                 <MetricCell

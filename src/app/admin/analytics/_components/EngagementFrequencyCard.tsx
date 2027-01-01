@@ -1,6 +1,7 @@
 'use client';
 
 import type { L30FrequencyBucket } from '@/src/shared-types/adminAnalytics';
+import { formatPercent } from './format';
 
 interface EngagementFrequencyCardProps {
     buckets: L30FrequencyBucket[];
@@ -11,10 +12,8 @@ interface EngagementFrequencyCardProps {
     onSelectFilter?: (filter: 'engaging_7d' | 'browsing_7d') => void;
 }
 
-function formatShare(share: number | null): string {
-    if (share === null) return '0%';
-    return `${share.toFixed(share % 1 === 0 ? 0 : 1)}%`;
-}
+// Shares default to 0% (not "—") when unknown.
+const formatShare = (share: number | null) => formatPercent(share, '0%');
 
 export function EngagementFrequencyCard({
     buckets,

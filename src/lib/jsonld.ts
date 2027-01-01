@@ -74,3 +74,12 @@ export function cardProductJsonLd(card: CardProductInput) {
             : {})
     };
 }
+
+/**
+ * JSON-LD for inline `<script type="application/ld+json">`: escapes `<` as
+ * \u003c so a payload containing `</script>` cannot break out of the tag.
+ * (audit G14)
+ */
+export function jsonLdScript(data: unknown): string {
+    return JSON.stringify(data).replace(/</g, '\\u003c');
+}

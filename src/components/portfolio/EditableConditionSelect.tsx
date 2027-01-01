@@ -14,6 +14,7 @@ import {
 import { CardCondition, GradingCompany } from '@/prisma/generated/enums';
 import {
     DEFAULT_GRADE,
+    RAW_CONDITION_LABEL,
     formatGradeBadge,
     isGradingCompany,
     resolveGradeForCompany
@@ -91,7 +92,7 @@ export function EditableConditionSelect({
                         previousSlab.gradingCompany,
                         previousSlab.grade
                     );
-                    toast.success('Updated to Raw (NM)', {
+                    toast.success(`Updated to ${RAW_CONDITION_LABEL}`, {
                         duration: 6000,
                         action: {
                             label: 'Undo',
@@ -109,7 +110,7 @@ export function EditableConditionSelect({
                         }
                     });
                 } else {
-                    toast.success('Updated to Raw (NM)');
+                    toast.success(`Updated to ${RAW_CONDITION_LABEL}`);
                 }
             } else if (isGradingCompany(value)) {
                 const savedSlab = clearedSlabRef.current;
@@ -167,7 +168,7 @@ export function EditableConditionSelect({
                 </SelectTrigger>
                 <SelectContent>
                     <SelectGroup>
-                        <SelectItem value={RAW_VALUE}>Raw (NM)</SelectItem>
+                        <SelectItem value={RAW_VALUE}>{RAW_CONDITION_LABEL}</SelectItem>
                     </SelectGroup>
                     <SelectSeparator />
                     <SelectGroup>

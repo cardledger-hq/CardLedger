@@ -298,20 +298,22 @@ export const collectionRouter = router({
             z.object({
                 id: z.string(),
                 cardId: z.string(),
-                purchasePrice: z.number().min(0, 'Price cannot be negative'),
+                purchasePrice: z.number().finite().min(0, 'Price cannot be negative'),
                 variant: z.nativeEnum(CardVariant),
                 condition: z.nativeEnum(CardCondition).default(CardCondition.nearMint),
                 gradingCompany: z.nativeEnum(GradingCompany).nullable().optional(),
-                grade: z.string().nullable().optional(),
+                grade: z.string().max(32).nullable().optional(),
                 certNumber: z.string().max(64).nullable().optional(),
                 customMarketValue: z
                     .number()
+                    .finite()
                     .min(0, 'Estimated value cannot be negative')
                     .nullable()
                     .optional(),
                 tradeStatus: z.nativeEnum(TradeStatus).default(TradeStatus.NONE),
                 askingPrice: z
                     .number()
+                    .finite()
                     .min(0, 'Asking price cannot be negative')
                     .nullable()
                     .optional(),
@@ -407,21 +409,23 @@ export const collectionRouter = router({
         .input(
             z.object({
                 entryId: z.string(), // The ID of the CollectionEntry
-                purchasePrice: z.number().min(0, 'Price cannot be negative').optional(),
+                purchasePrice: z.number().finite().min(0, 'Price cannot be negative').optional(),
                 variant: z.nativeEnum(CardVariant).optional(),
                 createdAt: z.date().optional(),
                 condition: z.nativeEnum(CardCondition).optional(),
                 gradingCompany: z.nativeEnum(GradingCompany).nullable().optional(),
-                grade: z.string().nullable().optional(),
+                grade: z.string().max(32).nullable().optional(),
                 certNumber: z.string().max(64).nullable().optional(),
                 customMarketValue: z
                     .number()
+                    .finite()
                     .min(0, 'Estimated value cannot be negative')
                     .nullable()
                     .optional(),
                 tradeStatus: z.nativeEnum(TradeStatus).optional(),
                 askingPrice: z
                     .number()
+                    .finite()
                     .min(0, 'Asking price cannot be negative')
                     .nullable()
                     .optional(),
