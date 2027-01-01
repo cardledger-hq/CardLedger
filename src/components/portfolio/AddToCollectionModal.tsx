@@ -101,6 +101,8 @@ function AddToCollectionModalContent({
 }: AddToCollectionModalProps) {
     const addEntry = useCollectionStore((s) => s.addEntry);
     const removeWishlistItem = useWishlistStore((s) => s.removeItem);
+    const addWishlistItem = useWishlistStore((s) => s.addItem);
+    const wishlistItems = useWishlistStore((s) => s.items);
     const localCard = useCardStore((s) => s.cardMap.get(cardId));
     const cardPrices = useMarketStore((s) => s.prices[cardId]);
     const currency = useCurrencyStore((s) => s.currency);
@@ -206,17 +208,14 @@ function AddToCollectionModalContent({
                 return;
             }
 
-            // addEntry resolves with the optimistic row at 0ms while the server
-            // mutation runs in the background. Wait for it to land (or be durably
-            // queued offline) before destroying the wishlist item — otherwise a
-            // server-side rejection drops the collection row *and* the wishlist
-            // item. (A1)
-            const createOutcome = await collectionCreateBarrier.waitFor(created.id);
-            if (createOutcome === 'aborted') {
-                return;
-            }
-
+            // Offline-first: never block the UI on the background create.
+            // addEntry resolved optimistically at 0ms and the wishlist
+            // follow-up is optimistic too — with compensation if the create is
+            // later rejected (keeps the A1 no-data-loss guarantee without the
+            // blocking wait that showed a spinner online).
             if (sourceWishlistItemId && removeFromWishlist) {
+                const consumedItem =
+                    wishlistItems.find((i) => i.id === sourceWishlistItemId) ?? null;
                 // removeWishlistItem rethrows on permanent failure (B5); its
                 // store already toasts the error, so swallow here and still
                 // report the successful add below.
@@ -225,6 +224,22 @@ function AddToCollectionModalContent({
                 } catch {
                     // handled by wishlist store toast
                 }
+                void collectionCreateBarrier.waitFor(created.id).then((outcome) => {
+                    if (outcome !== 'aborted' || !consumedItem) return;
+                    // The collection add was rejected after the wishlist item
+                    // was optimistically consumed — restore it.
+                    void addWishlistItem({
+                        cardId: consumedItem.cardId,
+                        desiredVariant: consumedItem.desiredVariant,
+                        desiredCondition: consumedItem.desiredCondition,
+                        desiredGradingCompany: consumedItem.desiredGradingCompany,
+                        desiredGrade: consumedItem.desiredGrade,
+                        intent: consumedItem.intent,
+                        note: consumedItem.note,
+                        targetPrice: consumedItem.targetPrice,
+                        notifyEmail: consumedItem.notifyEmail
+                    });
+                });
             }
 
             void trpcUtils.collection.getPortfolioHistory.invalidate();
